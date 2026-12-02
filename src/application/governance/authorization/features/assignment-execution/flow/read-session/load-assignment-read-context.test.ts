@@ -22,9 +22,14 @@ const source = {
   snapshot,
   context: { goal: { objective: "Review", targetRepository: "repo" } },
   synthesisProposal: { direction: { text: "Approved review" } },
-  workItem: { id: "review", objective: "Review", deliverable: "Notes" },
-  assignment: { objective: "Inspect", deliverable: "Findings" },
-} as Parameters<typeof loadAssignmentReadContext>[0];
+  workItem: {
+    id: "review",
+    objective: "Review",
+    deliverable: "Notes",
+    dependsOn: [],
+  },
+  assignment: { objective: "Inspect", deliverable: "Findings", dependsOn: [] },
+} as unknown as Parameters<typeof loadAssignmentReadContext>[0];
 
 function blob(path: string, size = 4): CommitFile {
   return { path, mode: "100644", size };

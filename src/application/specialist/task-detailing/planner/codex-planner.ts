@@ -56,6 +56,7 @@ export function createCodexPlanner({
       "Never request more than maxFilesPerRequest paths in one inspect action.",
       "Never exceed the remaining maxTotalFiles inspection budget.",
       "If more repository context may be needed, request only the highest-priority files first.",
+      "Treat predecessor decisions as reference material. Follow the approved direction, goal and assignment constraints, and explain relevant conflicts or limits.",
       "Additional files can be requested in later planning rounds, within maxRounds.",
       "Avoid requesting files already present in inspectedFiles.",
       "Use the minimum repository context needed to produce a safe TaskDraft.",

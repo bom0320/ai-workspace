@@ -10,25 +10,31 @@ import {
   loadSnapshotFiles,
 } from "@/services/repository-snapshot/index.js";
 import { AssignmentExecutionError } from "../../../../../model/assignment-execution.js";
-import type { resolveAssignmentExecution } from "../context/resolve-assignment-execution.js";
+import {
+  resolveReadPredecessors,
+  type resolveAssignmentExecution,
+} from "../context/resolve-assignment-execution.js";
 
 const maxFiles = 32;
 const maxFileBytes = 16 * 1024;
 const maxContextBytes = 64 * 1024;
 
 export function loadAssignmentReadContext(
-  {
-    snapshot,
-    context: { goal, decisions },
-    synthesisProposal,
-    workItem,
-    assignment,
-  }: ReturnType<typeof resolveAssignmentExecution>,
+  resolved: ReturnType<typeof resolveAssignmentExecution>,
   scopes: PathScope[],
   remainingTime: () => number,
   selectedPaths?: readonly string[],
   previous?: CollaborativeSpecialistContext
 ): CollaborativeSpecialistContext {
+  const {
+    snapshot,
+    context: { goal, decisions },
+    synthesisProposal,
+    workItem,
+    assignment,
+  } = resolved;
+  const { predecessorResults, workItemPredecessorResults } =
+    resolveReadPredecessors(resolved);
   if (scopes.some(({ path }) => !isInspectablePath(path)))
     throw new AssignmentExecutionError("authority");
   const entries = listRepositoryFilesAtCommit(
@@ -85,7 +91,10 @@ export function loadAssignmentReadContext(
         assignmentObjective: assignment.objective,
         assignmentDeliverable: assignment.deliverable,
         repositoryCommitSha: snapshot.commitSha,
-        predecessorResults: [],
+        predecessorResults,
+        ...(workItemPredecessorResults.length && {
+          workItemPredecessorResults,
+        }),
         repositoryFiles: files.map(({ path, size }) => ({
           path,
           size: size ?? 0,

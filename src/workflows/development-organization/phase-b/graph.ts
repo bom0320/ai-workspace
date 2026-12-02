@@ -123,7 +123,11 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
           result &&
           "workItemExecutionStatuses" in result &&
           result.workItemExecutionStatuses.some(
-            ({ status }) => status === "execution-completed"
+            ({ status, workItemId }) =>
+              status === "execution-completed" &&
+              !state.workItemResults?.some(
+                (item) => item.workItemId === workItemId
+              )
           )
           ? "integrate-assignments"
           : workItemIntegration
@@ -134,8 +138,19 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
     )
     .addConditionalEdges(
       "integrate-assignments",
-      () => (workItemIntegration ? "integrate-work-items" : END),
-      ["integrate-work-items", END]
+      (state) => {
+        const result = state.assignmentExecutionResult;
+        return result &&
+          "pendingAssignments" in result &&
+          result.pendingAssignments.some(
+            ({ reason }) => reason === "dependency-pending"
+          )
+          ? "execute-assignments"
+          : workItemIntegration
+            ? "integrate-work-items"
+            : END;
+      },
+      ["execute-assignments", "integrate-work-items", END]
     )
     .addEdge("integrate-work-items", END)
     .compile()

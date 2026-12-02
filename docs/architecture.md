@@ -119,6 +119,14 @@ Work Item 성공 기록은 통합 Worktree 제거 후에 Plan·위임·승인·S
 Runtime 임시 디렉터리이므로 후속 평가가 끝날 때까지 운영체제나 외부 정리 도구가 이 파일을 제거하지 않아야 한다.
 최종 통합은 승인된 원본 저장소에 변경사항을 반영하거나 Delivery 권한을 부여하지 않는다.
 
+#### 읽기 선행 결과를 활용한 협업
+
+등록된 의존성의 읽기 결과는 동일 승인·Plan·Snapshot에 귀속되고, 수신자의 승인 Read Scope가
+선행 요청과 그 조상의 Scope를 포함할 때 후속 Specialist와 Planner에 전달한다. Scope 검사에 실패하면
+Decision 전체를 차단한다. 쓰기 결과 기반 파생 실행 기준은 아직 지원하지 않는다. Integration은
+검증한 경로 중복과 적용 실패 출처를 기록한다.
+[Workflow 실행 계약](workflow-architecture.md#4-phase-a--phase-b-handoff-contract)
+
 ### Phase A Decision Governance
 
 `createPhaseAGraph()`는 기본적으로 방향과 실행 위임의 동시 승인까지 진행한다. 방향 단독 승인이 필요한 경우

@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   getAssignmentExecutionResults,
   getPreparedAssignmentPlan,
+  getIntegratedAssignmentSources,
 } from "@/application/governance/index.js";
 import {
   fingerprintExecutionArtifacts,
@@ -29,6 +30,7 @@ vi.mock(
 vi.mock("@/application/governance/index.js", () => ({
   getPreparedAssignmentPlan: vi.fn(),
   getAssignmentExecutionResults: vi.fn(),
+  getIntegratedAssignmentSources: vi.fn(),
 }));
 
 let repository: string;
@@ -193,6 +195,10 @@ it("discards a conflicting integration without publishing a successful result", 
   await expect(integrate(["first", "second"], [a, b])).resolves.toMatchObject({
     status: "failed",
     failure: "patch",
+    conflict: {
+      source: { workItemId: "work", assignmentId: "second" },
+      earlierChanges: [{ path: "a.txt", sources: [{ assignmentId: "first" }] }],
+    },
   });
 });
 
@@ -254,4 +260,51 @@ it("rejects the original repository at the integration patch boundary", () => {
     "Patch application requires a separate linked worktree."
   );
   expect(git("status", "--porcelain")).toBe("");
+});
+
+it("records both sources when independent patches change different sections of one file", async () => {
+  const original =
+    Array.from({ length: 15 }, (_, index) => `line-${index + 1}`).join("\n") +
+    "\n";
+  writeFileSync(join(repository, "a.txt"), original);
+  git("add", "a.txt");
+  git("commit", "--quiet", "-m", "Add separated sections");
+  commitSha = git("rev-parse", "HEAD").trim();
+  const first = writeResult(
+    "first",
+    "a.txt",
+    original.replace("line-1\n", "first\n")
+  );
+  const second = writeResult(
+    "second",
+    "a.txt",
+    original.replace("line-15\n", "last\n")
+  );
+  await expect(
+    integrate(["first", "second"], [first, second])
+  ).resolves.toMatchObject({
+    status: "write-integrated",
+    pathOverlaps: [
+      {
+        path: "a.txt",
+        sources: [{ assignmentId: "first" }, { assignmentId: "second" }],
+      },
+    ],
+  });
+});
+
+it("reuses a verified recorded integration without loading its Assignment patches again", async () => {
+  const result = await integrate(["analysis"], [readResult]);
+  if (result.status !== "read-integrated")
+    throw new Error("Expected read result.");
+  vi.mocked(getIntegratedAssignmentSources).mockReturnValue({
+    delegationId: "delegation",
+    approvalBinding: "approval",
+    digest: "verified",
+    result,
+    assignments: [],
+  });
+  vi.mocked(getAssignmentExecutionResults).mockClear();
+  await expect(integrate(["analysis"], [])).resolves.toEqual(result);
+  expect(getAssignmentExecutionResults).not.toHaveBeenCalled();
 });

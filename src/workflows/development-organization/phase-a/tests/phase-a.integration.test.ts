@@ -1833,7 +1833,12 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     };
   }
 
-  it.each(["completed", "dependency-pending", "scope-failure"] as const)(
+  it.each([
+    "completed",
+    "dependency-pending",
+    "scope-failure",
+    "read-to-write",
+  ] as const)(
     "runs a multi-Specialist two-Work-Item workflow through final integration (%s)",
     async (mode) => {
       const paths = { first: "docs/README.md", second: "docs/extra-1.md" };
@@ -1902,7 +1907,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               repositoryAccessCeiling: "write" as const,
               objective: `Correct ${paths[id]}`,
               deliverable: `Updated ${paths[id]}`,
-              dependsOn: [],
+              dependsOn:
+                mode === "read-to-write" && id === "first" ? ["review"] : [],
             })),
           ],
           beforePhaseB() {
@@ -1971,6 +1977,18 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                   );
                   expect(targets).toContain(path);
                   expect(context.inspectedFiles).toHaveLength(1);
+                  if (mode === "read-to-write" && path === paths.first)
+                    expect(
+                      context.assignmentDetail.predecessorResults
+                    ).toMatchObject([
+                      {
+                        assignmentId: "review",
+                        resultDigest: expect.any(String),
+                        decision: {
+                          recommendation: "Retain the existing section",
+                        },
+                      },
+                    ]);
                   response = {
                     type: "complete",
                     task: {
@@ -2049,7 +2067,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           workItemResults
             ?.filter(({ status }) => status === "write-integrated")
             .map(({ workItemId }) => workItemId)
-        ).toEqual(mode === "completed" ? ["first", "second"] : ["first"]);
+        ).toEqual(
+          mode === "completed" || mode === "read-to-write"
+            ? ["first", "second"]
+            : ["first"]
+        );
         const after = repositoryState();
         expect(after.head).toBe(baseline?.head);
         expect(after.status).toBe(baseline?.status);
@@ -2390,6 +2412,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
   it.each([
     "read",
     "read-integrated",
+    "read-cross-item",
     "bad-evidence",
     "drift",
     "expired",
@@ -2398,7 +2421,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
   ] as const)(
     "runs a requested Phase B Specialist read with %s",
     async (mode) => {
-      const integrates = mode === "read-integrated";
+      const cross = mode === "read-cross-item";
+      const integrates = mode === "read-integrated" || cross;
+      const shares = mode === "read" || cross;
       let suppliedDirection: string | undefined;
       const specialistCalls: string[][] = [];
       const started = Date.now();
@@ -2411,15 +2436,22 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       } = await planExecutionItems(true, 2, [], "README.md", {
         codexMode: true,
         assignmentIntegration: integrates,
+        ...(cross && {
+          selectedIds: ["first", "second"],
+          secondDependsOnFirst: true,
+        }),
         assignmentAgent: async ({ specialists }) =>
-          (integrates ? ["review"] : ["review", "dependent"]).map((id) => ({
+          (mode === "read-integrated"
+            ? ["review"]
+            : ["review", "dependent"]
+          ).map((id) => ({
             id,
-            workItemId: "first",
+            workItemId: id === "dependent" && cross ? "second" : "first",
             specialistId: specialists[0].id,
             objective: "Inspect the supplied README",
             deliverable: "Scoped findings",
             repositoryAccessCeiling: "read",
-            dependsOn: id === "dependent" ? ["review"] : [],
+            dependsOn: id === "dependent" && !cross ? ["review"] : [],
           })),
         assignmentExecution: {
           contexts: Object.fromEntries(
@@ -2472,7 +2504,25 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           });
         },
       });
-      expect(specialistCalls).toHaveLength(1);
+      expect(specialistCalls).toHaveLength(shares ? 2 : 1);
+      if (shares) {
+        const context = JSON.parse(
+          specialistCalls[1].at(-1)!.split("SpecialistContext:\n")[1]
+        );
+        const reference = {
+          assignmentId: "review",
+          resultDigest: expect.any(String),
+          decision: {
+            recommendation: "Review complete",
+            evidence: [{ path: "README.md" }],
+          },
+        };
+        if (cross)
+          expect(context.workItemPredecessorResults).toMatchObject([
+            { workItemId: "first", results: [reference] },
+          ]);
+        else expect(context.predecessorResults).toMatchObject([reference]);
+      }
       expect(specialistCalls[0]).toContain("read-only");
       expect(specialistCalls[0].join(" ")).toContain("shell_tool=false");
       const prompt = specialistCalls[0].at(-1)!;
@@ -2498,20 +2548,16 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         "save-failure": "handoff",
       } as const;
       const failure =
-        mode === "read" || mode === "read-integrated"
-          ? undefined
-          : failures[mode];
+        shares || mode === "read-integrated" ? undefined : failures[mode];
       const expected = failure
         ? { status: "failed", failure, failureRecorded: true }
         : { status: "read-completed" };
       expect(assignmentExecutionResult).toMatchObject({
-        status: failure
-          ? "failed"
-          : integrates
-            ? "execution-completed"
-            : "pending",
-        results: [{ assignmentId: "review", ...expected }],
-        pendingAssignments: !integrates
+        status: failure ? "failed" : "execution-completed",
+        results: expect.arrayContaining([
+          expect.objectContaining({ assignmentId: "review", ...expected }),
+        ]),
+        pendingAssignments: !!failure
           ? [{ assignmentId: "dependent", reason: "dependency-pending" }]
           : [],
       });
@@ -2533,7 +2579,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             handoff,
             assignmentPlanResult.plan.id
           )
-        ).toMatchObject([{ assignmentId: "review", ...expected }]);
+        ).toMatchObject(
+          expect.arrayContaining([
+            expect.objectContaining({ assignmentId: "review", ...expected }),
+          ])
+        );
       }
       if (integrates) {
         expect(finalResult?.status).toBe("read-integrated");

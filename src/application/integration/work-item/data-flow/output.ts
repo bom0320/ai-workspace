@@ -1,6 +1,12 @@
 import type { RepositorySnapshot } from "@/contracts/repository/snapshot.js";
-import type { WorkItemResult } from "@/application/governance/index.js";
-import type { IntegrationFailure } from "../../shared/integrate-patches.js";
+import type {
+  IntegrationPathOverlap,
+  WorkItemResult,
+} from "@/application/governance/index.js";
+import type {
+  IntegrationFailure,
+  PatchConflict,
+} from "../../shared/integrate-patches.js";
 
 export type WorkItemResultReference = {
   workItemId: string;
@@ -21,10 +27,16 @@ export type FinalResult = {
         { status: "write-integrated" }
       >["artifacts"];
       changedPaths: string[];
+      pathOverlaps?: IntegrationPathOverlap[];
     }
 );
 
 export type WorkItemIntegrationOutput =
   | FinalResult
   | { status: "pending"; planId: string; missingWorkItemIds: string[] }
-  | { status: "failed"; planId: string; failure: IntegrationFailure };
+  | {
+      status: "failed";
+      planId: string;
+      failure: IntegrationFailure;
+      conflict?: PatchConflict;
+    };

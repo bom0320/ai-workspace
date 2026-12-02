@@ -6,6 +6,7 @@ import {
 import {
   getPreparedAssignmentPlan,
   getAssignmentExecutionResults,
+  hasShareableAssignmentPredecessors,
 } from "@/application/governance/index.js";
 import type { PhaseBHandoff } from "../../../../contracts/phase-handoff.js";
 import type { AssignmentPlanningOutput } from "@/application/management/allocation/execution-assignment/index.js";
@@ -14,6 +15,7 @@ import { governanceDigest } from "@/services/governance-records/index.js";
 export type AssignmentExecutionInput = {
   handoff: PhaseBHandoff;
   selectedWorkItemIds: readonly string[];
+  previous?: AssignmentExecutionOutput;
   plan: Extract<AssignmentPlanningOutput, { status: "prepared" }>["plan"];
 };
 
@@ -56,6 +58,7 @@ export async function coordinateAssignmentExecutions(
     handoff,
     plan: proposedPlan,
     selectedWorkItemIds,
+    previous,
   }: AssignmentExecutionInput,
   { contexts, maxConcurrentRuns = 1 }: AssignmentExecutionOptions
 ): Promise<AssignmentExecutionOutput> {
@@ -96,92 +99,133 @@ export async function coordinateAssignmentExecutions(
   const terminalResults = recorded.filter(
     ({ assignmentId }) => !resumable.has(assignmentId)
   );
-  const results: (IndividualAssignmentOutput & {
+  type CollectedResult = IndividualAssignmentOutput & {
     assignmentId: string;
     workItemId: string;
-  })[] = [...terminalResults];
-  const terminal = new Set(
-    terminalResults.map(({ assignmentId }) => assignmentId)
+  };
+  const results: CollectedResult[] = [...terminalResults];
+  const previousResults =
+    previous?.planId === planId && "results" in previous
+      ? previous.results
+      : [];
+  for (const result of previousResults)
+    if (
+      (result.status === "failed" || result.status === "denied") &&
+      !recorded.some(({ assignmentId }) => assignmentId === result.assignmentId)
+    )
+      results.push(result);
+  const terminal = new Set(results.map(({ assignmentId }) => assignmentId));
+  const successful = new Set(
+    results.flatMap((result) =>
+      result.status === "read-completed" || result.status === "write-completed"
+        ? [result.assignmentId]
+        : []
+    )
   );
-  const pendingAssignments = [];
-  const eligible = [];
-  for (const workItemId of selectedWorkItemIds) {
-    const workItem = workItems.find(({ id }) => id === workItemId)!;
-    for (const assignment of plan.assignments.filter(
-      (value) => value.workItemId === workItemId && !terminal.has(value.id)
-    )) {
-      const context = Object.hasOwn(contexts, assignment.id)
-        ? contexts[assignment.id]
+  const candidates = plan.assignments
+    .filter(
+      ({ workItemId, id }) =>
+        selectedWorkItemIds.includes(workItemId) && !terminal.has(id)
+    )
+    .map((assignment) => {
+      const { id: assignmentId } = assignment;
+      const workItem = workItems.find(
+        ({ id }) => id === assignment.workItemId
+      )!;
+      const context = Object.hasOwn(contexts, assignmentId)
+        ? contexts[assignmentId]
         : undefined;
-      const prepared = resumable.get(assignment.id);
-      // Execution results do not satisfy either kind of dependency at this stage.
-      if (
-        workItem.dependsOn.length ||
-        assignment.dependsOn.length ||
-        !context
-      ) {
-        if (prepared) results.push(prepared);
-        pendingAssignments.push({
-          assignmentId: assignment.id,
-          workItemId,
-          reason:
-            workItem.dependsOn.length || assignment.dependsOn.length
-              ? ("dependency-pending" as const)
-              : ("context-required" as const),
-        });
-      } else {
-        eligible.push({
-          assignment,
-          context,
-          prepared,
-        });
-      }
-    }
-  }
-  type CollectedResult = (typeof results)[number];
+      const prepared = resumable.get(assignmentId);
+      const request: AssignmentExecutionRequest | undefined =
+        context &&
+        (prepared
+          ? {
+              planId,
+              assignmentId,
+              access: "write",
+              taskContractBinding: prepared.taskContractBinding,
+              readPaths: [],
+              timeoutMs: context.writeTimeoutMs ?? context.timeoutMs,
+            }
+          : {
+              planId,
+              assignmentId,
+              access: "read",
+              readScopes: context.readScopes,
+              ...(context.initialReadPaths && {
+                initialReadPaths: context.initialReadPaths,
+              }),
+              timeoutMs: context.timeoutMs,
+            });
+      return { assignment, workItem, context, prepared, request };
+    });
   const running = new Map<string, Promise<CollectedResult>>();
-  let cursor = 0;
-  while (cursor < eligible.length || running.size) {
-    while (running.size < maxConcurrentRuns && cursor < eligible.length) {
+  const attempted = new Set<string>();
+  const ready = ({
+    assignment,
+    workItem,
+    request,
+  }: (typeof candidates)[number]) => {
+    if (!request || !assignment.dependsOn.every((id) => successful.has(id)))
+      return false;
+    if (!assignment.dependsOn.length && !workItem.dependsOn.length) return true;
+    try {
+      return hasShareableAssignmentPredecessors(handoff, request);
+    } catch {
+      // Governance may have changed since Plan resolution. Do not start a new run.
+      return false;
+    }
+  };
+  while (true) {
+    while (running.size < maxConcurrentRuns) {
+      const next = candidates.find(
+        (candidate) =>
+          !attempted.has(candidate.assignment.id) && ready(candidate)
+      );
+      if (!next?.request) break;
       const {
         assignment: { id: assignmentId, workItemId },
         context,
-        prepared,
-      } = eligible[cursor++]!;
+        request,
+      } = next;
+      attempted.add(assignmentId);
       running.set(
         assignmentId,
         executeAssignment({
           handoff,
-          ...(context.writeTimeoutMs !== undefined && {
+          ...(context?.writeTimeoutMs !== undefined && {
             writeTimeoutMs: context.writeTimeoutMs,
           }),
-          request: prepared
-            ? {
-                planId,
-                assignmentId,
-                access: "write",
-                taskContractBinding: prepared.taskContractBinding,
-                readPaths: [],
-                timeoutMs: context.writeTimeoutMs ?? context.timeoutMs,
-              }
-            : {
-                planId,
-                assignmentId,
-                access: "read",
-                readScopes: context.readScopes,
-                ...(context.initialReadPaths && {
-                  initialReadPaths: context.initialReadPaths,
-                }),
-                timeoutMs: context.timeoutMs,
-              },
+          request,
         }).then((result) => ({ assignmentId, workItemId, ...result }))
       );
     }
+    if (!running.size) break;
     const finished = await Promise.race(running.values());
     running.delete(finished.assignmentId);
     results.push(finished);
+    if (
+      finished.status === "read-completed" ||
+      finished.status === "write-completed"
+    )
+      successful.add(finished.assignmentId);
   }
 
+  const pendingAssignments = candidates.flatMap(
+    ({ assignment, workItem, request, prepared }) => {
+      if (attempted.has(assignment.id)) return [];
+      if (prepared) results.push(prepared);
+      return [
+        {
+          assignmentId: assignment.id,
+          workItemId: workItem.id,
+          reason: !request
+            ? ("context-required" as const)
+            : ("dependency-pending" as const),
+        },
+      ];
+    }
+  );
   const workItemExecutionStatuses = selectedWorkItemIds.map((workItemId) => {
     const required = plan.assignments.filter(
       (assignment) => assignment.workItemId === workItemId

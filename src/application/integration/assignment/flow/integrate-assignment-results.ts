@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import {
   getAssignmentExecutionResults,
   getPreparedAssignmentPlan,
+  getIntegratedAssignmentSources,
 } from "@/application/governance/index.js";
 import { recordWorkItemIntegration } from "@/application/governance/records/work-item-integrations/work-item-integration-records.js";
 import {
@@ -34,6 +35,12 @@ export async function integrateAssignmentResults({
     );
     if (!plan.selectedWorkItemIds.includes(workItemId) || !required.length)
       throw new Error("Work Item is not part of the registered Plan.");
+    const integrated = getIntegratedAssignmentSources(
+      handoff,
+      planId,
+      workItemId
+    );
+    if (integrated) return integrated.result;
     const results = getAssignmentExecutionResults(handoff, planId, {
       includeIntegrationScope: true,
     });
@@ -91,7 +98,15 @@ export async function integrateAssignmentResults({
       );
       const { patchDigest, directory, resultDigest } = artifacts;
       if (!patchDigest) throw new Error("Missing patch digest.");
-      writes.push({ ...result.integrationScope, patch });
+      writes.push({
+        ...result.integrationScope,
+        patch,
+        source: {
+          workItemId,
+          assignmentId: assignment.id,
+          digest: result.resultDigest,
+        },
+      });
       assignmentResults.push({
         ...reference,
         status: "write-completed",
@@ -107,14 +122,14 @@ export async function integrateAssignmentResults({
         status: "read-integrated",
       });
 
-    const integrated = await integratePatches(snapshot, writes, subject, () => {
+    const output = await integratePatches(snapshot, writes, subject, () => {
       getPreparedAssignmentPlan(handoff, planId);
     });
-    directory = integrated.artifacts.directory;
+    directory = output.artifacts.directory;
     const stored = recordWorkItemIntegration(handoff, {
       ...subject,
       status: "write-integrated",
-      ...integrated,
+      ...output,
     });
     if (
       stored.status === "write-integrated" &&
@@ -131,6 +146,12 @@ export async function integrateAssignmentResults({
         failure = "cleanup";
       }
     }
-    return { ...identity, status: "failed", failure };
+    return {
+      ...identity,
+      status: "failed",
+      failure,
+      ...(error instanceof IntegrationError &&
+        error.conflict && { conflict: error.conflict }),
+    };
   }
 }

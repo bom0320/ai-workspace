@@ -256,6 +256,10 @@ it("rejects conflicts and does not borrow a different Work Item's approved paths
   await expect(integrate(["one", "two"], [one, two])).resolves.toMatchObject({
     status: "failed",
     failure: "patch",
+    conflict: {
+      source: { workItemId: "two" },
+      earlierChanges: [{ path: "a.txt", sources: [{ workItemId: "one" }] }],
+    },
   });
 
   if (two.result.status !== "write-integrated")

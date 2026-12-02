@@ -257,6 +257,7 @@ schema는 해당 단계에서 정한다. 새 abstraction이나 조직 역할을 
 | 5.3.6.1 | Assignment Integration | 동일 Work Item의 실행 참조와 격리된 통합 Patch를 WorkItemResult로 제공 | Implemented |
 | 5.3.6.2 | Work Item Integration | Ledger에 귀속된 선택 Work Item 전체의 결과를 검증하고 FinalResult 생성 | Implemented |
 | 5.3.7 | E2E & Phase A Regression Tests | [자동화 검증 및 출처 추적](phase-b-e2e-validation-2026-11-27.md), 실제 Codex·Human 전체 E2E 대기 | Partial |
+| 5.3.8 | Specialist Collaboration & Dependency Execution | 읽기 선행 결과 공유·실행 재평가 및 Patch 출처 기록. 쓰기 선행 결과의 파생 실행 기준은 미구현 | Partial |
 
 ### Development Organization 실행 경로 일원화
 

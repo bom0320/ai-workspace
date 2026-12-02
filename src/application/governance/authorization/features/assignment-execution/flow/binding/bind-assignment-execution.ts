@@ -8,15 +8,23 @@ import {
   isAssignmentReadRecord,
   type AssignmentExecutionRequest,
 } from "../../../../../model/assignment-execution.js";
-import type { resolveAssignmentExecution } from "../context/resolve-assignment-execution.js";
+import {
+  resolveReadPredecessors,
+  type resolveAssignmentExecution,
+} from "../context/resolve-assignment-execution.js";
 
 export function bindAssignmentReadExecution(
   context: ReturnType<typeof resolveAssignmentExecution>,
   request: Extract<AssignmentExecutionRequest, { access: "read" }>,
   id: string
 ) {
+  const collaboration = resolveReadPredecessors(context);
   const execution = authorizedAssignmentReadExecutionSchema.parse({
     ...request,
+    ...(collaboration.predecessorResults.length ||
+    collaboration.workItemPredecessorResults.length
+      ? { predecessorDigest: governanceDigest(collaboration) }
+      : {}),
     id,
     specialistId: context.specialist.id,
     authority: { repositoryAccess: "read", shellExecution: false },

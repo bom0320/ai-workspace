@@ -15,6 +15,7 @@ export function createExecuteAssignmentsNode(
       handoff,
       handoffResult,
       assignmentPlanResult,
+      assignmentExecutionResult: previous,
       selectedWorkItemIds,
     } = state;
     if (
@@ -28,6 +29,7 @@ export function createExecuteAssignmentsNode(
       handoff,
       plan: assignmentPlanResult.plan,
       selectedWorkItemIds,
+      previous,
     };
     const assignmentExecutionResult = await coordinateAssignmentExecutions(
       input,

@@ -58,3 +58,10 @@ export {
   getIntegratedAssignmentSources,
 } from "./records/work-item-integrations/work-item-integration-records.js";
 export type { WorkItemResult } from "./model/work-item-integration.js";
+
+export { hasShareableAssignmentPredecessors } from "./authorization/features/assignment-execution/flow/context/resolve-assignment-execution.js";
+
+export type {
+  IntegrationPatchSource,
+  IntegrationPathOverlap,
+} from "./model/work-item-integration.js";

@@ -27,6 +27,7 @@ export type CollaborativeSpecialistContext = SpecialistContext & {
   predecessorResults: PredecessorDecision[];
   workItemPredecessorResults?: {
     workItemId: string;
+    digest?: string;
     results: PredecessorDecision[];
   }[];
 };
@@ -35,4 +36,6 @@ type PredecessorDecision = {
   assignmentId: string;
   invocationId: string;
   decision: AgentDecision;
+  resultDigest?: string;
+  repositoryCommitSha?: string;
 };

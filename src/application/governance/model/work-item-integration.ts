@@ -3,6 +3,20 @@ import { repositorySnapshotSchema } from "@/contracts/repository/snapshot.js";
 
 const id = z.string().min(1);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const integrationPatchSourceSchema = z.strictObject({
+  workItemId: id,
+  assignmentId: id.optional(),
+  digest: digest,
+});
+const pathOverlapSchema = z.strictObject({
+  path: id,
+  sources: z.array(integrationPatchSourceSchema).min(2),
+});
+export type IntegrationPatchSource = z.infer<
+  typeof integrationPatchSourceSchema
+>;
+export type IntegrationPathOverlap = z.infer<typeof pathOverlapSchema>;
+
 const artifacts = z.strictObject({
   directory: id,
   patchDigest: digest,
@@ -38,6 +52,7 @@ export const workItemResultSchema = z.discriminatedUnion("status", [
     status: z.literal("write-integrated"),
     artifacts,
     changedPaths: z.array(id).min(1),
+    pathOverlaps: z.array(pathOverlapSchema).optional(),
   }),
 ]);
 export type WorkItemResult = z.infer<typeof workItemResultSchema>;

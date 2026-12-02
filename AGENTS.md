@@ -11,6 +11,10 @@ Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 �
 - Application은 역할별 기능을 제공하고 Workflow는 실행 순서·분기·상태를 조정한다. Governance는 승인·권한·기록 무결성을 소유하며 Runtime은 제한된 분석·계획·구현을 수행한다.
 - Phase B는 옵션에 따라 Assignment 결과를 Work Item별로 통합하고, 선택된 전체 Work Item의 `FinalResult`를 생성한다. Organization 상위 Graph, 자동 Phase 전환, Evaluation, Rework, Reporting과 Delivery 연결은 후속 범위다.
 
+Phase B의 읽기 의존성 결과는 동일 Plan·승인 Snapshot에서 검증하고 수신자의 Read Scope가
+선행 요청과 조상 요청의 Scope를 포함할 때만 공유한다. 쓰기 산출물에 의존하는 업무는 파생 실행
+기준이 마련될 때까지 대기한다.
+
 > Reliable Worker before Agent Team
 
 독립 Planning·Decision·Staffing 실행 경로는 과거 개발 이력이다. 현재 Workflow에서 필요한 공통 엔진만

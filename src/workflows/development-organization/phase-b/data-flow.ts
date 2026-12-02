@@ -23,12 +23,13 @@ export const phaseBDataFlow = {
       "handoff",
       "handoffResult",
       "assignmentPlanResult",
+      "assignmentExecutionResult",
       "selectedWorkItemIds",
     ],
     output: ["assignmentExecutionResult"],
   },
   "integrate-assignments": {
-    input: ["handoff", "assignmentExecutionResult"],
+    input: ["handoff", "assignmentExecutionResult", "workItemResults"],
     output: ["workItemResults"],
   },
   "integrate-work-items": {

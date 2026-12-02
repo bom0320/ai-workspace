@@ -1,3 +1,4 @@
+import type { IntegrationPatchSource } from "@/application/governance/index.js";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -29,6 +30,7 @@ export type IntegrationFailure =
 
 export type IntegrationPatch = {
   patch: Buffer;
+  source: IntegrationPatchSource;
   allowedPaths: string[];
   forbiddenPaths: string[];
   verification: string[];
@@ -36,8 +38,18 @@ export type IntegrationPatch = {
   exactPaths?: string[];
 };
 
+export type PatchConflict = {
+  source: IntegrationPatchSource;
+  earlierChanges: { path: string; sources: IntegrationPatchSource[] }[];
+  expectedPaths: string[];
+  gitError?: string;
+};
+
 export class IntegrationError extends Error {
-  constructor(public readonly failure: IntegrationFailure) {
+  constructor(
+    public readonly failure: IntegrationFailure,
+    public readonly conflict?: PatchConflict
+  ) {
     super(`Integration failed during ${failure}.`);
   }
 }
@@ -88,6 +100,7 @@ export async function integratePatches(
   let workspace: string | undefined;
   let directory: string | undefined;
   let completed;
+  let conflict: PatchConflict | undefined;
   try {
     if (
       ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"].some(
@@ -105,11 +118,32 @@ export async function integratePatches(
       commitSha,
       remaining()
     );
-    const allowed = new Set<string>();
+    const changes = new Map<string, IntegrationPatchSource[]>();
     const commands = new Set<string>();
     for (const item of patches) {
       failure = "patch";
-      const changed = applyWorkspacePatch(workspace, item.patch, remaining);
+      let changed;
+      try {
+        changed = applyWorkspacePatch(workspace, item.patch, remaining);
+      } catch (error) {
+        const stderr =
+          error && typeof error === "object" && "stderr" in error
+            ? error.stderr
+            : undefined;
+        const expectedPaths = item.exactPaths ?? item.allowedPaths;
+        conflict = {
+          source: item.source,
+          expectedPaths,
+          earlierChanges: expectedPaths.flatMap((path) => {
+            const sources = changes.get(path);
+            return sources ? [{ path, sources }] : [];
+          }),
+          ...(Buffer.isBuffer(stderr) && {
+            gitError: stderr.toString("utf8").trim().slice(0, 4096),
+          }),
+        };
+        throw error;
+      }
       failure = "scope";
       if (
         !changed.length ||
@@ -119,12 +153,15 @@ export async function integratePatches(
             !changed.every((path) => item.exactPaths?.includes(path))))
       )
         throw new Error("Patch exceeds its approved scope.");
-      changed.forEach((path) => allowed.add(path));
+      for (const path of changed) {
+        const sources = changes.get(path) ?? [];
+        changes.set(path, [...sources, item.source]);
+      }
       item.verification.forEach((command) => commands.add(command));
     }
     const checkChangedPaths = (worktree: string) => {
       const paths = getWorkspaceChangedPaths(worktree, commitSha, remaining);
-      if (!paths.length || !checkScope(paths, [...allowed], []).passed)
+      if (!paths.length || !checkScope(paths, [...changes.keys()], []).passed)
         throw new Error("Integrated changes exceed approved scope.");
       return paths;
     };
@@ -150,7 +187,12 @@ export async function integratePatches(
 
     failure = "preservation";
     preserveExecutionChanges(workspace, directory, commitSha, { remaining });
+    const overlaps = [...changes].flatMap(([path, sources]) =>
+      sources.length > 1 ? [{ path, sources }] : []
+    );
+    const overlapDetails = overlaps.length ? { pathOverlaps: overlaps } : {};
     const report = {
+      ...overlapDetails,
       ...subject,
       status: "write-integrated",
       changedPaths,
@@ -162,6 +204,7 @@ export async function integratePatches(
       throw new Error("Missing integrated patch digest.");
     remaining();
     completed = {
+      ...overlapDetails,
       changedPaths,
       artifacts: { ...artifacts, patchDigest: artifacts.patchDigest },
     };
@@ -185,5 +228,5 @@ export async function integratePatches(
       failure = "cleanup";
     }
   }
-  throw new IntegrationError(failure);
+  throw new IntegrationError(failure, conflict);
 }

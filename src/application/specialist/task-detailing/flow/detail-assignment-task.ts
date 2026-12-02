@@ -33,6 +33,12 @@ export function detailAssignmentTask({
         },
         executionBounds,
         analysisEvidence: context.analysisEvidence,
+        ...(context.predecessorResults.length && {
+          predecessorResults: context.predecessorResults,
+        }),
+        ...(context.workItemPredecessorResults?.length && {
+          workItemPredecessorResults: context.workItemPredecessorResults,
+        }),
       },
       inspectedFiles: context.files,
       repository: {

@@ -78,6 +78,13 @@ Governance의 Authorization / Claim을 사용한다. Governance는 Staffing Appr
 Workflow는 진입 조건을 판단하고 `workItemResults`와 `finalResult`를 별도로 보존한다. Governance는 통합 결과의
 출처를, Integration Application은 Worktree의 Patch 적용과 범위·검증을 담당한다. CEO 평가와 Human Delivery는 별도 단계다.
 
+### Phase B의 읽기 의존성과 Patch 출처
+
+Workflow는 선행 실행이나 통합 뒤 대기 업무를 재평가한다. Governance는 등록된 의존성, 원본 Snapshot,
+선행 기록과 수신자의 전체 Read Scope를 확인한 뒤 읽기 결과 공유를 허용한다. 쓰기 선행 결과는
+파생 실행 기준이 마련될 때까지 대기한다. Integration은 실제 변경 경로의 중복과 적용 실패 출처를
+기록하며 의미적 충돌 판정은 후속 검토가 담당한다.
+
 ### Stage 결과와 외부 Workflow 결과
 
 Stage가 성공해도 다음 Stage의 선행조건을 만족하지 않으면 진행할 수 없다. Proposal은 Stage 1의 성공

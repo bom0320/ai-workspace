@@ -19,7 +19,12 @@ export async function integrateWorkItems({
     );
     if (failed?.status === "failed")
       return {
-        finalResult: { status: "failed", planId, failure: failed.failure },
+        finalResult: {
+          status: "failed",
+          planId,
+          failure: failed.failure,
+          ...(failed.conflict && { conflict: failed.conflict }),
+        },
       };
   }
   return { finalResult };

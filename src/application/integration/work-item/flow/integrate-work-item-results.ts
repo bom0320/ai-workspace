@@ -77,6 +77,7 @@ export async function integrateWorkItemResults({
       if (!scopes.length) throw new IntegrationError("source");
       patches.push({
         patch,
+        source: { workItemId, digest },
         allowedPaths: result.changedPaths,
         forbiddenPaths: [],
         exactPaths: result.changedPaths,
@@ -105,6 +106,8 @@ export async function integrateWorkItemResults({
       planId,
       status: "failed",
       failure: error instanceof IntegrationError ? error.failure : "source",
+      ...(error instanceof IntegrationError &&
+        error.conflict && { conflict: error.conflict }),
     };
   }
 }

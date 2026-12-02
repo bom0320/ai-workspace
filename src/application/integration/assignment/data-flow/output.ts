@@ -1,5 +1,8 @@
 import type { WorkItemResult } from "@/application/governance/index.js";
-import type { IntegrationFailure } from "../../shared/integrate-patches.js";
+import type {
+  IntegrationFailure,
+  PatchConflict,
+} from "../../shared/integrate-patches.js";
 
 export type { WorkItemResult };
 
@@ -11,4 +14,5 @@ export type AssignmentIntegrationOutput =
       planId: string;
       workItemId: string;
       failure: IntegrationFailure;
+      conflict?: PatchConflict;
     };

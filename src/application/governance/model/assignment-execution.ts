@@ -1,3 +1,4 @@
+import { executionBaseSchema } from "./execution-base.js";
 import { taskContractSchema } from "@/contracts/specialist/task-contract.js";
 import { z } from "zod";
 import { agentDecisionSchema } from "@/application/specialist/analysis/index.js";
@@ -48,6 +49,7 @@ const authorizationFields = {
   id,
   specialistId: id,
   snapshot: repositorySnapshotSchema,
+  executionBase: executionBaseSchema.optional(),
   delegationId: id,
   delegationBinding: digest,
   policyBinding: digest,
@@ -103,6 +105,9 @@ export const assignmentExecutionFailureStageSchema = z.enum([
   "duplicate",
   "claim",
   "dependency",
+  "dependency-scope",
+  "dependency-artifact",
+  "dependency-base",
   "validation",
   "handoff",
   "snapshot",
@@ -116,8 +121,17 @@ export type AssignmentExecutionFailureStage = z.infer<
 >;
 
 export class AssignmentExecutionError extends Error {
-  constructor(public readonly failure: AssignmentExecutionFailureStage) {
-    super(`Collaborative Assignment failed at ${failure}.`);
+  constructor(
+    public readonly failure: AssignmentExecutionFailureStage,
+    options?: ErrorOptions
+  ) {
+    super(`Collaborative Assignment failed at ${failure}.`, options);
+  }
+
+  get dependencyReason(): string | undefined {
+    return this.failure === "dependency-base" && this.cause instanceof Error
+      ? this.cause.message.slice(0, 1800)
+      : undefined;
   }
 }
 

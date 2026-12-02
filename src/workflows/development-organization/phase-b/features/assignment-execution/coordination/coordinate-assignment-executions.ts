@@ -1,3 +1,4 @@
+import type { AssignmentIntegrationOutput } from "@/application/integration/assignment/index.js";
 import type { AssignmentExecutionRequest } from "@/application/governance/index.js";
 import {
   executeAssignment,
@@ -7,6 +8,7 @@ import {
   getPreparedAssignmentPlan,
   getAssignmentExecutionResults,
   hasShareableAssignmentPredecessors,
+  AssignmentExecutionError,
 } from "@/application/governance/index.js";
 import type { PhaseBHandoff } from "../../../../contracts/phase-handoff.js";
 import type { AssignmentPlanningOutput } from "@/application/management/allocation/execution-assignment/index.js";
@@ -16,6 +18,7 @@ export type AssignmentExecutionInput = {
   handoff: PhaseBHandoff;
   selectedWorkItemIds: readonly string[];
   previous?: AssignmentExecutionOutput;
+  workItemResults?: AssignmentIntegrationOutput[];
   plan: Extract<AssignmentPlanningOutput, { status: "prepared" }>["plan"];
 };
 
@@ -38,9 +41,17 @@ export type AssignmentExecutionOutput =
       pendingAssignments: {
         assignmentId: string;
         workItemId: string;
-        reason: "context-required" | "dependency-pending";
+        reason: PendingReason;
       }[];
     };
+
+type PendingReason =
+  | "context-required"
+  | "dependency-pending"
+  | "dependency-failed"
+  | "dependency-scope"
+  | "dependency-artifact"
+  | "dependency-authority";
 
 export type AssignmentExecutionOptions = {
   maxConcurrentRuns?: number;
@@ -59,6 +70,7 @@ export async function coordinateAssignmentExecutions(
     plan: proposedPlan,
     selectedWorkItemIds,
     previous,
+    workItemResults,
   }: AssignmentExecutionInput,
   { contexts, maxConcurrentRuns = 1 }: AssignmentExecutionOptions
 ): Promise<AssignmentExecutionOutput> {
@@ -161,26 +173,53 @@ export async function coordinateAssignmentExecutions(
     });
   const running = new Map<string, Promise<CollectedResult>>();
   const attempted = new Set<string>();
-  const ready = ({
+  const pendingReason = ({
     assignment,
     workItem,
     request,
-  }: (typeof candidates)[number]) => {
-    if (!request || !assignment.dependsOn.every((id) => successful.has(id)))
-      return false;
-    if (!assignment.dependsOn.length && !workItem.dependsOn.length) return true;
+  }: (typeof candidates)[number]): PendingReason | undefined => {
+    if (!request) return "context-required";
+    const failed = (status: string) =>
+      status === "failed" || status === "denied";
+    if (
+      results.some(
+        (result) =>
+          failed(result.status) &&
+          (assignment.dependsOn.includes(result.assignmentId) ||
+            workItem.dependsOn.includes(result.workItemId))
+      ) ||
+      workItemResults?.some(
+        (result) =>
+          result.status === "failed" &&
+          workItem.dependsOn.includes(result.workItemId)
+      )
+    )
+      return "dependency-failed";
+    if (!assignment.dependsOn.every((id) => successful.has(id)))
+      return "dependency-pending";
+    if (!assignment.dependsOn.length && !workItem.dependsOn.length)
+      return undefined;
     try {
-      return hasShareableAssignmentPredecessors(handoff, request);
-    } catch {
-      // Governance may have changed since Plan resolution. Do not start a new run.
-      return false;
+      return hasShareableAssignmentPredecessors(handoff, request)
+        ? undefined
+        : "dependency-pending";
+    } catch (error) {
+      if (error instanceof AssignmentExecutionError) {
+        if (
+          error.failure === "dependency-scope" ||
+          error.failure === "dependency-artifact"
+        )
+          return error.failure;
+        return "dependency-authority";
+      }
+      return "dependency-pending";
     }
   };
   while (true) {
     while (running.size < maxConcurrentRuns) {
       const next = candidates.find(
         (candidate) =>
-          !attempted.has(candidate.assignment.id) && ready(candidate)
+          !attempted.has(candidate.assignment.id) && !pendingReason(candidate)
       );
       if (!next?.request) break;
       const {
@@ -211,21 +250,18 @@ export async function coordinateAssignmentExecutions(
       successful.add(finished.assignmentId);
   }
 
-  const pendingAssignments = candidates.flatMap(
-    ({ assignment, workItem, request, prepared }) => {
-      if (attempted.has(assignment.id)) return [];
-      if (prepared) results.push(prepared);
-      return [
-        {
-          assignmentId: assignment.id,
-          workItemId: workItem.id,
-          reason: !request
-            ? ("context-required" as const)
-            : ("dependency-pending" as const),
-        },
-      ];
-    }
-  );
+  const pendingAssignments = candidates.flatMap((candidate) => {
+    const { assignment, workItem, prepared } = candidate;
+    if (attempted.has(assignment.id)) return [];
+    if (prepared) results.push(prepared);
+    return [
+      {
+        assignmentId: assignment.id,
+        workItemId: workItem.id,
+        reason: pendingReason(candidate) ?? "dependency-pending",
+      },
+    ];
+  });
   const workItemExecutionStatuses = selectedWorkItemIds.map((workItemId) => {
     const required = plan.assignments.filter(
       (assignment) => assignment.workItemId === workItemId

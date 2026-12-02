@@ -28,6 +28,7 @@ export function consumeAssignmentWriteExecution(
     workItemId,
     specialistId: permit.specialistId,
     snapshot: permit.snapshot,
+    ...(permit.executionBase && { executionBase: permit.executionBase }),
     expiresAt: new Date(deadline).toISOString(),
     timeoutMs: deadline - Date.now(),
     recordResult(
@@ -49,6 +50,7 @@ export function consumeAssignmentWriteExecution(
     structuredClone({
       task: execution.task,
       snapshot: execution.snapshot,
+      executionBase: execution.executionBase,
       timeoutMs: execution.timeoutMs,
       expiresAt: execution.expiresAt,
     })
@@ -58,7 +60,7 @@ export function consumeAssignmentWriteExecution(
 
 type TaskExecutionInput = Pick<
   ReturnType<typeof consumeAssignmentWriteExecution>,
-  "task" | "snapshot" | "timeoutMs" | "expiresAt"
+  "task" | "snapshot" | "executionBase" | "timeoutMs" | "expiresAt"
 >;
 const pendingTaskExecutions = new WeakMap<object, TaskExecutionInput>();
 

@@ -10,6 +10,7 @@ import {
 } from "../../../../../model/assignment-execution.js";
 import {
   resolveReadPredecessors,
+  deriveGovernedExecutionBase,
   type resolveAssignmentExecution,
 } from "../context/resolve-assignment-execution.js";
 
@@ -18,17 +19,30 @@ export function bindAssignmentReadExecution(
   request: Extract<AssignmentExecutionRequest, { access: "read" }>,
   id: string
 ) {
-  const collaboration = resolveReadPredecessors(context);
+  const { writes, writePredecessorResults, ...collaboration } =
+    resolveReadPredecessors(context);
+  const executionBase = deriveGovernedExecutionBase(
+    context,
+    writes,
+    request.timeoutMs
+  );
   const execution = authorizedAssignmentReadExecutionSchema.parse({
     ...request,
     ...(collaboration.predecessorResults.length ||
-    collaboration.workItemPredecessorResults.length
-      ? { predecessorDigest: governanceDigest(collaboration) }
+    collaboration.workItemPredecessorResults.length ||
+    writePredecessorResults.length
+      ? {
+          predecessorDigest: governanceDigest({
+            ...collaboration,
+            ...(writePredecessorResults.length && { writePredecessorResults }),
+          }),
+        }
       : {}),
     id,
     specialistId: context.specialist.id,
     authority: { repositoryAccess: "read", shellExecution: false },
     snapshot: context.snapshot,
+    ...(executionBase && { executionBase }),
     delegationId: context.delegation.id,
     delegationBinding: assignmentDelegationBinding(context.delegation),
     policyBinding: context.policyBinding,
@@ -75,12 +89,24 @@ export function bindAssignmentWriteExecution(
   } catch {
     throw new AssignmentExecutionError("validation");
   }
+  const { writes } = resolveReadPredecessors(context);
+  const executionBase = deriveGovernedExecutionBase(
+    context,
+    writes,
+    request.timeoutMs
+  );
+  if (
+    governanceDigest(executionBase ?? null) !==
+    governanceDigest(source.execution.executionBase ?? null)
+  )
+    throw new AssignmentExecutionError("dependency-base");
   const execution = authorizedAssignmentWriteExecutionSchema.parse({
     ...request,
     id,
     preparedInvocationId: source.id,
     specialistId: context.specialist.id,
     snapshot,
+    ...(executionBase && { executionBase }),
     delegationId: delegation.id,
     delegationBinding: assignmentDelegationBinding(delegation),
     policyBinding: context.policyBinding,

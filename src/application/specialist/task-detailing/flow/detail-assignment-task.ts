@@ -33,6 +33,9 @@ export function detailAssignmentTask({
         },
         executionBounds,
         analysisEvidence: context.analysisEvidence,
+        ...(context.writePredecessorResults?.length && {
+          writePredecessorResults: context.writePredecessorResults,
+        }),
         ...(context.predecessorResults.length && {
           predecessorResults: context.predecessorResults,
         }),

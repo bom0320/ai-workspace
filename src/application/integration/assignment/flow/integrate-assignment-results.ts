@@ -1,8 +1,10 @@
+import { orderByDependencies } from "../../shared/dependency-order.js";
 import { rmSync } from "node:fs";
 import {
   getAssignmentExecutionResults,
   getPreparedAssignmentPlan,
   getIntegratedAssignmentSources,
+  getWorkItemExecutionBase,
 } from "@/application/governance/index.js";
 import { recordWorkItemIntegration } from "@/application/governance/records/work-item-integrations/work-item-integration-records.js";
 import {
@@ -29,7 +31,7 @@ export async function integrateAssignmentResults({
   >["failure"] = "source";
   let directory: string | undefined;
   try {
-    const { plan } = getPreparedAssignmentPlan(handoff, planId);
+    const { plan, workItems } = getPreparedAssignmentPlan(handoff, planId);
     const required = plan.assignments.filter(
       (assignment) => assignment.workItemId === workItemId
     );
@@ -92,7 +94,7 @@ export async function integrateAssignmentResults({
       const artifacts = result.artifacts;
       const patch = readBoundPatch(
         artifacts,
-        snapshot.commitSha,
+        result.integrationScope.baseCommitSha ?? snapshot.commitSha,
         (report) =>
           (report.artifacts as { baseCommit?: string } | undefined)?.baseCommit
       );
@@ -122,12 +124,35 @@ export async function integrateAssignmentResults({
         status: "read-integrated",
       });
 
-    const output = await integratePatches(snapshot, writes, subject, () => {
-      getPreparedAssignmentPlan(handoff, planId);
-    });
+    const item = workItems.find(({ id }) => id === workItemId);
+    const executionBase = item?.dependsOn.length
+      ? getWorkItemExecutionBase(handoff, planId, workItemId)
+      : undefined;
+    const ordered = orderByDependencies(
+      required,
+      ({ id }) => id,
+      ({ dependsOn }) => dependsOn
+    ).flatMap(({ id }) =>
+      writes.filter(({ source }) => source.assignmentId === id)
+    );
+    const integrationSubject = {
+      ...subject,
+      ...(executionBase && { executionBase }),
+    };
+    const integrationSnapshot = executionBase
+      ? { ...snapshot, commitSha: executionBase.commitSha }
+      : snapshot;
+    const output = await integratePatches(
+      integrationSnapshot,
+      ordered,
+      integrationSubject,
+      () => {
+        getPreparedAssignmentPlan(handoff, planId);
+      }
+    );
     directory = output.artifacts.directory;
     const stored = recordWorkItemIntegration(handoff, {
-      ...subject,
+      ...integrationSubject,
       status: "write-integrated",
       ...output,
     });

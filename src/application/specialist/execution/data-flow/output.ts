@@ -26,6 +26,7 @@ export type AssignmentExecutionOutput =
   | {
       status: "denied";
       failure: AssignmentExecutionError["failure"] | "runtime";
+      reason?: string;
     }
   | {
       status: "failed";

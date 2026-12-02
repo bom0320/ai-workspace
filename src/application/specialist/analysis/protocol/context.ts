@@ -1,3 +1,4 @@
+import type { TaskContract } from "@/contracts/specialist/task-contract.js";
 import type { AgentDecision } from "./decision.js";
 import type { GoalSpec } from "@/contracts/goal.js";
 import type { InspectedFile } from "@/contracts/repository/inspected-file.js";
@@ -25,6 +26,7 @@ export type CollaborativeSpecialistContext = SpecialistContext & {
   };
   assignmentDeliverable: string;
   predecessorResults: PredecessorDecision[];
+  writePredecessorResults?: WritePredecessorResult[];
   workItemPredecessorResults?: {
     workItemId: string;
     digest?: string;
@@ -38,4 +40,22 @@ type PredecessorDecision = {
   decision: AgentDecision;
   resultDigest?: string;
   repositoryCommitSha?: string;
+};
+
+export type WritePredecessorResult = {
+  assignmentId: string;
+  workItemId: string;
+  invocationId: string;
+  resultDigest: string;
+  taskContractBinding: string;
+  baseCommitSha: string;
+  sources: { invocationId: string; resultDigest: string }[];
+  patchDigest: string;
+  task: TaskContract;
+  evidence: {
+    changedPaths: string[];
+    approvedVerification: string[];
+    verificationPassed: boolean;
+  };
+  workerOutput: "withheld-unscoped";
 };

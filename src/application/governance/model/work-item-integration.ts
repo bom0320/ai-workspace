@@ -1,3 +1,4 @@
+import { executionBaseSchema } from "./execution-base.js";
 import { z } from "zod";
 import { repositorySnapshotSchema } from "@/contracts/repository/snapshot.js";
 
@@ -51,6 +52,7 @@ export const workItemResultSchema = z.discriminatedUnion("status", [
     ...base,
     status: z.literal("write-integrated"),
     artifacts,
+    executionBase: executionBaseSchema.optional(),
     changedPaths: z.array(id).min(1),
     pathOverlaps: z.array(pathOverlapSchema).optional(),
   }),

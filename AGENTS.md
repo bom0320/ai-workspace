@@ -12,8 +12,8 @@ Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 �
 - Phase B는 옵션에 따라 Assignment 결과를 Work Item별로 통합하고, 선택된 전체 Work Item의 `FinalResult`를 생성한다. Organization 상위 Graph, 자동 Phase 전환, Evaluation, Rework, Reporting과 Delivery 연결은 후속 범위다.
 
 Phase B의 읽기 의존성 결과는 동일 Plan·승인 Snapshot에서 검증하고 수신자의 Read Scope가
-선행 요청과 조상 요청의 Scope를 포함할 때만 공유한다. 쓰기 산출물에 의존하는 업무는 파생 실행
-기준이 마련될 때까지 대기한다.
+선행 요청과 조상 요청의 Scope를 포함할 때만 공유한다. 쓰기 산출물은 검증된 선행 Patch를
+격리 Worktree에서 재생해 만든 실행 기준을 사용한다. Plan Snapshot은 승인 기준으로 보존한다.
 
 > Reliable Worker before Agent Team
 

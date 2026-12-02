@@ -36,7 +36,9 @@ export function consumeAssignmentReadContext(
         resolved,
         permit.readScopes,
         remainingTime,
-        permit.initialReadPaths
+        permit.initialReadPaths,
+        undefined,
+        permit.executionBase?.commitSha
       );
       return {
         context,
@@ -101,7 +103,8 @@ export function consumeAssignmentReadContext(
           permit.readScopes,
           live.remainingTime,
           requested,
-          inspectedContext
+          inspectedContext,
+          permit.executionBase?.commitSha
         );
       });
       return structuredClone(inspectedContext);
@@ -116,7 +119,11 @@ export function consumeAssignmentReadContext(
           input,
           bounds,
           inspectedContext,
-          permit.snapshot,
+          {
+            ...permit.snapshot,
+            commitSha:
+              permit.executionBase?.commitSha ?? permit.snapshot.commitSha,
+          },
           live.remainingTime
         );
         const result = {

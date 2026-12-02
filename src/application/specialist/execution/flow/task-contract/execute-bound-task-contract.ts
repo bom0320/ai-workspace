@@ -51,7 +51,8 @@ export async function executeBoundTaskContract(
         (!taskExecutionResult.scope?.passed ||
           !taskExecutionResult.evidence.verification?.passed ||
           taskExecutionResult.artifacts?.baseCommit !==
-            execution.snapshot.commitSha))
+            (execution.executionBase?.commitSha ??
+              execution.snapshot.commitSha)))
     )
       throw new AssignmentExecutionError("execution");
 
@@ -99,14 +100,20 @@ export async function executeBoundTaskContract(
         : error instanceof RepositorySnapshotMismatchError
           ? "snapshot"
           : failureStage;
-    if (!writeExecutionId) return { status: "denied", failure };
+    const reason =
+      error instanceof AssignmentExecutionError
+        ? error.dependencyReason
+        : undefined;
+    if (!writeExecutionId)
+      return { status: "denied", failure, ...(reason && { reason }) };
     let failureRecorded = false;
     try {
       recordAssignmentFailure(
         handoff,
         request.planId,
         writeExecutionId,
-        failure
+        failure,
+        reason
       );
       failureRecorded = true;
     } catch {
@@ -117,6 +124,7 @@ export async function executeBoundTaskContract(
       failure,
       invocationId: writeExecutionId,
       failureRecorded,
+      ...(reason && { reason }),
     };
   }
 }

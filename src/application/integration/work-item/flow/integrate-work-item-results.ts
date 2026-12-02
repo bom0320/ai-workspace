@@ -1,3 +1,4 @@
+import { orderByDependencies } from "../../shared/dependency-order.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { getRecordedWorkItemIntegrations } from "@/application/governance/index.js";
 import {
@@ -17,7 +18,7 @@ export async function integrateWorkItemResults({
   planId,
 }: WorkItemIntegrationInput): Promise<WorkItemIntegrationOutput> {
   try {
-    const { plan, integrations, failedWorkItemIds } =
+    const { plan, integrations, failedWorkItemIds, workItemDependencies } =
       getRecordedWorkItemIntegrations(handoff, planId);
     const { snapshot, selectedWorkItemIds } = plan;
     if (
@@ -46,18 +47,24 @@ export async function integrateWorkItemResults({
       return { status: "pending", planId, missingWorkItemIds };
     const workItemResults: WorkItemResultReference[] = [];
     const patches: IntegrationPatch[] = [];
-    for (const workItemId of selectedWorkItemIds) {
+    for (const workItemId of orderByDependencies(
+      selectedWorkItemIds,
+      (id) => id,
+      (id) => workItemDependencies?.[id] ?? []
+    )) {
       const { result, digest, scopes } = byWorkItem.get(workItemId)!;
       workItemResults.push({ workItemId, digest, status: result.status });
       if (result.status === "read-integrated") continue;
       const patch = readBoundPatch(
         result.artifacts,
-        snapshot.commitSha,
+        result.executionBase?.commitSha ?? snapshot.commitSha,
         (report) => {
           if (
             report.planId !== planId ||
             report.workItemId !== workItemId ||
             report.status !== result.status ||
+            governanceDigest(report.executionBase ?? null) !==
+              governanceDigest(result.executionBase ?? null) ||
             governanceDigest(report.snapshot ?? null) !==
               governanceDigest(snapshot) ||
             governanceDigest(report.assignmentResults ?? null) !==
@@ -68,6 +75,7 @@ export async function integrateWorkItemResults({
               ?.passed !== true
           )
             return undefined;
+          if (result.executionBase) return result.executionBase.commitSha;
           return (report.snapshot as { commitSha?: string } | undefined)
             ?.commitSha;
         }

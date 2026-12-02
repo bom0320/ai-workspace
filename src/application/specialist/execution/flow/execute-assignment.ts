@@ -68,7 +68,17 @@ export async function executeAssignment({
                 (error instanceof Error && error.cause instanceof SyntaxError))
             ? "validation"
             : failureStage;
-    if (!readExecutionId) return { status: "denied" as const, failure };
+    const detail =
+      reason ??
+      (error instanceof AssignmentExecutionError
+        ? error.dependencyReason
+        : undefined);
+    if (!readExecutionId)
+      return {
+        status: "denied" as const,
+        failure,
+        ...(detail && { reason: detail }),
+      };
     let failureRecorded = false;
     try {
       recordAssignmentFailure(
@@ -76,7 +86,7 @@ export async function executeAssignment({
         request.planId,
         readExecutionId,
         failure,
-        reason
+        detail
       );
       failureRecorded = true;
     } catch {
@@ -87,7 +97,7 @@ export async function executeAssignment({
       failure,
       invocationId: readExecutionId,
       failureRecorded,
-      ...(reason && { reason }),
+      ...(detail && { reason: detail }),
     };
   }
 }

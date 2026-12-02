@@ -1,3 +1,4 @@
+import { resolveWorkItemExecutionBase } from "../../authorization/features/assignment-execution/flow/context/resolve-assignment-execution.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { fingerprintExecutionArtifacts } from "@/services/artifacts/index.js";
 import { checkScope } from "@/services/scope/index.js";
@@ -28,7 +29,7 @@ function resolveSources(
     planId,
     true
   );
-  return { ...context, sources };
+  return { ...context, executionResults: sources };
 }
 
 function resolveWorkItemSources(
@@ -49,7 +50,7 @@ function resolveWorkItemSources(
     throw new Error("Invalid integrated Work Item provenance.");
   const scopes = required.flatMap((assignment, index) => {
     const ref = result.assignmentResults[index]!;
-    const sources = context.sources.filter(
+    const sources = context.executionResults.filter(
       ({ assignmentId }) => assignmentId === assignment.id
     );
     const source = sources[0];
@@ -92,6 +93,22 @@ function resolveWorkItemSources(
     throw new Error(
       "Work Item changed paths exceed its own Assignment scopes."
     );
+  }
+  if (result.status === "write-integrated") {
+    const item = context.decomposition.workItems.find(
+      ({ id }) => id === result.workItemId
+    );
+    if (!item) throw new Error("Unknown Work Item.");
+    const base = item.dependsOn.length
+      ? resolveWorkItemExecutionBase(context, item.dependsOn)
+      : undefined;
+    if (
+      governanceDigest(base ?? null) !==
+      governanceDigest(result.executionBase ?? null)
+    )
+      throw new Error(
+        "Work Item execution base differs from the registered dependencies."
+      );
   }
   return scopes;
 }
@@ -159,12 +176,21 @@ export function getRecordedWorkItemIntegrations(
         digest,
         scopes: resolveWorkItemSources(context, result),
       }));
+    const dependencies = context.decomposition.workItems.filter(
+      ({ id, dependsOn }) =>
+        context.plan.selectedWorkItemIds.includes(id) && dependsOn.length
+    );
     return {
       plan: context.plan,
+      ...(dependencies.length && {
+        workItemDependencies: Object.fromEntries(
+          dependencies.map(({ id, dependsOn }) => [id, dependsOn])
+        ),
+      }),
       integrations,
       failedWorkItemIds: [
         ...new Set(
-          context.sources
+          context.executionResults
             .filter(({ status }) => status === "failed")
             .map(({ workItemId }) => workItemId)
         ),

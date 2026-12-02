@@ -28,7 +28,9 @@ export async function runTaskExecution(
 ): Promise<ExecutionResult> {
   const execution = takeAssignmentTaskExecution(permit);
   const { task, timeoutMs } = execution;
-  const { repositoryRoot, commitSha } = execution.snapshot;
+  const { repositoryRoot } = execution.snapshot;
+  const commitSha =
+    execution.executionBase?.commitSha ?? execution.snapshot.commitSha;
   const deadline = performance.now() + timeoutMs;
   const expiresAt = Date.parse(execution.expiresAt);
   const remaining = () => {

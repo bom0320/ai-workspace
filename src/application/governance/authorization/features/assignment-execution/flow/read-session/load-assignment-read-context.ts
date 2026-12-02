@@ -24,7 +24,8 @@ export function loadAssignmentReadContext(
   scopes: PathScope[],
   remainingTime: () => number,
   selectedPaths?: readonly string[],
-  previous?: CollaborativeSpecialistContext
+  previous?: CollaborativeSpecialistContext,
+  executionBaseCommit?: string
 ): CollaborativeSpecialistContext {
   const {
     snapshot,
@@ -33,13 +34,19 @@ export function loadAssignmentReadContext(
     workItem,
     assignment,
   } = resolved;
-  const { predecessorResults, workItemPredecessorResults } =
-    resolveReadPredecessors(resolved);
+  const filesSnapshot = executionBaseCommit
+    ? { ...snapshot, commitSha: executionBaseCommit }
+    : snapshot;
+  const {
+    predecessorResults,
+    workItemPredecessorResults,
+    writePredecessorResults,
+  } = resolveReadPredecessors(resolved);
   if (scopes.some(({ path }) => !isInspectablePath(path)))
     throw new AssignmentExecutionError("authority");
   const entries = listRepositoryFilesAtCommit(
     snapshot.repositoryRoot,
-    snapshot.commitSha,
+    filesSnapshot.commitSha,
     { timeoutMs: remainingTime(), ignoreReplaceObjects: true }
   ).filter(({ path }) => isContextPathAllowed(path, { allowedScopes: scopes }));
   remainingTime();
@@ -90,8 +97,9 @@ export function loadAssignmentReadContext(
         },
         assignmentObjective: assignment.objective,
         assignmentDeliverable: assignment.deliverable,
-        repositoryCommitSha: snapshot.commitSha,
+        repositoryCommitSha: filesSnapshot.commitSha,
         predecessorResults,
+        ...(writePredecessorResults.length && { writePredecessorResults }),
         ...(workItemPredecessorResults.length && {
           workItemPredecessorResults,
         }),
@@ -105,7 +113,7 @@ export function loadAssignmentReadContext(
     ...selected.flatMap(({ path }) => {
       const timeoutMs = remainingTime();
       try {
-        return loadSnapshotFiles(snapshot, [path], {
+        return loadSnapshotFiles(filesSnapshot, [path], {
           timeoutMs,
           ignoreReplaceObjects: true,
         });
@@ -122,6 +130,21 @@ export function loadAssignmentReadContext(
       ({ specialistId }) => specialistId === source.specialistId
     )?.evidence[source.index];
     if (!evidence || !suppliedPaths.has(evidence.path)) return [];
+    if (executionBaseCommit) {
+      try {
+        const [original] = loadSnapshotFiles(snapshot, [evidence.path], {
+          timeoutMs: remainingTime(),
+          ignoreReplaceObjects: true,
+        });
+        if (
+          original?.content !==
+          context.files.find(({ path }) => path === evidence.path)?.content
+        )
+          return [];
+      } catch {
+        return [];
+      }
+    }
     const { path, lineStart, lineEnd } = evidence;
     return [{ path, lineStart, lineEnd }];
   });

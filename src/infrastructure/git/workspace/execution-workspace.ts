@@ -52,6 +52,18 @@ export function assertGovernedGitConfiguration(
     )
   )
     throw new Error("Git configuration is unsupported for governed execution.");
+  if (
+    operation === "worktree" &&
+    execFileSync("git", ["for-each-ref", "--count=1", "refs/replace"], {
+      cwd: repositoryRoot,
+      encoding: "utf8",
+      stdio: "pipe",
+      timeout: timeoutMs,
+    }).trim()
+  )
+    throw new Error(
+      "Git replacement refs are unsupported for governed execution."
+    );
   const hooks = execFileSync("git", ["rev-parse", "--git-path", "hooks"], {
     cwd: repositoryRoot,
     encoding: "utf8",

@@ -107,6 +107,7 @@ export function resolveAssignmentExecutionResults(
         taskContractBinding: string;
         artifacts: ReturnType<typeof fingerprintExecutionArtifacts>;
         integrationScope?: {
+          baseCommitSha?: string;
           allowedPaths: string[];
           forbiddenPaths: string[];
           verification: string[];
@@ -223,6 +224,9 @@ export function resolveAssignmentExecutionResults(
           artifacts,
           ...(includeIntegrationScope && {
             integrationScope: {
+              ...(record.execution.executionBase && {
+                baseCommitSha: record.execution.executionBase.commitSha,
+              }),
               allowedPaths: task.allowedPaths,
               forbiddenPaths: task.forbiddenPaths,
               verification: task.verification,

@@ -363,7 +363,7 @@ Phase A의 `directionApproval: "direction-only"`와 Governance API는 방향 단
 
 후속 Assignment Integration은 `planId`, Work Item별 실행 상태, `results`의 Invocation·Digest·Artifact 참조를
 사용할 수 있다. `execution-completed`는 Assignment의 실행 상태다. Work Item 결과 통합, 최종 완료,
-읽기 의존성은 5.3.8에서 처리하며 쓰기 산출물 기반 Snapshot 전환은 후속 범위다.
+선행 결과에 의존하는 읽기와 쓰기 실행은 5.3.8에서 다룬다.
 
 **5.3.6.1 Assignment Integration.** `assignmentIntegration: true`를 설정하면
 `execute-assignments` 후 `integrate-assignments`가 개별 실행 완료 Work Item을 처리한다.
@@ -394,19 +394,21 @@ Work Item의 기록 Digest를 포함한다. 수정 결과는 최종 Patch·보�
 후속 평가에서는 `getIntegratedAssignmentSources()`로 원본 분석·Evidence와 구현 계약·Artifact를 조회한다.
 이 조회는 위임 만료 후에도 승인된 과거 기록을 읽을 수 있으며, 현재 Repository 접근이나 통합 실행 권한을 발급하지 않는다.
 
-**5.3.8 Specialist Collaboration — 부분 구현.** 동일 Work Item에서는 검증된 읽기 Assignment 결과가
-준비될 때 다음 Assignment를 재평가한다. Work Item 간 의존성에는 동일 Plan과 위임에 귀속된
-`read-integrated` 기록이 필요하다. Assignment Integration 이후에는 대기 업무를 다시 평가한다.
-처리한 Work Item을 같은 Graph 실행에서 재통합하지 않으므로 새 통합 결과가 없으면 반복을 마친다.
+**5.3.8 Specialist Collaboration.** 동일 Work Item의 성공한 선행 Assignment 또는 등록된 선행
+WorkItemResult를 확인한 뒤 후속 실행을 재평가한다. 선행 결과가 미완료·실패했거나 공유 범위를
+충족하지 못하면 후속 Reservation을 생성하지 않는다. 쓰기 결과의 경우, 승인 Snapshot에서 검증된
+Patch를 격리 재생해 만든 커밋과 Invocation·Digest 목록을 `executionBase`로 기록한다. 기존 기록은
+이 필드가 없으면 C0를 사용한다. 파생 기준에 들어가는 각 Patch의 원래 기준도 앞선 출처로 재생성해서 비교한다.
 
-Governance는 선행 읽기 요청과 조상 요청 Scope가 모두 수신자의 승인 Read Scope에 포함될 때만
-Decision 전체를 전달한다. 후속 분석과 Planner는 Recommendation, Evidence, Risks, Uncertainty,
-Invocation과 Digest를 참고 자료로 받는다. 읽기 실행 바인딩은 선행 입력의 Digest를 포함하며
-TaskContract Binding은 해당 읽기 Invocation과 Context Digest에 연결된다. 쓰기 선행 결과에 의존하는
-업무는 파생 실행 기준이 구현될 때까지 대기한다.
+Governance는 수신자의 승인 Read Scope가 선행 및 조상 요청 Scope와 쓰기 경로를 포함할 때만
+선행 계약과 검증 정보를 제공한다. Worker 자유 텍스트는 공유 범위가 보장되지 않아 명시적으로 제외한다.
+분석 Context, Planner 및 Worker가 같은 기준을 사용한다. Phase A Evidence는 파일 내용이 원본과 일치할 때만
+기존 위치 정보를 유지한다. 파생 Git 객체는 내부 `refs/ai-workspace/execution-bases/`에 보존한다.
 
-Patch가 적용된 뒤 확인한 경로가 중복되면 보고서에 출처를 기록한다. Patch 적용이 실패하면 실패한
-출처와 그 Patch의 승인 또는 기존 확인 경로에 해당하는 앞선 변경, Git이 반환한 오류를 제공한다.
+Assignment Integration은 동일 업무 내 의존 순서로 Patch를 적용하고, 외부 선행 기준 대비 Work Item 자체
+변경만 Artifact로 보존한다. Work Item Integration은 C0에서 업무들의 Patch를 의존 순서에 따라 한 번씩
+적용한다. 동일 파일을 정상적으로 이어서 변경한 경우 경로와 출처를 보존하며, 적용 실패 시 실제 Git 오류의
+범위에서 충돌 정보를 반환한다. 파생 기준 준비 실패는 후속 실행을 차단한다.
 
 **Step 10.2-1 — Execution Delegation 발급:** 먼저 `configureExecutionSystemPolicy()`로 Repository별 실행 상한을 제시하고 별도의 일회용 Human Confirmation으로 정책 버전을 등록한다. 정책과 위임은 읽기·쓰기 각각에 File / Directory Scope를 지정하며, 명시된 검증 명령과 실행 횟수·시간 상한을 포함한다. R4의 PathScope 구조와 경로 경계 기반 포함 규칙을 사용한다. 기존 `readPaths`·`writePaths` 기록은 저장 형태를 보존하며 정확한 File Scope로 해석한다. Directory 권한에는 명시적 승인이 필요하다. 초기 명령 식별자는 고정 argv의 `git diff --check`만 지원한다. 승인된 실행 정책이 없으면 위임을 발급할 수 없다.
 

@@ -119,12 +119,20 @@ Work Item 성공 기록은 통합 Worktree 제거 후에 Plan·위임·승인·S
 Runtime 임시 디렉터리이므로 후속 평가가 끝날 때까지 운영체제나 외부 정리 도구가 이 파일을 제거하지 않아야 한다.
 최종 통합은 승인된 원본 저장소에 변경사항을 반영하거나 Delivery 권한을 부여하지 않는다.
 
-#### 읽기 선행 결과를 활용한 협업
+#### 승인 Snapshot과 선행 변경을 반영한 실행 기준
 
 등록된 의존성의 읽기 결과는 동일 승인·Plan·Snapshot에 귀속되고, 수신자의 승인 Read Scope가
 선행 요청과 그 조상의 Scope를 포함할 때 후속 Specialist와 Planner에 전달한다. Scope 검사에 실패하면
-Decision 전체를 차단한다. 쓰기 결과 기반 파생 실행 기준은 아직 지원하지 않는다. Integration은
-검증한 경로 중복과 적용 실패 출처를 기록한다.
+Decision 전체를 차단한다. 쓰기 선행 결과는 수신자의 Read Scope가 선행 Read Scope와 수정 경로를
+포함할 때 계획 계약, 구조화된 실행 근거와 결과 식별자를 제공한다. Worker 자유 텍스트는 승인 경로 밖의
+내용을 포함할 수 있어 공유하지 않았음을 Context에 표시한다.
+
+승인 Snapshot은 Ledger와 Plan에서 C0로 남는다. Governance는 동일 Plan·위임의 선행 Patch를
+격리 Worktree에서 조상부터 재생하고 실제 Git commit 및 출처 목록을 `executionBase`로 바인딩한다.
+Read Session, 추가 Inspection, 준비 계약 검증 및 Worker가 이 커밋을 사용한다. 파생 커밋은
+`refs/ai-workspace/execution-bases/`에 보존하며 원본 Branch·HEAD·Index·Working Tree를 바꾸지 않는다.
+Integration은 Work Item의 외부 선행 상태 대비 자체 Patch를 만들고, 최종 통합은 C0 대비 승인된 전체
+변경을 보존한다. 경로 중복과 적용 실패의 출처를 기록한다.
 [Workflow 실행 계약](workflow-architecture.md#4-phase-a--phase-b-handoff-contract)
 
 ### Phase A Decision Governance
@@ -390,7 +398,7 @@ Task Detailing, Specialist Decision 실행, Comparison을 호출하지 않는다
 | Codex — Agent Execution Runtime | 개별 CEO / Specialist 등 모델 호출, prompt / Context 전달, structured output 생성, 개별 Agent 실행 | LangGraph.js로 대체하지 않음; 기존 통합 재사용; CEO Staffing 호출 구현, 전체 조직 실행 연결은 Planned |
 | Human — Final Authority | Goal / Constraints, Staffing Approval, Governance Approve / Override / Reject, Task Approval, Change Review, Apply / Commit / Push | 각 승인은 독립된 대상과 의미를 가지며 다른 권한의 포괄 승인이 아님 |
 
-Phase B Work Item은 목표·산출물·의존성과 선택적 근거·추천 역할을 정의한다. Specialist의 업무 책임과 접근 상한은 Assignment에 둔다. Phase B는 Specialist 중심 Assignment Plan을 등록하며 직접 Work Item 실행을 차단한다. Governance는 Read Reservation과 Claim을 검증하고 승인 Snapshot으로부터 한 번의 제한된 Context 조회를 허용한다. Phase B는 명시적으로 요청한 Specialist 읽기 실행과 Evidence 검증 결과를 기록한다. Assignment 완료 및 상세 계획과 쓰기 실행은 후속 계약에서 연결한다. Specialist가 구현을 소유하는 Phase B 목표는 기존 Planning·Execution Application과 Codex Worker를 재사용하며, Capability와 이번 실행의 Authority를 구분한다. 변경 근거와 완료 기준은 [Phase B Step 5.3](workflow-architecture.md#phase-b-step-53--multi-specialist-capability--governed-execution)에 둔다.
+Phase B Work Item은 목표·산출물·의존성과 선택적 근거·추천 역할을 정의한다. Specialist의 업무 책임과 접근 상한은 Assignment에 둔다. Phase B는 Specialist 중심 Assignment Plan을 등록하며 직접 Work Item 실행을 차단한다. Governance는 Read Reservation과 Claim을 검증하고 승인 또는 파생 실행 기준에서 제한된 Context 조회를 허용한다. Phase B는 읽기 실행과 Evidence를 기록하고, 수정 업무는 승인 계약과 별도 Write 권한으로 격리 실행한다. Specialist가 구현을 소유하는 Phase B 목표는 기존 Planning·Execution Application과 Codex Worker를 재사용하며, Capability와 이번 실행의 Authority를 구분한다. 변경 근거와 완료 기준은 [Phase B Step 5.3](workflow-architecture.md#phase-b-step-53--multi-specialist-capability--governed-execution)에 둔다.
 
 ### 통합 시 지켜야 할 invariant
 

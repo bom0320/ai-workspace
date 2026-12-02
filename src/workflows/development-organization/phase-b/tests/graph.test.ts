@@ -36,6 +36,7 @@ vi.mock("@/application/governance/index.js", async () => ({
   ).executionDelegationSchema,
   getApprovedDecision: vi.fn(),
   getPreparedAssignmentPlan: vi.fn(),
+  hasShareableAssignmentPredecessors: () => false,
   getAssignmentExecutionResults: () => [],
   verifyPhaseBHandoff: vi.fn(),
 }));

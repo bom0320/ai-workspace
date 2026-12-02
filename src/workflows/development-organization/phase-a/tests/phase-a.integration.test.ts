@@ -1,3 +1,8 @@
+import {
+  applyWorkspacePatch,
+  createExecutionWorkspace,
+  removeExecutionWorkspace,
+} from "@/infrastructure/git/index.js";
 import { fingerprintExecutionArtifacts } from "@/services/artifacts/index.js";
 import { prepareAssignmentContext } from "@/application/governance/records/assignment-plans/prepare-assignment-context.js";
 import { withGovernanceLedger } from "@/application/governance/records/governance-transaction.js";
@@ -1838,10 +1843,19 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "dependency-pending",
     "scope-failure",
     "read-to-write",
+    "write-to-write",
+    "write-to-read",
+    "within-write",
   ] as const)(
     "runs a multi-Specialist two-Work-Item workflow through final integration (%s)",
     async (mode) => {
-      const paths = { first: "docs/README.md", second: "docs/extra-1.md" };
+      const within = mode === "within-write";
+      const derived =
+        within || mode === "write-to-write" || mode === "write-to-read";
+      const paths = {
+        first: "docs/README.md",
+        second: derived ? "docs/README.md" : "docs/extra-1.md",
+      };
       const targets = [paths.first, paths.second];
       options.goal = {
         ...options.goal,
@@ -1886,8 +1900,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           detailingContext: true,
           specialistCount: 2,
           policyMaxExecutions: 5,
-          selectedIds: ["first", "second"],
-          secondDependsOnFirst: mode === "dependency-pending",
+          selectedIds: within ? ["first"] : ["first", "second"],
+          secondDependsOnFirst:
+            mode === "dependency-pending" || (derived && !within),
           assignmentIntegration: true,
           assignmentExecution: { contexts, maxConcurrentRuns: 2 },
           assignmentAgent: async ({ specialists }) => [
@@ -1902,13 +1917,20 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             },
             ...(["first", "second"] as const).map((id, index) => ({
               id: `edit-${id}`,
-              workItemId: id,
+              workItemId: within ? "first" : id,
               specialistId: specialists[index === 0 ? 1 : 0].id,
-              repositoryAccessCeiling: "write" as const,
+              repositoryAccessCeiling:
+                mode === "write-to-read" && id === "second"
+                  ? ("read" as const)
+                  : ("write" as const),
               objective: `Correct ${paths[id]}`,
               deliverable: `Updated ${paths[id]}`,
               dependsOn:
-                mode === "read-to-write" && id === "first" ? ["review"] : [],
+                within && id === "second"
+                  ? ["edit-first"]
+                  : mode === "read-to-write" && id === "first"
+                    ? ["review"]
+                    : [],
             })),
           ],
           beforePhaseB() {
@@ -1932,9 +1954,19 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                   )!;
                   expect(targets).toContain(path);
                   expect(options.cwd).not.toBe(root);
+                  const followsWrite = derived && workerPaths.length > 0;
+                  if (followsWrite)
+                    expect(readFileSync(join(options.cwd, path), "utf8")).toBe(
+                      `Corrected ${path}\n`
+                    );
                   workerPaths.push(path);
                   workerWorktrees.add(realpathSync(options.cwd!));
-                  writeFileSync(join(options.cwd, path), `Corrected ${path}\n`);
+                  writeFileSync(
+                    join(options.cwd, path),
+                    followsWrite
+                      ? "Second specialist change\n"
+                      : `Corrected ${path}\n`
+                  );
                   if (mode === "scope-failure" && path === paths.second)
                     writeFileSync(
                       join(options.cwd, "docs-extra/other.md"),
@@ -1956,6 +1988,18 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                   expect(
                     context.files.map(({ path }: { path: string }) => path)
                   ).toEqual([paths.first]);
+                  if (
+                    mode === "write-to-read" &&
+                    context.workItem.id === "second"
+                  ) {
+                    expect(context.files[0].content).toBe(
+                      `Corrected ${paths.first}\n`
+                    );
+                    expect(context.writePredecessorResults[0]).toMatchObject({
+                      assignmentId: "edit-first",
+                      taskContractBinding: expect.any(String),
+                    });
+                  }
                   response = {
                     recommendation: "Retain the existing section",
                     evidence: [
@@ -1977,6 +2021,26 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                   );
                   expect(targets).toContain(path);
                   expect(context.inspectedFiles).toHaveLength(1);
+                  if (
+                    derived &&
+                    (context.assignmentDetail.workItem.id === "second" ||
+                      (within && workerPaths.length > 0))
+                  ) {
+                    expect(context.inspectedFiles[0].content).toBe(
+                      `Corrected ${paths.first}\n`
+                    );
+                    expect(
+                      context.assignmentDetail.writePredecessorResults[0]
+                    ).toMatchObject({
+                      assignmentId: "edit-first",
+                      task: { allowedPaths: [paths.first] },
+                      evidence: {
+                        changedPaths: [paths.first],
+                        verificationPassed: true,
+                      },
+                      workerOutput: "withheld-unscoped",
+                    });
+                  }
                   if (mode === "read-to-write" && path === paths.first)
                     expect(
                       context.assignmentDetail.predecessorResults
@@ -2054,21 +2118,27 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         for (const result of [...(workItemResults ?? []), finalResult])
           if (result?.status === "write-integrated")
             artifacts.add(result.artifacts.directory);
-        expect(records).toHaveLength(mode === "dependency-pending" ? 3 : 5);
+        expect(records).toHaveLength(
+          mode === "dependency-pending" ? 3 : mode === "write-to-read" ? 4 : 5
+        );
         expect(records.every(({ claimedAt }) => claimedAt)).toBe(true);
         expect(peakCalls).toBe(2);
         expect(
           new Set(plan.assignments.map(({ specialistId }) => specialistId)).size
         ).toBe(2);
         expect(workerPaths.sort()).toEqual(
-          mode === "dependency-pending" ? [paths.first] : [...targets].sort()
+          mode === "dependency-pending" || mode === "write-to-read"
+            ? [paths.first]
+            : [...targets].sort()
         );
         expect(
           workItemResults
             ?.filter(({ status }) => status === "write-integrated")
             .map(({ workItemId }) => workItemId)
         ).toEqual(
-          mode === "completed" || mode === "read-to-write"
+          mode === "completed" ||
+            mode === "read-to-write" ||
+            mode === "write-to-write"
             ? ["first", "second"]
             : ["first"]
         );
@@ -2096,7 +2166,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               {
                 assignmentId: "edit-second",
                 workItemId: "second",
-                reason: "dependency-pending",
+                reason: "dependency-scope",
               },
             ],
           });
@@ -2117,7 +2187,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         } else {
           if (finalResult?.status !== "write-integrated")
             throw new Error(JSON.stringify(finalResult));
-          expect(finalResult.changedPaths).toEqual([...targets].sort());
+          expect(finalResult.changedPaths).toEqual(
+            [...new Set(targets)].sort()
+          );
           expect(finalResult.snapshot).toEqual(plan.snapshot);
           expect(
             finalResult.workItemResults.map(({ workItemId }) => workItemId)
@@ -2126,8 +2198,34 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             join(finalResult.artifacts.directory, "changes.patch"),
             "utf8"
           );
-          for (const path of targets)
-            expect(patch).toContain(`+Corrected ${path}`);
+          if (mode === "write-to-write" || within) {
+            expect(patch).toContain("+Second specialist change");
+            expect(patch).not.toContain("+Corrected");
+            const workspace = createExecutionWorkspace(
+              root,
+              plan.snapshot.commitSha
+            );
+            try {
+              applyWorkspacePatch(workspace, Buffer.from(patch), () => 5000);
+              expect(readFileSync(join(workspace, paths.first), "utf8")).toBe(
+                "Second specialist change\n"
+              );
+            } finally {
+              removeExecutionWorkspace(root, workspace);
+            }
+          } else {
+            for (const path of targets)
+              expect(patch).toContain(`+Corrected ${path}`);
+          }
+          if (derived)
+            expect(
+              records.find(
+                ({ request }) => request.assignmentId === "edit-second"
+              )?.execution.executionBase
+            ).toMatchObject({
+              commitSha: expect.not.stringMatching(plan.snapshot.commitSha),
+              sources: [{ invocationId: expect.any(String) }],
+            });
           expect(
             fingerprintExecutionArtifacts(finalResult.artifacts.directory)
           ).toEqual(finalResult.artifacts);
@@ -2193,7 +2291,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         for (const directory of artifacts)
           rmSync(directory, { recursive: true, force: true });
       }
-    }
+    },
+    30_000
   );
 
   it("prepares a provenance-bound Assignment Plan without starting execution", async () => {
@@ -2558,7 +2657,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           expect.objectContaining({ assignmentId: "review", ...expected }),
         ]),
         pendingAssignments: !!failure
-          ? [{ assignmentId: "dependent", reason: "dependency-pending" }]
+          ? [{ assignmentId: "dependent", reason: "dependency-failed" }]
           : [],
       });
       if (

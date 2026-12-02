@@ -24,6 +24,7 @@ export const phaseBDataFlow = {
       "handoffResult",
       "assignmentPlanResult",
       "assignmentExecutionResult",
+      "workItemResults",
       "selectedWorkItemIds",
     ],
     output: ["assignmentExecutionResult"],

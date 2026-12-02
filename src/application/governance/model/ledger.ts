@@ -224,6 +224,8 @@ export const governanceLedgerSchema = z
             source.request.planId === request.planId &&
             source.request.assignmentId === request.assignmentId &&
             source.claimedAt <= record.reservedAt &&
+            governanceDigest(source.execution.executionBase ?? null) ===
+              governanceDigest(record.execution.executionBase ?? null) &&
             request.access === "write" &&
             task.taskContractBinding === request.taskContractBinding &&
             record.execution.taskContractBinding ===
@@ -287,6 +289,27 @@ export const governanceLedgerSchema = z
               governanceDigest(record.request.initialReadPaths ?? null) ||
               governanceDigest(record.execution.readScopes) !==
                 governanceDigest(record.request.readScopes))) ||
+          (execution.executionBase &&
+            (new Set(
+              execution.executionBase.sources.map(
+                ({ invocationId }) => invocationId
+              )
+            ).size !== execution.executionBase.sources.length ||
+              !execution.executionBase.sources.every(
+                ({ invocationId, resultDigest }) =>
+                  entry.assignmentExecutions?.some(
+                    (prior) =>
+                      !isAssignmentReadRecord(prior) &&
+                      prior.id === invocationId &&
+                      prior.id !== record.id &&
+                      prior.claimedAt &&
+                      prior.request.planId === request.planId &&
+                      prior.delegationId === record.delegationId &&
+                      prior.result?.passed &&
+                      prior.result.digest === resultDigest &&
+                      prior.claimedAt <= record.reservedAt
+                  )
+              ))) ||
           record.binding !== governanceDigest({ request, execution }) ||
           !isExecutionScopeContained(scope, executionScopes(policy)) ||
           !isExecutionScopeContained(
@@ -391,6 +414,28 @@ export const governanceLedgerSchema = z
           !plan?.selectedWorkItemIds.includes(result.workItemId) ||
           governanceDigest(plan.snapshot) !==
             governanceDigest(result.snapshot) ||
+          (result.status === "write-integrated" &&
+            result.executionBase &&
+            (new Set(
+              result.executionBase.sources.map(
+                ({ invocationId }) => invocationId
+              )
+            ).size !== result.executionBase.sources.length ||
+              !result.executionBase.sources.every(
+                ({ invocationId, resultDigest }) =>
+                  entry.workItemIntegrations?.some(
+                    (prior) =>
+                      prior.delegationId === delegationId &&
+                      prior.result.planId === result.planId &&
+                      prior.result.workItemId !== result.workItemId &&
+                      prior.result.assignmentResults.some(
+                        (ref) =>
+                          ref.status === "write-completed" &&
+                          ref.invocationId === invocationId &&
+                          ref.resultDigest === resultDigest
+                      )
+                  )
+              ))) ||
           digest !== governanceDigest(record) ||
           required?.length !== result.assignmentResults.length ||
           (result.status === "write-integrated") !==

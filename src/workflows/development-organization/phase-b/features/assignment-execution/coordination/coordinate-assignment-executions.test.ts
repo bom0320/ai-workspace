@@ -12,6 +12,7 @@ vi.mock("@/application/specialist/execution/index.js", () => ({
 }));
 vi.mock("@/application/governance/index.js", () => ({
   getPreparedAssignmentPlan: vi.fn(),
+  hasShareableAssignmentPredecessors: () => false,
   getAssignmentExecutionResults: vi.fn(),
 }));
 

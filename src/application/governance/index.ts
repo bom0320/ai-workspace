@@ -1,27 +1,40 @@
-export type { ExecutionHandoffApproval } from "./data-flow/handoff/input.js";
-export type { VerifiedPhaseBContext } from "./data-flow/handoff/output.js";
+export type { ExecutionHandoffApproval } from "./handoff/data-flow/input.js";
+export type { VerifiedPhaseBContext } from "./handoff/data-flow/output.js";
 export {
   approvedOperatingScopeSchema,
   authorizedSpecialistInvocationSchema,
   type ApprovedAssignment,
   type ApprovedOperatingScope,
   type AuthorizedSpecialistInvocation,
-} from "./model/authority.js";
+} from "./authorization/phase-a/authority.js";
 export {
   invokeSpecialistRequestSchema,
   type InvokeSpecialistRequest,
-} from "./data-flow/specialist-invocation/input.js";
+} from "./authorization/phase-a/data-flow/input.js";
 export {
   authorityVerdictSchema,
   type AuthorityVerdict,
-} from "./data-flow/specialist-invocation/output.js";
+} from "./authorization/phase-a/data-flow/output.js";
 
 export {
   invocationEvaluationContextSchema,
   invocationEligibilitySchema,
   type InvocationEvaluationContext,
   type InvocationEligibility,
-} from "./model/authority.js";
+} from "./authorization/phase-a/authority.js";
+export { requireCurrentSystemPolicy } from "./policy/staffing/staffing-system-policy.js";
+export { configureStaffingSystemPolicy } from "./policy/staffing/configure-staffing-system-policy.js";
+export { getStaffingSystemPolicy } from "./policy/staffing/get-staffing-system-policy.js";
+export { type StaffingSystemPolicyResult } from "./policy/staffing/data-flow/output.js";
+export { configureExecutionSystemPolicy } from "./policy/execution/configure-execution-system-policy.js";
+export {
+  executionSystemPolicySchema,
+  type ExecutionSystemPolicy,
+} from "./policy/execution/execution-system-policy.js";
+export {
+  verifyExecutionHandoff,
+  verifyPhaseBHandoff,
+} from "./handoff/verify-execution-handoff.js";
 export * from "./approval/index.js";
 export * from "./authorization/index.js";
 export { getAssignmentPlanContext } from "./records/assignment-plans/prepare-assignment-context.js";
@@ -37,34 +50,34 @@ export {
   authorizedAssignmentExecutionSchema,
   type AssignmentExecutionRequest,
   type AuthorizedAssignmentExecution,
-} from "./model/assignment-execution.js";
-export { reserveAssignmentExecution } from "./authorization/features/assignment-execution/flow/reservation/reserve-assignment-execution.js";
-export { claimAssignmentExecution } from "./authorization/features/assignment-execution/flow/claim/claim-assignment-execution.js";
+} from "./authorization/phase-b/assignment-execution.js";
+export { reserveAssignmentExecution } from "./authorization/phase-b/permit/reserve-assignment-execution.js";
+export { claimAssignmentExecution } from "./authorization/phase-b/permit/claim-assignment-execution.js";
 export {
   consumeAssignmentReadContext,
   type AssignmentReadSession,
-} from "./authorization/features/assignment-execution/flow/read-session/consume-assignment-read-context.js";
+} from "./authorization/phase-b/read-session/consume-assignment-read-context.js";
 export {
   consumeAssignmentWriteExecution,
   takeAssignmentTaskExecution,
-} from "./authorization/features/assignment-execution/flow/write-execution/consume-assignment-write-execution.js";
+} from "./authorization/phase-b/write-execution/consume-assignment-write-execution.js";
 export {
   recordAssignmentFailure,
   getAssignmentExecutionResults,
-} from "./records/assignment-executions/assignment-execution-results.js";
+} from "./records/assignment-execution-results.js";
 
 export {
   getRecordedWorkItemIntegrations,
   getIntegratedAssignmentSources,
-} from "./records/work-item-integrations/work-item-integration-records.js";
-export type { WorkItemResult } from "./model/work-item-integration.js";
+} from "./records/work-items/work-item-integration-records.js";
+export type { WorkItemResult } from "./records/work-items/work-item-integration.js";
 
 export {
   hasShareableAssignmentPredecessors,
   getWorkItemExecutionBase,
-} from "./authorization/features/assignment-execution/flow/context/resolve-assignment-predecessors.js";
+} from "./authorization/phase-b/context/resolve-assignment-predecessors.js";
 
 export type {
   IntegrationPatchSource,
   IntegrationPathOverlap,
-} from "./model/work-item-integration.js";
+} from "./records/work-items/work-item-integration.js";

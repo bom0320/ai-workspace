@@ -1,14 +1,11 @@
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { expect, it, vi } from "vitest";
-import { resolveExecutionHandoff } from "../../approval/features/phase-handoff/verify-execution-handoff.js";
+import { resolveExecutionHandoff } from "../../handoff/verify-execution-handoff.js";
 import { prepareAssignmentContext } from "./prepare-assignment-context.js";
 
-vi.mock(
-  "../../approval/features/phase-handoff/verify-execution-handoff.js",
-  () => ({
-    resolveExecutionHandoff: vi.fn(),
-  })
-);
+vi.mock("../../handoff/verify-execution-handoff.js", () => ({
+  resolveExecutionHandoff: vi.fn(),
+}));
 vi.mock("@/services/repository-snapshot/index.js", () => ({
   assertRepositoryMatchesSnapshot: vi.fn(),
 }));

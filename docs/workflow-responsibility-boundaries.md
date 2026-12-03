@@ -230,7 +230,7 @@ Workflow의 원본 Proposal 준비 → approveStaffingProposal()
 → Governance의 승인 판단·필요 시 Scope 발급 → 결과를 받아 Graph 분기
 ```
 
-[Approval Application](../src/application/governance/approval/features/proposal-management/flow/approve-staffing-proposal.ts)은
+[Approval Application](../src/application/governance/approval/staffing/approve-staffing-proposal.ts)은
 Proposal·Snapshot·최신 정책·Delegation·Confirmation Binding을 검증하고 승인 기록·Scope를 저장한다.
 Workflow는 approved / approval-required / denied 결과를 읽어 Human 확인 실행 여부를 정한다.
 Human 확인이 필요하면 review 사본을 전달하고 원본 Proposal과 실제 Confirmation으로 같은 API를 다시
@@ -245,7 +245,7 @@ Workflow의 Assignment·Context 요청 준비 → authorizeSpecialistInvocation(
 → Governance의 최신 권한·Context·예산 검증 → Reservation 저장 → allowed / denied
 ```
 
-[Authorization Application](../src/application/governance/authorization/features/specialist-invocation/flow/authorize-invocation.ts)이
+[Authorization Application](../src/application/governance/authorization/phase-a/permit/authorize-invocation.ts)이
 저장 Scope·Assignment·Context·최신 정책·실행 적격성·잔여 예산을 확인하고 Ledger Transaction에서 예약을
 저장한다. 예산은 예약 시 소비한다. Workflow는 기존 API에 요청을 전달하고 거부 시 다음 실행을 차단한다.
 State의 approved나 Preflight 통과를 대신 권한으로 사용하거나 예산 정책을 다시 계산하지 않는다.

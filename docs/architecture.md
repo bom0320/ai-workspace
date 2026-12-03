@@ -79,7 +79,7 @@ Pipeline의 `flow/implementation/`은 Worker 호출·실행 시간·실패를 �
 
 #### Assignment Execution Authorization 내부 경계
 
-Governance의 [Assignment Authorization](../src/application/governance/authorization/features/assignment-execution/flow/)은
+Governance의 [Assignment Authorization](../src/application/governance/authorization/phase-b/)은
 다음 내부 책임을 분리한다.
 
 | 위치 | 책임 |
@@ -97,7 +97,7 @@ Claim 등록은 `claim-assignment-execution.ts`의 private WeakMap에 한정한�
 
 Session은 Inspection, Write Eligibility, 결과 기록 때마다 최신 Ledger에서 Live Claim을 확인한다.
 Prepared Task 검증, Context Digest·Binding 계산 및 결과 저장은 동일 트랜잭션에서 수행한다.
-실패 기록과 결과 복원은 `records/assignment-executions/`가 담당한다.
+실패 기록과 결과 복원은 `records/assignment-execution-results.ts`가 담당한다.
 
 #### Assignment Integration
 
@@ -443,7 +443,7 @@ provider registry, 공통 Codex abstraction도 미리 만들지 않는다. 도�
 
 ### v4 Step 1.3 — Authority Core Model— schema만 구현
 
-`application/governance/model/authority.ts`는 조직 운영 권한의 Domain 데이터를 소유한다.
+`application/governance/authorization/phase-a/authority.ts`는 조직 운영 권한의 Domain 데이터를 소유한다.
 Core Model은 strict Zod schema / inferred type을 제공한다. Step 1.4의 순수 Authority Evaluation을
 추가했다. CEO Staffing 호출과 Loop는 Step 2.3에서 구현했으며 Policy Engine / 전체 Workflow 실행은
 미구현이다. LangGraph State와 결합하지 않는다.
@@ -769,7 +769,7 @@ CEO Metadata를 포함한 projection에 선택 파일을 넣는 기존 검사도
 
 Governance의 approval/은 신규 승인·기록·Scope 발급 및 저장된 Scope의 유효성 조회를 소유한다.
 authorization/은 순수 Invocation Eligibility와 저장 Scope 기반 Authorization·Budget Reservation·실행 입력 발급을 소유한다.
-공유 model/authority.ts는 두 영역의 Scope 및 실행 계약을 정의한다. 기존 governance/index.ts API는 유지한다.
+공유 `authorization/phase-a/authority.ts`는 두 영역의 Scope 및 실행 계약을 정의한다. 기존 governance/index.ts API는 유지한다.
 Staffing은 Proposal의 유효성을 소유하고 Governance는 이를 재검증한 뒤 승인 근거를 확정한다.
 
 ### v4 Staffing → Governance Approval Workflow — 구현
@@ -792,26 +792,20 @@ Human-approved System Policy + optional Human Delegation Policy (local signed le
 → Proposal + ApprovalRecord + Scope를 원자적으로 보존 (Specialist 실행 없음)
 ```
 
-Approval 상위는 `features/`의 업무별 구현과 `shared/`의 공통 구현으로 구분한다.
-각 feature의 flow / model은 해당 업무의 흐름 / 전용 모델을 소유하며, 외부 공개 API는
-`approval/index.ts`에 유지한다. 하위 barrel이나 새로운 공개 API는 추가하지 않는다.
-
-- `features/system-policy/`: 운영 정책 모델과 등록·read-only Authority·경로 설정 검증,
-  `flow/configure-staffing-system-policy.ts`의 Human 확인 후 정책 저장.
-- `features/human-delegation/`: 위임 정책·상태·승인 근거 모델과 System Policy 범위 내 설정 검증,
-  `flow/configure-human-delegation.ts`의 설정·교체·철회.
-- `features/proposal-management/`: ApprovalRecord 모델, 신규 승인 방식 판단과 저장된 승인 유효성 검증,
-  `flow/approve-staffing-proposal.ts`와 `flow/get-approved-staffing-scope.ts`의 승인·조회.
-  내부 validation / transformation은 기존 Staffing Proposal 재검증과 Scope 발급 책임을 유지한다.
-
-`approval/shared`는 Approval 업무들이 공유하는 Human 확인·결과 모델과 입력 확인을 모은다.
-Governance 공통 `model/ledger.ts`는 Approval의 순수 모델과 Authorization의 Reservation Schema를 조합하며
-하위 workflow를 import하지 않는다. Step 4에서 Approval 전용 영역 밖으로 이동했다.
+Governance는 `policy/`, `approval/`, `authorization/`, `handoff/`, `records/`로 구분한다.
+`policy/staffing/`과 `policy/execution/`은 각 운영 정책의 설정과 검증을 담당한다.
+`approval/staffing/`은 Staffing 승인과 위임을 관리하며, Direction Review와 Execution Delegation은
+각각의 승인 경계를 유지한다. 공통 Human 확인과 입력 검증은 Approval 루트에 둔다.
+`authorization/phase-a/`와 `phase-b/`는 개별 권한의 발급과 소비를 구분하고,
+`handoff/`는 Phase 전환의 승인·위임·정책·Snapshot을 확인한다.
+`records/ledger/`는 도메인 Schema와 트랜잭션을 소유하고 기록별 모델은 해당 기록과 함께 둔다.
+기존 Work Item 실행 예약 기록의 호환성은 `records/legacy-execution/`에 둔다. 현재 실행의 예산과 중복 검사에도 이 기록을 사용한다.
+공개 API는 `governance/index.ts`에서 기존 이름으로 유지한다.
 `shared/model/confirmation.ts`는 정책·위임·직접 승인에 공통인 Human 확인 증거 구조를 소유한다.
 공개 `StaffingApprovalResult`는 configured / approval-required / approved / denied를 세 업무에서
 함께 사용하므로 `shared/model/result.ts`에 유지하며 denied 결과 생성도 이곳에 둔다.
 `shared/validation/approval-input.ts`는 일회용 Human 증표 검증을 담당한다. Repository 확인은
-Governance 공통 `records/governance-transaction.ts`로 이동해 Approval/Authorization이 공유한다.
+Governance 공통 `records/ledger/governance-transaction.ts`로 이동해 Approval/Authorization이 공유한다.
 같은 모듈의 withGovernanceLedger()는 서비스의 동일 lock 안에서 ledger Schema 검사와 저장을 연결하며
 조회·검증·발급·저장을 별개 transaction으로 나누지 않는다. 업무별 설정 검증은 각 업무의
 flow/validation에 둔다. Approval과 Governance의 기존 index.ts 공개 API, 결과 형식과 Schema는 유지한다.
@@ -918,22 +912,22 @@ Budget Reservation과 AuthorizedSpecialistInvocation 발급 및 Step 5.3 단일 
 
 ### v4 Step 4 — Scope Validation & Invocation Authorization — 구현
 
-`application/governance/authorization/features/specialist-invocation/flow/authorize-invocation.ts`의
+`application/governance/authorization/phase-a/permit/authorize-invocation.ts`의
 `authorizeSpecialistInvocation(request, attempt?)`는 AuthorityVerdict의 allowed/denied를 반환한다.
 Approval은 승인된 배치를 발급하고 Authorization은 개별 실행 입력과 예약을 발급하며 실제 Specialist는 실행하지 않는다.
 
-Authorization의 현재 업무는 `authorization/features/specialist-invocation/`에 모은다.
+Authorization의 현재 업무는 `authorization/phase-a/`에 모은다.
 `authorization/index.ts`의 공개 함수·타입·Schema는 유지하며 내부 helper는 공개하지 않는다.
 
 | 위치 | 책임 |
 | --- | --- |
-| `flow/authorize-invocation.ts` | Request/Attempt 확인 → Context 확보 → 실행 입력 구성 → 최종 재검증 → 예약 추가 → save → allowed 조합 |
-| `flow/context/resolve-authorization-context.ts` | Ledger 전체 Invocation ID 중복 검사, Scope 조회, 기존 Issuance 검증, Scope 사용량·Eligibility 및 승인 데이터 확보 |
-| `flow/transformation/build-authorized-invocation.ts` | 승인 Assignment/정책/Commit 파일로 실행 입력 구성, 실제 JSON 크기 검증 |
-| `flow/validation/evaluate-invocation.ts` | 기존 순수 Eligibility 평가; Ledger I/O 없음 |
-| `flow/validation/validate-invocation-freshness.ts` | 저장 직전 Issuance 재검증, 선택 파일 digest 비교, 최종 Eligibility 확인 |
-| `flow/reservation/reserve-invocation.ts` | 같은 transaction의 Entry에 strict Reservation 생성·추가; 저장·Lock 획득 없음 |
-| `model/invocation-attempt.ts`, `model/reservation.ts` | 프로세스 내부 Attempt 발급·신뢰 확인과 예약 계약 |
+| `permit/authorize-invocation.ts` | Request/Attempt 확인 → Context 확보 → 실행 입력 구성 → 최종 재검증 → 예약 추가 → save → allowed 조합 |
+| `resolve-authorization-context.ts` | Ledger 전체 Invocation ID 중복 검사, Scope 조회, 기존 Issuance 검증, Scope 사용량·Eligibility 및 승인 데이터 확보 |
+| `permit/build-authorized-invocation.ts` | 승인 Assignment/정책/Commit 파일로 실행 입력 구성, 실제 JSON 크기 검증 |
+| `evaluate-invocation.ts` | 기존 순수 Eligibility 평가; Ledger I/O 없음 |
+| `validate-invocation-freshness.ts` | 저장 직전 Issuance 재검증, 선택 파일 digest 비교, 최종 Eligibility 확인 |
+| `permit/reserve-invocation.ts` | 같은 transaction의 Entry에 strict Reservation 생성·추가; 저장·Lock 획득 없음 |
+| `permit/invocation-attempt.ts`, `permit/reservation.ts` | 프로세스 내부 Attempt 발급·신뢰 확인과 예약 계약 |
 
 Scope 검증은 Approval 소유 `validateStoredIssuance()`를 재사용한다. 최초·최종 검증 순서와 호출 횟수를
 유지하며 공통 Ledger/Authority 모델 및 transaction은 Governance 공통 영역에 둔다.
@@ -957,16 +951,16 @@ AuthorizedSpecialistInvocation은 invocationId 외에 scopeId / scopeVersion / a
 files는 승인 Commit의 검증된 blob에서 온다. 기본 Specialist objective와 이번 Assignment objective는 별도 필드다.
 CEO가 어느 값도 덮어쓸 수 없으며, 반환된 객체의 구조만으로 이후 실제 실행 권한을 다시 증명할 수는 없다.
 
-Reservation은 authorization/features/specialist-invocation/model/reservation.ts의 strict Schema로 invocationId, scopeId/version, assignmentId,
+Reservation은 authorization/phase-a/permit/reservation.ts의 strict Schema로 invocationId, scopeId/version, assignmentId,
 requestDigest, invocationDigest, reservedAt과 선택적인 claimedAt을 저장한다. 전체 Invocation의 canonical digest에는 파일 내용·Authority·
 Assignment Objective도 포함된다. 사용량은 Scope 전체의 Reservation 수이며 Assignment별로 나누지 않는다.
 기록 저장 실패·Lock 충돌·예산 소진·중복 ID·최종 유효성 실패는 denied이고 저장 성공 전에는 allowed를 반환하지 않는다.
 Lock 충돌 시 대기/자동 재시도는 없으며 fail closed한다. 저장 성공 뒤 응답 실패처럼 결과가 불확실한 경우도
 예약을 자동 취소하지 않는다.
 
-Governance 공통 model/ledger.ts와 records/governance-transaction.ts는 Approval·Authorization이 공유한다.
+Governance 공통 records/ledger/ledger.ts와 records/ledger/governance-transaction.ts는 Approval·Authorization이 공유한다.
 
-`application/governance/records/`는 도메인 기록을 등록하고 조회할 때 저장된 출처와 Binding을 확인한다. Human 승인과 위임은 Approval이 관리하며, 개별 실행의 허용 여부와 Reservation·Claim은 Authorization이 결정한다. Ledger Schema는 `model/`이 정의하고 물리적 저장·Lock·서명 검증은 `services/governance-records/`가 담당한다.
+`application/governance/records/`는 도메인 기록을 등록하고 조회할 때 저장된 출처와 Binding을 확인한다. Human 승인과 위임은 Approval이 관리하며, 개별 실행의 허용 여부와 Reservation·Claim은 Authorization이 결정한다. Ledger Schema는 `records/ledger/`가 정의하고 물리적 저장·Lock·서명 검증은 `services/governance-records/`가 담당한다.
 
 Phase A와 Phase B의 `graph.ts`는 실행 순서와 분기를 정의한다. 각 Phase의 `data-flow.ts`는 Node가 소비하고 갱신할 수 있는 State 필드를 선언하며, Node는 그 선언에서 파생한 타입을 사용한다. Application 최상위의 `data-flow/`는 실제 업무 함수의 입출력 계약을 소유한다. 공유 도메인 모델과 AI 메시지 스키마는 기존 계약을 재사용한다. Application과 Governance의 의존성은 공통 계약 계층을 향한다. Governance는 승인과 기록을 재검증하고, Claim에서 소비한 읽기 Session은 프로세스 내부에서 관리한다. [Workflow Data Flow](workflow-architecture.md#phase-a-data-flow)
 
@@ -1006,7 +1000,7 @@ E2E나 분산/네트워크 저장소 보장을 의미하지 않는다. 자세한
 | DecisionRound | Conditional | 동일 Snapshot 아래 독립 Decision들의 고유 비교 단위가 실제 필요할 때만. Workflow step 복제라면 만들지 않음 |
 | DecisionRun | Conditional | Goal → Decision / Evidence → Human governance result의 고유 audit lifecycle이 필요할 때만. Runtime run/session 복제라면 만들지 않음 |
 | IntentAnalysis / AnalysisAssignment / StaffingProposal / StaffingAssignmentDraft / StaffingDraft / CEOStaffingDecision | Schema / Draft Loop / Proposal Finalization implemented; Staffing Approval은 Step 3 | application/staffing의 strict 구조 계약. 제안·조사 요청·Human 확인을 표현하며 승인이나 실행 권한은 제공하지 않음 |
-| InvocationReservation | Implemented | authorization/features/specialist-invocation/model/reservation.ts의 발급 입력 digest와 Scope 전체 호출 예산 예약. 실행 완료·환불 기록은 아님 |
+| InvocationReservation | Implemented | authorization/phase-a/permit/reservation.ts의 발급 입력 digest와 Scope 전체 호출 예산 예약. 실행 완료·환불 기록은 아님 |
 | InvocationEligibility / InvocationEvaluationContext | Implemented | 순수 evaluateInvocationRequest의 입력·평가 결과. Authorization / Budget Reservation 아님 |
 | CEOStaffingAgent / StaffingRunResult / runStaffing | Implemented | CEO Loop와 R2 검증·최종화를 조합. Proposal / Escalation / Failure 반환; 승인 / 실행 권한 없음 |
 | CEO Synthesis / 전체 조직 workflow / Executive Report | Synthesis Implemented / 나머지 Planned | Step 6.2에서 CEO 제안·출처 검증·Graph 연결, Step 7.2에서 방향 승인 구현. Phase B 실행 조정·전체 보고 연결은 미구현 |
@@ -1269,11 +1263,11 @@ src/
 │  │     ├─ data-flow/
 │  │     └─ flow/task-contract/
 │  ├─ governance/
+│  │  ├─ policy/
 │  │  ├─ approval/
 │  │  ├─ authorization/
-│  │  ├─ records/
-│  │  ├─ data-flow/
-│  │  └─ model/
+│  │  ├─ handoff/
+│  │  └─ records/
 │  ├─ task-execution/
 │  │  ├─ flow/verification/
 │  │  ├─ model/
@@ -1366,13 +1360,13 @@ src/
 | CEO-facing 구조·응답 분기·호출/조사 한도 | Staffing Protocol / Flow | `staffingContextSchema`, `ceoStaffingDecisionSchema`; `validateDiscoveryInput()` — `flow/inspection/discover-context.ts`; `callLimitsSchema` — `flow/orchestration/run-staffing-loop.ts` | Discovery, CEO Adapter, Staffing Loop | Context 투영·모델 응답·최종 propose/escalate | Schema + Policy + Lifecycle |
 | Assignment 등록·중복·Context·예산과 원본 Run 연결 | Staffing Finalization | `staffingDraftSchema`, `staffingProposalSchema`; `prepareProposalInput()`, `validateProposal()` — [validate-proposal.ts](../src/application/management/allocation/analysis-assignment/flow/validation/validate-proposal.ts); `buildStaffingProposal()` | `runStaffing()` | Draft 수신·ID 발급 전후 | Schema + Policy |
 | 완성된 Proposal ID·현재 설정·Snapshot 파일 재검증 | Staffing | `validateStaffingProposal()` — [validate-staffing-proposal.ts](../src/application/management/allocation/analysis-assignment/flow/validation/validate-staffing-proposal.ts) → `validateProposal()` | Governance의 `validateCurrentStaffingPolicy()` | 신규 Approval·저장 Scope 조회 | Schema + Policy + Lifecycle |
-| 승인된 System 설정 조회·Human 확인·Legacy 운영 차단 | Governance system-policy | `validateSystemConfiguration()`, `requireCurrentSystemPolicy()`, `configureStaffingSystemPolicy()`, `getStaffingSystemPolicy()` — `application/governance/approval/features/system-policy/` | Governance CLI, Staffing→Approval Workflow | 설정/갱신·Staffing 시작 전 조회 | Schema + Policy + Lifecycle |
+| 승인된 System 설정 조회·Human 확인·Legacy 운영 차단 | Governance system-policy | `validateSystemConfiguration()`, `requireCurrentSystemPolicy()`, `configureStaffingSystemPolicy()`, `getStaffingSystemPolicy()` — `application/governance/policy/staffing/` | Governance CLI, Staffing→Approval Workflow | 설정/갱신·Staffing 시작 전 조회 | Schema + Policy + Lifecycle |
 | 자동 승인 범위와 System 포함 관계·위임 수명주기 | Governance human-delegation / proposal-management | `humanDelegationPolicyInputSchema`, `recordedHumanDelegationPolicySchema`, `readRecordedDelegationInput()`, `validateDelegationConfiguration()`; `evaluateStaffingApproval()` | 위임 설정, 신규 Approval, 위임 승인 Scope 조회 | 설정·만료/철회/버전/범위 재평가 | Schema + Policy + Lifecycle |
-| Ledger 구조·저장소 무결성·Repository 분리·동일 transaction | Governance 공통 모델/기록 + Records 서비스 | `governanceLedgerSchema` — `application/governance/model/ledger.ts`; `withGovernanceLedger()` — `application/governance/records/governance-transaction.ts`; `withGovernanceRecords()`, `assertGovernanceStoreOutsideRepository()` — `services/governance-records/records.ts` | 모든 Governance 설정·승인·조회·예약 | Lock 내 읽기/저장·예약 참조/상한·HMAC/UID/권한/크기 확인 | Schema + Policy + Lifecycle |
-| 실제 Human 확인·binding·일회성·UID/시간 | Terminal Infrastructure + Governance 공통 입력 확인 | `confirmHumanAction()`, `consumeHumanConfirmation()` — `infrastructure/terminal/human-confirmation.ts`; `consumeCurrentHumanConfirmation()` — `approval/shared/validation/approval-input.ts` | Governance CLI, Phase A 승인 콜백 및 Governance Use-case | 터미널 확인·Receipt 소비 | Policy + Lifecycle |
-| 승인 방식·중복 발급·ApprovalRecord/Scope 구성과 연결 | Governance proposal-management | `evaluateStaffingApproval()`, `assertProposalNotIssued()`, `assertIssuanceIdsUnused()`, `issueStaffingScope()` — `approval/features/proposal-management/flow/`; `approvalRecordSchema`, `approvedOperatingScopeSchema` | `approveStaffingProposal()` | 평가·발급 전·동일 transaction 저장 전 | Schema + Policy + Lifecycle |
-| 저장된 승인과 현재 Scope 유효성 | Governance proposal-management | `validateStoredIssuance()` 및 binding/content/source 검사 — [staffing-issuance.ts](../src/application/governance/approval/features/proposal-management/flow/validation/staffing-issuance.ts) | `getApprovedStaffingScope()` | 저장 Scope 조회 | Policy + Lifecycle |
-| 개별 Invocation의 Scope identity/version·Assignment·정확한 Context 부분집합·잔여 횟수 | Governance Authorization | `invokeSpecialistRequestSchema`, `invocationEvaluationContextSchema`, `approvedOperatingScopeSchema`; [evaluateInvocationRequest()](../src/application/governance/authorization/features/specialist-invocation/flow/validation/evaluate-invocation.ts) | `authorizeSpecialistInvocation()`이 사용; 순수 API도 유지 | 제공된 사실의 요청 시점 평가 | Schema + Policy + Lifecycle 입력 평가 |
+| Ledger 구조·저장소 무결성·Repository 분리·동일 transaction | Governance 공통 모델/기록 + Records 서비스 | `governanceLedgerSchema` — `application/governance/records/ledger/ledger.ts`; `withGovernanceLedger()` — `application/governance/records/ledger/governance-transaction.ts`; `withGovernanceRecords()`, `assertGovernanceStoreOutsideRepository()` — `services/governance-records/records.ts` | 모든 Governance 설정·승인·조회·예약 | Lock 내 읽기/저장·예약 참조/상한·HMAC/UID/권한/크기 확인 | Schema + Policy + Lifecycle |
+| 실제 Human 확인·binding·일회성·UID/시간 | Terminal Infrastructure + Governance 공통 입력 확인 | `confirmHumanAction()`, `consumeHumanConfirmation()` — `infrastructure/terminal/human-confirmation.ts`; `consumeCurrentHumanConfirmation()` — `approval/approval-input.ts` | Governance CLI, Phase A 승인 콜백 및 Governance Use-case | 터미널 확인·Receipt 소비 | Policy + Lifecycle |
+| 승인 방식·중복 발급·ApprovalRecord/Scope 구성과 연결 | Governance proposal-management | `evaluateStaffingApproval()`, `assertProposalNotIssued()`, `assertIssuanceIdsUnused()`, `issueStaffingScope()` — `approval/staffing/`; `approvalRecordSchema`, `approvedOperatingScopeSchema` | `approveStaffingProposal()` | 평가·발급 전·동일 transaction 저장 전 | Schema + Policy + Lifecycle |
+| 저장된 승인과 현재 Scope 유효성 | Governance proposal-management | `validateStoredIssuance()` 및 binding/content/source 검사 — [staffing-issuance.ts](../src/application/governance/approval/staffing/validate-staffing-issuance.ts) | `getApprovedStaffingScope()` | 저장 Scope 조회 | Policy + Lifecycle |
+| 개별 Invocation의 Scope identity/version·Assignment·정확한 Context 부분집합·잔여 횟수 | Governance Authorization | `invokeSpecialistRequestSchema`, `invocationEvaluationContextSchema`, `approvedOperatingScopeSchema`; [evaluateInvocationRequest()](../src/application/governance/authorization/phase-a/evaluate-invocation.ts) | `authorizeSpecialistInvocation()`이 사용; 순수 API도 유지 | 제공된 사실의 요청 시점 평가 | Schema + Policy + Lifecycle 입력 평가 |
 | Decision 응답 구조와 supplied file/line Evidence | Decision | `agentDecisionPayloadSchema`, `agentDecisionSchema` — `protocol/decision.ts`; `validateDecisionEvidence()` — `flow/validation/validate-evidence.ts` | Specialist Adapter, `collectIndependentDecisions()` | 모델 응답·다음 Specialist 실행 전 | Schema + Policy |
 | Comparison source 구성·Concern별 참조 | Comparison | `comparisonPayloadSchema` — `protocol/comparison.ts`; `compareDecisions()`, `validateComparisonReferences()` — `flow/validation/validate-references.ts` | Comparator Adapter, Decision CLI 조합 | 비교 입력·응답 수신 후 | Schema + Policy |
 | 실제 변경 파일의 허용/금지 Exact Scope, 명령 결과 | Scope / Verification 서비스 + Execution Flow | `checkScope()` — `services/scope/scope-enforcement.ts`; `checkExecutionScope()` / `runApprovedVerification()` — `application/task-execution/flow/verification/` | `executeAssignment()` | Worker 성공 후·Verification 후 | Policy + Lifecycle |
@@ -1550,7 +1544,7 @@ Worker 실패 시에는 변경 Evidence를 수집하며 Verification을 시작�
 | 측정 후 유지 | 성공하는 `approveStaffingProposal()` 한 호출에서 `evaluateStaffingApproval()` 3회 및 각 Proposal tree/blob 재검증 | 최초 승인 방식, 근거 확보 후 발급 전, 최종 저장 전을 보호한다. Ledger Lock은 외부 Git을 잠그지 않는다. 발급 직전/저장 직전 위임 만료와 Git blob 변경 회귀 테스트를 보강했으며, 전체 평가를 캐시하거나 Snapshot/시간 검사만 남기지 않았다. |
 | 반복 비용 검토 후보 | Finalization 주변의 연속 Snapshot assert, Approval의 별도 assert와 중첩된 Proposal assert | 일부 구간은 동기 Schema/변환만 수행하지만 Git은 다른 프로세스가 변경할 수 있다. 어떤 상태와 I/O를 끼고 있는지 먼저 명시해야 하며, 호출 횟수만으로 불필요하다고 확정하지 않는다. |
 
-측정은 `approval/features/proposal-management/flow/staffing-approval.test.ts`의 실제 임시 Git Repository와
+측정은 `approval/staffing/staffing-approval.test.ts`의 실제 임시 Git Repository와
 서명된 Ledger에서 수행했다. 선택 파일 1개인 성공한 직접/위임 승인 트랜잭션 각각에 대해 API를 spy했다.
 Fixture 생성과 직접 승인 확인을 위한 최초 approval-required 호출은 측정에서 제외한다.
 
@@ -2091,7 +2085,7 @@ Human Governance·승인 Provenance·ApprovedDecision·Phase B Handoff·Checkpoi
 
 ### Step 7.2 — Human Direction Governance
 
-초기 Step 7.2에서 Governance approval/features/direction-review는 Review 출처 등록·Action Binding·Human Receipt 검증·
+초기 Step 7.2에서 Governance approval/direction-review는 Review 출처 등록·Action Binding·Human Receipt 검증·
 승인/수정 요청/거부 기록과 ApprovedDecision 발급을 소유한다. Decision / Comparison / Synthesis
 Application의 실제 검증 성공 결과를 일회용 프로세스 내부 기록으로 확인하고 signed Ledger에 연결한다.
 Graph proposed 값이나 Digest만으로는 Review를 등록할 수 없다. Evidence / Reference / Coverage와

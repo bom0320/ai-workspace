@@ -3,7 +3,7 @@ import type {
   PhaseANodeOutput,
 } from "../../../../data-flow.js";
 // Narrow internal integration: raw Review registration is not a public Governance API.
-import { registerDirectionReview } from "@/application/governance/approval/features/direction-review/flow/review-management.js";
+import { registerDirectionReview } from "@/application/governance/approval/direction-review/review-management.js";
 import {
   runSynthesis,
   type RunSynthesisOptions,

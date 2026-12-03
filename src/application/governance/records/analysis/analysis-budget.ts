@@ -1,5 +1,5 @@
-import type { RepositoryGovernance } from "../../model/ledger.js";
-import type { ApprovedOperatingScope } from "../../model/authority.js";
+import type { RepositoryGovernance } from "../ledger/ledger.js";
+import type { ApprovedOperatingScope } from "../../authorization/phase-a/authority.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 
 const LEGACY_MAX_REFINEMENT_ROUNDS = 2;

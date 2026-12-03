@@ -5,7 +5,7 @@ import {
 } from "@/infrastructure/git/index.js";
 import { fingerprintExecutionArtifacts } from "@/services/artifacts/index.js";
 import { prepareAssignmentContext } from "@/application/governance/records/assignment-plans/prepare-assignment-context.js";
-import { withGovernanceLedger } from "@/application/governance/records/governance-transaction.js";
+import { withGovernanceLedger } from "@/application/governance/records/ledger/governance-transaction.js";
 import * as governanceRecords from "@/services/governance-records/index.js";
 import * as filesystem from "node:fs";
 import * as staffingApplication from "@/application/management/allocation/analysis-assignment/index.js";
@@ -15,7 +15,7 @@ import {
   createPhaseBGraph,
   type PhaseBGraphOptions,
 } from "../../phase-b/index.js";
-import { registerWorkDecomposition } from "@/application/governance/records/work-decomposition-records.js";
+import { registerWorkDecomposition } from "@/application/governance/records/work-items/work-decomposition-records.js";
 import * as governance from "@/application/governance/index.js";
 import * as processRuntime from "@/infrastructure/process/index.js";
 import { createPhaseAGraph as createGraph } from "../index.js";
@@ -769,7 +769,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           if (assessmentCalls === 0) {
             const initial = withGovernanceRecords((raw) => {
               const ledger =
-                raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+                raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
               return Object.values(ledger.repositories)[0].issuances[0].scope;
             });
             expect(limits.remainingInvocations).toBe(total - 2);
@@ -1110,7 +1110,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       if (mode === "round-limit") {
         const round = withGovernanceRecords((raw) => {
           const ledger =
-            raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+            raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
           return Object.values(ledger.repositories)[0].analysisRefinements![0];
         });
         expect(
@@ -1298,7 +1298,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       const id = final.directionGovernanceResult.decision.id;
       withGovernanceRecords((raw, persist) => {
         const ledger =
-          raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+          raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
         Object.values(ledger.repositories)[0].reservations![1].decisionDigest =
           "0".repeat(64);
         persist(ledger);
@@ -2382,7 +2382,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       withGovernanceRecords((raw) =>
         Object.values(
           (
-            raw as import("@/application/governance/model/ledger.js").GovernanceLedger
+            raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger
           ).repositories
         ).flatMap(({ executionReservations }) => executionReservations ?? [])
       )
@@ -2502,7 +2502,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     const original = readFileSync(ledgerPath, "utf8");
     withGovernanceRecords((raw, save) => {
       const ledger =
-        raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+        raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
       const entry = Object.values(ledger.repositories).find(
         (item) => item.assignmentPlans?.length
       )!;
@@ -2515,7 +2515,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     writeFileSync(ledgerPath, original);
     withGovernanceRecords((raw, save) => {
       const ledger =
-        raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+        raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
       const entry = Object.values(ledger.repositories).find(
         (item) => item.assignmentPlans?.length
       )!;
@@ -2790,7 +2790,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         try {
           withGovernanceRecords((raw, save) => {
             const ledger =
-              raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+              raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
             const entry = Object.values(ledger.repositories).find(
               ({ workItemIntegrations }) => workItemIntegrations?.length
             )!;
@@ -3067,7 +3067,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         const legacy = { id: governanceDigest(subject), ...subject };
         withGovernanceRecords((raw, save) => {
           const ledger =
-            raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+            raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
           Object.values(ledger.repositories)[0].assignmentPlans!.push(legacy);
           save(ledger);
         });
@@ -3374,7 +3374,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         }
         withGovernanceRecords((raw, save) => {
           const ledger =
-            raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+            raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
           const [original, duplicate] = Object.values(ledger.repositories)[0]
             .assignmentExecutions!;
           duplicate.result = structuredClone(original.result);
@@ -3386,10 +3386,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       }
       if (mode === "historical-result") {
         const { digestPreparedAssignmentTask } =
-          await import("@/application/governance/model/assignment-execution.js");
+          await import("@/application/governance/authorization/phase-b/assignment-execution.js");
         withGovernanceRecords((raw, save) => {
           const ledger =
-            raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+            raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
           const record = Object.values(ledger.repositories)[0]
             .assignmentExecutions![0];
           const result = record.result;
@@ -3441,7 +3441,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             .constraints ?? [];
         withGovernanceRecords((raw, save) => {
           const ledger =
-            raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+            raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
           const records = Object.values(ledger.repositories)[0]
             .assignmentExecutions!;
           expect(records).toHaveLength(1);
@@ -3663,7 +3663,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       const validLedger = readFileSync(ledgerPath, "utf8");
       withGovernanceRecords((raw, save) => {
         const ledger =
-          raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+          raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
         const record = Object.values(ledger.repositories)[0]
           .assignmentExecutions![0];
         record.execution.policyBinding = "0".repeat(64);
@@ -3702,7 +3702,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         withGovernanceRecords((raw) =>
           Object.values(
             (
-              raw as import("@/application/governance/model/ledger.js").GovernanceLedger
+              raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger
             ).repositories
           ).map(({ executionReservations, workItemExecutionSources }) => ({
             executionReservations: executionReservations ?? [],
@@ -3749,7 +3749,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     const { snapshot } = governance.getApprovedDecision(approvedDecisionId);
     return withGovernanceRecords((raw, save) => {
       const ledger =
-        raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+        raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
       const entry = Object.values(ledger.repositories)[0];
       const decomposition = entry.executionDecompositions?.find(
         (record) => record.approvedDecisionId === approvedDecisionId
@@ -3880,7 +3880,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     const path = join(home, ".ai-workspace-governance", "records.json");
     withGovernanceRecords((raw, save) => {
       const ledger =
-        raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+        raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
       const entry = Object.values(ledger.repositories)[0];
       Object.assign(entry.executionDecompositions![0].workItems[0], {
         workType: "repository-modification",
@@ -4057,7 +4057,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     ).toBeDefined();
     withGovernanceRecords((raw, persist) => {
       const ledger =
-        raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+        raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
       Object.values(
         ledger.repositories
       )[0].executionDelegations![0].confirmationBinding = "tampered";
@@ -4089,7 +4089,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       expect(planner).not.toHaveBeenCalled();
       withGovernanceRecords((raw) => {
         const ledger =
-          raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+          raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
         const entry = Object.values(ledger.repositories)[0];
         expect(entry.workItemExecutionSources ?? []).toEqual([]);
         expect(entry.executionReservations ?? []).toEqual([]);
@@ -4267,7 +4267,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       if (result.status !== "approved") throw new Error(JSON.stringify(result));
       withGovernanceRecords((raw, persist) => {
         const ledger =
-          raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+          raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
         const entry = Object.values(ledger.repositories)[0];
         const records = entry.executionDelegations!;
         if (tamper === "grant" && "writePaths" in records[0].grant)
@@ -4384,7 +4384,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       // Even history-only lookup must still reject a modified signed record binding.
       withGovernanceRecords((raw, persist) => {
         const ledger =
-          raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+          raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
         Object.values(
           ledger.repositories
         )[0].directionReviews![0].proposal.direction.text =
@@ -4635,7 +4635,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       expect(
         Object.values(
           (
-            raw as import("@/application/governance/model/ledger.js").GovernanceLedger
+            raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger
           ).repositories
         )[0].approvedDecisions
       ).toBeUndefined()
@@ -4800,7 +4800,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     expect(governance.getApprovedDecision(decisionId).review.revision).toBe(2);
     withGovernanceRecords((raw, persist) => {
       const ledger =
-        raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+        raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
       Object.values(
         ledger.repositories
       )[0].directionReviews![0].proposal.direction.text =
@@ -4895,7 +4895,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     const review = pending.directionReview!;
     withGovernanceRecords((raw, persist) => {
       const ledger =
-        raw as import("@/application/governance/model/ledger.js").GovernanceLedger;
+        raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
       Object.values(
         ledger.repositories
       )[0].directionReviews![0].proposal.direction.text =
@@ -4917,7 +4917,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     withGovernanceRecords((raw) => {
       const entry = Object.values(
         (
-          raw as import("@/application/governance/model/ledger.js").GovernanceLedger
+          raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger
         ).repositories
       )[0];
       expect(entry.directionAnalyses).toBeUndefined();
@@ -5120,7 +5120,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       withGovernanceRecords((raw) => {
         const entry = Object.values(
           (
-            raw as import("@/application/governance/model/ledger.js").GovernanceLedger
+            raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger
           ).repositories
         )[0];
         expect(entry.directionReviews).toBeUndefined();
@@ -5135,7 +5135,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     withGovernanceRecords((raw, persist) => {
       const entry = Object.values(
         (
-          raw as import("@/application/governance/model/ledger.js").GovernanceLedger
+          raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger
         ).repositories
       )[0];
       const review = entry.directionReviews![0];
@@ -5184,7 +5184,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     withGovernanceRecords((raw) => {
       const entry = Object.values(
         (
-          raw as import("@/application/governance/model/ledger.js").GovernanceLedger
+          raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger
         ).repositories
       )[0];
       expect(entry.directionReviews![0]).not.toHaveProperty("context");

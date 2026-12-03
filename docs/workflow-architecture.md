@@ -252,7 +252,7 @@ Coordination의 최상위 상태는 실패, 거부, 대기, 완료 순으로 집
 | Authorization | Harness가 유효한 승인·위임·정책·Snapshot·범위·예산을 검증해 개별 실행에 부여하는 권한 |
 | Runtime / Verification | Runtime은 승인된 실행을 수행한다. Harness는 별도로 변경 범위·검증 결과·Evidence를 확인하고 기록한다. |
 
-**Phase A 불변 조건.** [Staffing System Policy](../src/contracts/governance/staffing-system-policy.ts)와 [Proposal 검증](../src/application/management/allocation/analysis-assignment/flow/validation/validate-proposal.ts)은 읽기 전용·Shell 비활성화 Specialist만 허용한다. [Invocation Authorization](../src/application/governance/authorization/features/specialist-invocation/flow/authorize-invocation.ts)과 Claim은 승인 Scope와 Snapshot의 Context 및 예산을 검증한다. [Codex Specialist Runtime](../src/application/specialist/analysis/agent/invoke-codex-specialist.ts)은 공급된 Context만 사용하는 읽기 전용 실행을 유지하며 Shell과 Repository 수정을 허용하지 않는다. Specialist는 독립적인 `AgentDecision`을 생성한다. 기존 Staffing Approval, Authorization, Comparison, CEO Synthesis의 의미와 계약을 유지한다. Phase B의 Repository 수정에는 유효한 ApprovedDecision, ExecutionDelegation, 개별 Assignment Authorization이 각각 필요하다.
+**Phase A 불변 조건.** [Staffing System Policy](../src/contracts/governance/staffing-system-policy.ts)와 [Proposal 검증](../src/application/management/allocation/analysis-assignment/flow/validation/validate-proposal.ts)은 읽기 전용·Shell 비활성화 Specialist만 허용한다. [Invocation Authorization](../src/application/governance/authorization/phase-a/permit/authorize-invocation.ts)과 Claim은 승인 Scope와 Snapshot의 Context 및 예산을 검증한다. [Codex Specialist Runtime](../src/application/specialist/analysis/agent/invoke-codex-specialist.ts)은 공급된 Context만 사용하는 읽기 전용 실행을 유지하며 Shell과 Repository 수정을 허용하지 않는다. Specialist는 독립적인 `AgentDecision`을 생성한다. 기존 Staffing Approval, Authorization, Comparison, CEO Synthesis의 의미와 계약을 유지한다. Phase B의 Repository 수정에는 유효한 ApprovedDecision, ExecutionDelegation, 개별 Assignment Authorization이 각각 필요하다.
 
 **5.3.2.1 Identity와 Authority 분리.** 공통 `SpecialistDefinition`에는 ID·역할·기본 전문 업무를 둔다. `SpecialistAuthority`는 정책과 개별 실행 계약이 사용하는 공통 권한 표현이다. Phase A의 정책 등록과 Invocation은 기존처럼 Identity와 읽기 전용 Authority를 함께 저장·검증한다. Claim 후에는 둘을 분리해 Decision Runtime에 전달하며 Runtime은 권한 누락, 쓰기 또는 Shell 허용을 거부한다. Phase B는 승인 당시의 평면 정책 등록 항목으로 기존 Staffing Binding을 재현한 뒤 Identity만 복원한다. 이 단계에서 Phase B 읽기·수정 권한 발급은 연결하지 않는다.
 
@@ -294,9 +294,12 @@ Work Item Coordination / Integration
 
 ## 4. Phase A → Phase B Handoff Contract
 
+Phase 전환 검증은 Governance의 `handoff/`에서 담당한다. Phase A Specialist 실행과 Phase B Assignment
+실행의 권한은 각각 `authorization/phase-a/`와 `authorization/phase-b/`에 둔다.
+
 정상 Phase A의 기본 승인 경로는 현재 정책에 맞는 CEO 위임 제안과 한 번의 Human 동시 승인을 요구한다. 방향과 정확한 위임 범위를 승인하고 Ledger 검증을 통과하면 `phaseACompletion`에 `{ status: "completed", decision, executionDelegation }`을 기록한다. 인간은 정책 범위에서 제안을 수정할 수 있으며 실제 수정된 Grant가 확인 바인딩에 들어간다. Revision은 Synthesis와 위임 제안을 다시 생성한다. 제안 실패 시 분석과 Synthesis 결과는 보존한다.
 
-`phaseACompletionSchema`는 Phase A의 전체 종료 결과를 표현하며, 성공 분기에는 `phaseBHandoffSchema`를 사용한다. Phase B는 이 성공 결과를 `PhaseBHandoff`로 받고 분해 전에 `verifyPhaseBHandoff()`를 호출한다. 검증은 Ledger의 실제 Human 승인, 해당 Review의 제안, Decision과 활성 위임의 연결, 현재 정책·만료 시점 및 승인된 깨끗한 Repository Snapshot을 확인한다. Work Decomposition에는 승인 방향과 `executionDelegationGrant`를 전달한다. Detailed Planning 입력의 같은 필드는 직렬화된 Grant를 받으며, Phase B의 직접 상세 계획 경로는 차단 상태다. `ExecutionDelegation`은 Human 위임 기록 전체를 가리킨다. `repositoryAccessCeiling`은 Assignment의 Repository 접근 상한이며, 개별 실행의 Authority는 별도로 발급한다. 업무별 Authorization, Reservation, Claim은 별도로 실행 적격성을 검증한다. [Governance Handoff 검증](../src/application/governance/approval/features/phase-handoff/verify-execution-handoff.ts)
+`phaseACompletionSchema`는 Phase A의 전체 종료 결과를 표현하며, 성공 분기에는 `phaseBHandoffSchema`를 사용한다. Phase B는 이 성공 결과를 `PhaseBHandoff`로 받고 분해 전에 `verifyPhaseBHandoff()`를 호출한다. 검증은 Ledger의 실제 Human 승인, 해당 Review의 제안, Decision과 활성 위임의 연결, 현재 정책·만료 시점 및 승인된 깨끗한 Repository Snapshot을 확인한다. Work Decomposition에는 승인 방향과 `executionDelegationGrant`를 전달한다. Detailed Planning 입력의 같은 필드는 직렬화된 Grant를 받으며, Phase B의 직접 상세 계획 경로는 차단 상태다. `ExecutionDelegation`은 Human 위임 기록 전체를 가리킨다. `repositoryAccessCeiling`은 Assignment의 Repository 접근 상한이며, 개별 실행의 Authority는 별도로 발급한다. 업무별 Authorization, Reservation, Claim은 별도로 실행 적격성을 검증한다. [Governance Handoff 검증](../src/application/governance/handoff/verify-execution-handoff.ts)
 
 Governance 내부의 `resolveExecutionHandoff()`는 원본 `SynthesisContext`와 검증된 `SynthesisProposal` 전체를 함께 복원한다. `prepareAssignmentContext()`는 그 정보를 보존한 채 Specialist 출처, Staffing Binding, 배정 가능한 접근 상한을 추가한다. Assignment Planning Agent에는 선택한 Work Item, Specialist 후보, 접근 상한을 전달한다. 읽기 실행의 Context 구성에서는 기존 Goal과 Proposal의 승인 방향을 선택해 사용한다. [Assignment Context 준비](../src/application/governance/records/assignment-plans/prepare-assignment-context.ts)
 
@@ -321,7 +324,7 @@ Read·Write Runtime 사전 검사는 Specialist Execution이 예약 전에
 `task-execution/runtime/`을 호출해 수행한다. `task-execution/flow/`는 승인 Permit을 소비한 뒤
 구현·검증·보고서 저장을 조정한다.
 
-[`phaseBDataFlow`](../src/workflows/development-organization/phase-b/data-flow.ts)는 실제 Node가 소비하는 State 필드와 기록하는 결과를 선언한다. Node는 이 선언에서 입력과 출력의 필드 타입을 가져오며, Agent와 실행 설정은 Node 생성 옵션으로 전달한다. Governance의 `data-flow/handoff/`, Work Decomposition, Execution Assignment, Specialist Execution의 각 `data-flow/`에는 각 업무가 직접 사용하는 입출력 계약이 있다. 전체 Assignment의 실행 입력과 집계 결과는 Workflow Coordinator가 소유한다. 공통 `PhaseBHandoff` 스키마는 Phase A 성공 분기와 Phase B 입력에서 재사용한다. [공통 Handoff 계약](../src/workflows/development-organization/contracts/phase-handoff.ts)
+[`phaseBDataFlow`](../src/workflows/development-organization/phase-b/data-flow.ts)는 실제 Node가 소비하는 State 필드와 기록하는 결과를 선언한다. Node는 이 선언에서 입력과 출력의 필드 타입을 가져오며, Agent와 실행 설정은 Node 생성 옵션으로 전달한다. Governance의 `handoff/data-flow/`, Work Decomposition, Execution Assignment, Specialist Execution의 각 `data-flow/`에는 각 업무가 직접 사용하는 입출력 계약이 있다. 전체 Assignment의 실행 입력과 집계 결과는 Workflow Coordinator가 소유한다. 공통 `PhaseBHandoff` 스키마는 Phase A 성공 분기와 Phase B 입력에서 재사용한다. [공통 Handoff 계약](../src/workflows/development-organization/contracts/phase-handoff.ts)
 
 | 단계 | Input | Output 및 신뢰 근거 |
 | --- | --- | --- |
@@ -783,16 +786,16 @@ Resume 자체가 없으면 interrupt 승인 대기를 유지한다. 새 입력 i
 검증 범위는 실제 Git·signed Ledger·일회용 Receipt와 mock TTY / Codex transport를 사용하는 통합
 테스트다. 실제 Codex·Human 전체 E2E와 Phase B 진입은 후속 Phase A Checkpoint의 검증 대상이다.
 
-### Step 7.2 내부 책임 리팩터링 — 당시 구조
+### Step 7.2 내부 책임 리팩터링 — 책임과 현재 경로
 
 Direction Review의 단일 flow.ts는 다음 책임으로 분리했다. 공개 Governance 함수 이름과 결과 Schema는 유지한다.
 
-- flow/analysis-provenance.ts: 실제 검증 결과의 일회용 증거를 소비하여 claimed Invocation / Decision / Comparison 기록을 연결한다.
-- flow/review-management.ts: 검증된 Synthesis와 기존 분석을 연결하고 Review Binding·Revision 등록·현재 Review 조회를 관리한다.
-- flow/direction-approval.ts: pending Action과 Confirmation Binding을 확인하고 Human 승인·수정 요청·거부를 Transaction에서 확정한다.
-- flow/approved-decision.ts: 과거 인간 승인 기록과 원본 분석·Proposal을 조회한다.
-- 당시 shared/resolve-context.ts에 있던 조회·복원은 현재 flow/context/resolve-review-context.ts, Scope·Review Binding 및 Revision 무결성 검증은 flow/validation/validate-review-record.ts로 분리했다.
-- Direction Review 계약은 model/action.ts / review.ts / result.ts가 소유한다. Model 간 의존성은 action → review → result 순서로 구성하며 공개 Export·Schema 의미와 Flow 실행 순서는 유지한다.
+- records/analysis/analysis-provenance.ts: 실제 검증 결과의 일회용 증거를 소비하여 claimed Invocation / Decision / Comparison 기록을 연결한다.
+- approval/direction-review/review-management.ts: 검증된 Synthesis와 기존 분석을 연결하고 Review Binding·Revision 등록·현재 Review 조회를 관리한다.
+- approval/direction-review/direction-approval.ts: pending Action과 Confirmation Binding을 확인하고 Human 승인·수정 요청·거부를 Transaction에서 확정한다.
+- approval/direction-review/approved-decision.ts: 과거 인간 승인 기록과 원본 분석·Proposal을 조회한다.
+- 당시 shared/resolve-context.ts에 있던 조회·복원은 현재 approval/direction-review/resolve-review-context.ts, Scope·Review Binding 및 Revision 무결성 검증은 approval/direction-review/validate-review-record.ts로 분리했다.
+- Direction Review 계약은 `direction-action.ts`, `direction-review.ts`, `data-flow/output.ts`가 소유한다. Model 간 의존성은 action → review → result 순서로 구성하며 공개 Export·Schema 의미와 Flow 실행 순서는 유지한다.
 
 getApprovedDecision()은 signed Ledger와 발급 당시 Policy / Delegation / Scope 및 Review·실제 Human Record의 연결을 검증한다.
 이후 정책 갱신·위임 교체·Repository 변경만으로 과거 기록 조회를 막지 않는다. 반면 getDirectionReview()는

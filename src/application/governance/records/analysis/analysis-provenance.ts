@@ -4,12 +4,12 @@ import type {
   AssessmentInput,
   AssessmentLimits,
 } from "@/application/management/decision-support/analysis-review/index.js";
-import type { RepositoryGovernance } from "../../model/ledger.js";
+import type { RepositoryGovernance } from "../ledger/ledger.js";
 import {
   validateStoredIssuance,
   validateStoredIssuanceRecord,
-} from "../../approval/features/proposal-management/flow/validation/staffing-issuance.js";
-import { withGovernanceLedger } from "../governance-transaction.js";
+} from "../../approval/staffing/validate-staffing-issuance.js";
+import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 import {
   requireAnalysisRoot,
   remainingAnalysisBudget,

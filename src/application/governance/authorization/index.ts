@@ -1,11 +1,11 @@
-export { evaluateInvocationRequest } from "./features/specialist-invocation/flow/validation/evaluate-invocation.js";
-export { authorizeSpecialistInvocation } from "./features/specialist-invocation/flow/authorize-invocation.js";
+export { evaluateInvocationRequest } from "./phase-a/evaluate-invocation.js";
+export { authorizeSpecialistInvocation } from "./phase-a/permit/authorize-invocation.js";
 export {
   createInvocationAttempt,
   type InvocationAttempt,
-} from "./features/specialist-invocation/model/invocation-attempt.js";
+} from "./phase-a/permit/invocation-attempt.js";
 export {
   invocationReservationSchema,
   type InvocationReservation,
-} from "./features/specialist-invocation/model/reservation.js";
-export { claimAuthorizedInvocation } from "./features/specialist-invocation/flow/claim-authorized-invocation.js";
+} from "./phase-a/permit/reservation.js";
+export { claimAuthorizedInvocation } from "./phase-a/permit/claim-authorized-invocation.js";

@@ -1,5 +1,5 @@
 import { validateAnalysisReferences } from "@/application/management/decision-support/synthesis/index.js";
-import type { GovernanceLedger } from "../../model/ledger.js";
+import type { GovernanceLedger } from "../ledger/ledger.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import {
   executionAssignmentsSchema,
@@ -7,8 +7,8 @@ import {
 } from "@/contracts/management/execution-assignment.js";
 import { selectAssignmentWorkItems } from "@/contracts/management/select-assignment-work-items.js";
 import { validateAssignmentProposal } from "@/contracts/management/validate-assignment-proposal.js";
-import type { AssignmentPlan } from "../../model/assignment-plan.js";
-import { withGovernanceLedger } from "../governance-transaction.js";
+import type { AssignmentPlan } from "./assignment-plan.js";
+import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 import {
   prepareAssignmentContext,
   resolveProposalContext,

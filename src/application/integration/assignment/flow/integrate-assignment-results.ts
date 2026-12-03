@@ -6,7 +6,7 @@ import {
   getIntegratedAssignmentSources,
   getWorkItemExecutionBase,
 } from "@/application/governance/index.js";
-import { recordWorkItemIntegration } from "@/application/governance/records/work-item-integrations/work-item-integration-records.js";
+import { recordWorkItemIntegration } from "@/application/governance/records/work-items/work-item-integration-records.js";
 import {
   integratePatches,
   IntegrationError,

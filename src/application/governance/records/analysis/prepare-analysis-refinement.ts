@@ -1,4 +1,4 @@
-import type { AnalysisRefinementPreparationResult } from "../../data-flow/analysis-refinement/output.js";
+import type { AnalysisRefinementPreparationResult } from "./data-flow/output.js";
 import { randomUUID } from "node:crypto";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import {
@@ -9,14 +9,14 @@ import type {
   AssessmentInput,
   AssessmentResult,
 } from "@/application/management/decision-support/analysis-review/index.js";
-import { requireCurrentSystemRecord } from "../../approval/features/system-policy/flow/validation/system-configuration.js";
-import { withGovernanceLedger } from "../governance-transaction.js";
+import { requireCurrentSystemRecord } from "../../policy/staffing/validate-staffing-policy.js";
+import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 import { requireAnalysisRoot } from "./analysis-budget.js";
 import {
   assertRefinementAvailable,
   verifyAnalysisSources,
 } from "./analysis-provenance.js";
-import { analysisRefinementSchema } from "../../model/analysis-refinement.js";
+import { analysisRefinementSchema } from "./analysis-refinement.js";
 
 // Internal integration used only with a verified Assessment on the Phase A path.
 export function prepareAnalysisRefinement(

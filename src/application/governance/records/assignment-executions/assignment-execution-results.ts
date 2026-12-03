@@ -99,7 +99,7 @@ export function resolveAssignmentExecutionResults(
     invocationId: string;
   } & (
     | { status: "read-completed"; resultDigest: string }
-    | { status: "denied"; failure: "duplicate" }
+    | { status: "denied"; failure: "duplicate"; inProgress?: true }
     | {
         status: "write-completed";
         resultDigest: string;
@@ -144,17 +144,31 @@ export function resolveAssignmentExecutionResults(
       writeAttempts.has(record.request.assignmentId)
     )
       return [];
-    if (record.failure) {
+    if (!record.result || record.failure) {
+      // Ledger parsing has already validated the stored reservation. Avoid
+      // rebuilding a live predecessor base for unfinished unrelated work.
       const assignment = plan.assignments.find(
         ({ id }) => id === record.request.assignmentId
       );
       if (!assignment) throw new AssignmentExecutionError("handoff");
+      const identity = {
+        assignmentId: assignment.id,
+        workItemId: assignment.workItemId,
+        invocationId: record.id,
+      };
+      if (!record.failure)
+        return [
+          {
+            ...identity,
+            status: "denied",
+            failure: "duplicate",
+            inProgress: true,
+          },
+        ];
       return [
         {
+          ...identity,
           status: "failed",
-          assignmentId: assignment.id,
-          workItemId: assignment.workItemId,
-          invocationId: record.id,
           failure: record.failure.stage,
           failureRecorded: true,
           ...(record.failure.reason && { reason: record.failure.reason }),
@@ -179,8 +193,6 @@ export function resolveAssignmentExecutionResults(
         workItemId: context.workItem.id,
         invocationId: record.id,
       };
-      if (!record.result)
-        return [{ ...identity, status: "denied", failure: "duplicate" }];
       const { artifacts, digest: resultDigest, passed } = record.result;
       if (artifacts) {
         try {
@@ -259,9 +271,6 @@ export function resolveAssignmentExecutionResults(
       workItemId: assignment.workItemId,
       invocationId: record.id,
     };
-    // A Read Reservation already consumes budget and cannot be retried as new.
-    if (!record.result)
-      return [{ ...identity, status: "denied", failure: "duplicate" }];
     return [
       {
         ...("status" in record.result

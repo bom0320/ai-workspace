@@ -6,17 +6,15 @@ import {
   bindAssignmentReadExecution,
   bindAssignmentWriteExecution,
 } from "../binding/bind-assignment-execution.js";
-import {
-  assertAssignmentReadDependencies,
-  resolveAssignmentExecution,
-} from "../context/resolve-assignment-execution.js";
+import { resolveAssignmentExecution } from "../context/resolve-assignment-execution.js";
+import { assertAssignmentDependencies } from "../context/resolve-assignment-predecessors.js";
 import { validateReservationEligibility } from "./validate-reservation-eligibility.js";
 
 export function reserveAssignmentExecution(handoff: Handoff, input: unknown) {
   const request = assignmentExecutionRequestSchema.parse(input);
   return withGovernanceLedger((ledger, save) => {
     const context = resolveAssignmentExecution(ledger, handoff, request);
-    assertAssignmentReadDependencies(context);
+    assertAssignmentDependencies(context);
     const { entry, delegation } = context;
     const now = validateReservationEligibility(context, request);
 

@@ -9,10 +9,8 @@ import {
   type AuthorizedAssignmentExecution,
 } from "../../../../../model/assignment-execution.js";
 import { bindAssignmentReadExecution } from "../binding/bind-assignment-execution.js";
-import {
-  assertAssignmentReadDependencies,
-  resolveAssignmentBinding,
-} from "../context/resolve-assignment-execution.js";
+import { resolveAssignmentBinding } from "../context/resolve-assignment-execution.js";
+import { assertAssignmentDependencies } from "../context/resolve-assignment-predecessors.js";
 
 export function resolveLiveReadClaim(
   ledger: GovernanceLedger,
@@ -45,7 +43,7 @@ export function resolveLiveReadClaim(
   };
   remainingTime();
   const resolved = resolveAssignmentBinding(prepared, record.request);
-  assertAssignmentReadDependencies(resolved);
+  assertAssignmentDependencies(resolved);
   const { binding } = bindAssignmentReadExecution(
     resolved,
     record.request,

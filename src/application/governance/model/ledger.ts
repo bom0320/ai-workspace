@@ -423,16 +423,20 @@ export const governanceLedgerSchema = z
             ).size !== result.executionBase.sources.length ||
               !result.executionBase.sources.every(
                 ({ invocationId, resultDigest }) =>
-                  entry.workItemIntegrations?.some(
+                  entry.assignmentExecutions?.some(
                     (prior) =>
+                      !isAssignmentReadRecord(prior) &&
+                      prior.id === invocationId &&
                       prior.delegationId === delegationId &&
-                      prior.result.planId === result.planId &&
-                      prior.result.workItemId !== result.workItemId &&
-                      prior.result.assignmentResults.some(
-                        (ref) =>
-                          ref.status === "write-completed" &&
-                          ref.invocationId === invocationId &&
-                          ref.resultDigest === resultDigest
+                      prior.request.planId === result.planId &&
+                      prior.claimedAt &&
+                      !prior.failure &&
+                      prior.result?.passed &&
+                      prior.result.digest === resultDigest &&
+                      plan.assignments.some(
+                        ({ id, workItemId }) =>
+                          id === prior.request.assignmentId &&
+                          workItemId !== result.workItemId
                       )
                   )
               ))) ||

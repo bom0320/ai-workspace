@@ -7,7 +7,6 @@ import type { PhaseBNodeInput, PhaseBNodeOutput } from "../../../data-flow.js";
 export async function integrateAssignments({
   handoff,
   assignmentExecutionResult,
-  workItemResults: prior,
 }: PhaseBNodeInput<"integrate-assignments">): Promise<
   PhaseBNodeOutput<"integrate-assignments">
 > {
@@ -17,12 +16,9 @@ export async function integrateAssignments({
   )
     return {};
   const { planId, workItemExecutionStatuses } = assignmentExecutionResult;
-  const workItemResults: AssignmentIntegrationOutput[] = [...(prior ?? [])];
-  const processed = new Set(
-    workItemResults.map(({ workItemId }) => workItemId)
-  );
+  const workItemResults: AssignmentIntegrationOutput[] = [];
   for (const { workItemId, status } of workItemExecutionStatuses) {
-    if (status === "execution-completed" && !processed.has(workItemId))
+    if (status === "execution-completed")
       workItemResults.push(
         await integrateAssignmentResults({ handoff, planId, workItemId })
       );

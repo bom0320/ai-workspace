@@ -15,7 +15,7 @@ import {
   writeExecutionResult,
 } from "@/services/artifacts/index.js";
 import type { AssignmentWriteRecord } from "../../../../../model/assignment-execution.js";
-import { resolveReadPredecessors } from "./resolve-assignment-execution.js";
+import { resolveAssignmentPredecessors } from "./resolve-assignment-predecessors.js";
 import { deriveAssignmentBase } from "./derive-assignment-base.js";
 
 let directory: string;
@@ -187,8 +187,8 @@ it("includes a shared Write ancestor once when two Read dependencies converge", 
         read("right", { decision, digest: "right" }),
       ],
     },
-  } as unknown as Parameters<typeof resolveReadPredecessors>[0];
-  const result = resolveReadPredecessors(context);
+  } as unknown as Parameters<typeof resolveAssignmentPredecessors>[0];
+  const result = resolveAssignmentPredecessors(context);
   expect(
     result.predecessorResults.map(({ assignmentId }) => assignmentId)
   ).toEqual(["left", "right"]);

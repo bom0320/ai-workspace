@@ -2026,6 +2026,13 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                     (context.assignmentDetail.workItem.id === "second" ||
                       (within && workerPaths.length > 0))
                   ) {
+                    expect(
+                      withGovernanceLedger((ledger) =>
+                        Object.values(ledger.repositories).flatMap(
+                          (entry) => entry.workItemIntegrations ?? []
+                        )
+                      )
+                    ).toEqual([]);
                     expect(context.inspectedFiles[0].content).toBe(
                       `Corrected ${paths.first}\n`
                     );
@@ -3132,10 +3139,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         return;
       }
       if (executesWrite) {
-        const { coordinateAssignmentExecutions } =
-          await import("../../phase-b/features/assignment-execution/coordination/coordinate-assignment-executions.js");
+        const { coordinateWorkItemExecutions } =
+          await import("../../phase-b/features/execution/coordination/work-item/coordinate-work-item-executions.js");
         const runAgain = () =>
-          coordinateAssignmentExecutions(
+          coordinateWorkItemExecutions(
             { handoff, plan, selectedWorkItemIds: ["first"] },
             { contexts: { detail: { ...settings, writeTimeoutMs: 12_000 } } }
           );
@@ -3258,10 +3265,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       );
       if (restored?.status !== "task-prepared")
         throw new Error("Missing prepared task.");
-      const { coordinateAssignmentExecutions } =
-        await import("../../phase-b/features/assignment-execution/coordination/coordinate-assignment-executions.js");
+      const { coordinateWorkItemExecutions } =
+        await import("../../phase-b/features/execution/coordination/work-item/coordinate-work-item-executions.js");
       expect(
-        await coordinateAssignmentExecutions(
+        await coordinateWorkItemExecutions(
           { handoff, plan, selectedWorkItemIds: ["first"] },
           {
             contexts: {},

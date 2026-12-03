@@ -15,6 +15,9 @@ Phase B의 읽기 의존성 결과는 동일 Plan·승인 Snapshot에서 검증�
 선행 요청과 조상 요청의 Scope를 포함할 때만 공유한다. 쓰기 산출물은 검증된 선행 Patch를
 격리 Worktree에서 재생해 만든 실행 기준을 사용한다. Plan Snapshot은 승인 기준으로 보존한다.
 
+Phase B의 Work Item·Assignment Coordinator는 공유 실행 슬롯을 사용한다. 신규 Work Item 의존성은
+Governance가 검증한 필수 Assignment 실행 결과로 해제한다. Integration은 전체 실행이 끝난 뒤 수행한다.
+
 > Reliable Worker before Agent Team
 
 독립 Planning·Decision·Staffing 실행 경로는 과거 개발 이력이다. 현재 Workflow에서 필요한 공통 엔진만

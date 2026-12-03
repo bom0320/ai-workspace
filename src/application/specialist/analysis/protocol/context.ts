@@ -30,6 +30,11 @@ export type CollaborativeSpecialistContext = SpecialistContext & {
   workItemPredecessorResults?: {
     workItemId: string;
     digest?: string;
+    executionReferences?: {
+      assignmentId: string;
+      invocationId: string;
+      digest: string;
+    }[];
     results: PredecessorDecision[];
   }[];
 };

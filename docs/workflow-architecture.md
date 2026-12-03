@@ -102,11 +102,11 @@ Workflow Feature는 각 Phase의 업무 진행 단계에 따라 배치한다. �
 | A | `decision-support/synthesis/` | `management/decision-support/synthesis/` |
 | A | `governance/` | `governance/` |
 | B | `work-decomposition/` | `management/work-decomposition/` |
-| B | `execution-assignment/` | `management/allocation/execution-assignment/` |
-| B | `assignment-execution/` | `specialist/execution/` |
+| B | `assignment-planning/` | `management/allocation/execution-assignment/` |
+| B | `execution/` | `specialist/execution/` |
 | B | `integration/` | `integration/assignment/`, `integration/work-item/` |
 
-`nodes/`는 Graph Node와 Node Factory를 소유한다. Phase A의 승인된 Specialist 호출 연결과 요청 검증은 각각 `specialist-analysis/execution/`과 `specialist-analysis/validation/`에 두고, Refinement 상태 변환은 `decision-support/analysis-review/refinement-state.ts`에 둔다. Phase B의 Work Item 선택은 `work-decomposition/nodes/`에 두고, 복수 Assignment 실행은 `assignment-execution/coordination/`에서 조정한다.
+`nodes/`는 Graph Node와 Node Factory를 소유한다. Phase A의 승인된 Specialist 호출 연결과 요청 검증은 각각 `specialist-analysis/execution/`과 `specialist-analysis/validation/`에 두고, Refinement 상태 변환은 `decision-support/analysis-review/refinement-state.ts`에 둔다. Phase B의 Work Item 선택은 `work-decomposition/nodes/`에 두고, 복수 Assignment 실행은 `execution/coordination/`에서 조정한다.
 
 ### Phase A — Decision & Approval
 
@@ -221,7 +221,7 @@ CEO Work Decomposition의 종료점은 업무와 의존성의 제안이다. 계�
 
 **후속 검증.** 기존 Step 4.3의 직접 실행 통합 사례는 새 경로의 거부·무예약·무실행, 초안 보존 및 구형 Ledger 거부 사례로 교체했다. Assignment Authorization과 Runtime이 연결되면 유효한 Reservation과 Budget·중복 제어, 저장 실패의 원자성, 권한 만료·철회·Snapshot drift, 승인된 Context와 Evidence, Worker Scope·Verification·Timeout·Artifact, 검증된 결과에 따른 선행 Work Item 진행을 새 진입점에서 검증한다.
 
-**Phase B Planning과 Execution.** `workDecomposition`은 Agent와 Timeout 설정을 받고, `selectWorkItemIds`는 검증된 제안에서 업무를 선택한다. 선택이 비어 있지 않고 `assignmentPlanning: true` 또는 주입 Agent가 설정됐으면 `assign-specialists`가 `createAssignmentPlan()`을 호출해 배정 계획을 검증·등록한다. `assignmentExecution`을 설정한 경우에만 등록 성공 후 `execute-assignments`가 `coordinateAssignmentExecutions()`를 호출한다. Coordinator는 검증된 Plan에서 실행 대상을 선택하고, 공유 동시성 한도에서 `executeAssignment()`를 호출한다.
+**Phase B Planning과 Execution.** `workDecomposition`은 Agent와 Timeout 설정을 받고, `selectWorkItemIds`는 검증된 제안에서 업무를 선택한다. 선택이 비어 있지 않고 `assignmentPlanning: true` 또는 주입 Agent가 설정됐으면 `plan-assignments`가 `createAssignmentPlan()`을 호출해 배정 계획을 검증·등록한다. `assignmentExecution`을 설정한 경우에만 등록 성공 후 `execute-assignment-plan`가 `coordinateWorkItemExecutions()`를 호출한다. Coordinator는 검증된 Plan에서 실행 대상을 선택하고, 공유 동시성 한도에서 `executeAssignment()`를 호출한다.
 
 **Step 5.3.1 계약 교체.** Assignment Planning은 선택된 Work Item과 승인된 Specialist 후보, 정책과 위임의 공통 접근 상한을 받는다. 각 Assignment는 `specialistId`와 `repositoryAccessCeiling`을 가진다. 선택한 모든 Work Item을 배정한다. 하나의 Work Item에 read만, write만, 또는 두 상한을 혼합해 배정할 수 있다. read/write는 업무 범위의 상한이며 실제 수정·Shell·Runtime 권한은 별도 승인에서 결정한다.
 
@@ -262,7 +262,7 @@ Read Reservation은 공통 SpecialistAuthority의 read·Shell 비활성화와 �
 
 **5.3.2.3 실행 및 Context 경계.** 성공한 Claim을 같은 프로세스에서 한 번 소비하기 직전에 Ledger의 정책·위임·Snapshot·권한 Binding 및 만료를 재검증한다. 복사한 Permit이나 저장된 Claim으로 접근을 다시 시작할 수 없다. Harness는 승인된 Git Snapshot에서 안전한 읽기 Scope의 일반 UTF-8 파일만 제공한다. 세션 누적 최대 32개 파일, 파일당 16 KiB, 직렬화된 전체 Context 64 KiB로 제한한다. 파일 목록과 크기, `AGENTS.md` 또는 `package.json`의 내용에도 같은 범위를 적용한다.
 
-`execute-assignments`는 등록된 Plan과 선택 범위를 재검증한다. 독립 Assignment는 읽기·쓰기 상한 모두 명시적인 읽기 설정이 있으면 공유 동시성 한도에서 실행한다. 승인된 방향·현재 업무 정보·읽기 전용 Authority를 Context-only Codex에 전달한다. Harness는 실제로 제공한 파일과 행을 기준으로 Evidence를 확인하고 Snapshot·현재 권한·시간을 재검증한 뒤 결과와 Context Digest 또는 실패 단계를 기록한다.
+`execute-assignment-plan`는 등록된 Plan과 선택 범위를 재검증한다. 독립 Assignment는 읽기·쓰기 상한 모두 명시적인 읽기 설정이 있으면 공유 동시성 한도에서 실행한다. 승인된 방향·현재 업무 정보·읽기 전용 Authority를 Context-only Codex에 전달한다. Harness는 실제로 제공한 파일과 행을 기준으로 Evidence를 확인하고 Snapshot·현재 권한·시간을 재검증한 뒤 결과와 Context Digest 또는 실패 단계를 기록한다.
 
 읽기 성공은 `read-completed` 실행 결과다. Assignment와 Work Item의 전체 완료는 미확정이며, 그 결과가 필요한 업무는 검증된 완료 계약이 연결될 때까지 대기한다. 신규 Write Assignment는 읽기 Claim에서 Task Detailing으로 진행하고 검증된 계약을 `task-prepared`로 기록한다. 구조화된 계약의 개별 쓰기 실행은 5.3.4, 개별 및 최종 산출물 통합은 5.3.6에서 기존 Worktree·Scope·Verification·Evidence·Artifact 기능을 재사용한다.
 
@@ -359,14 +359,26 @@ Phase A의 `directionApproval: "direction-only"`와 Governance API는 방향 단
 모은다. 각 참조의 `workItemId`와 `assignmentId`를 등록 Plan과 대조하고, Work Item별 실행 상태는 `workItemExecutionStatuses`에
 기록한다. 필수 Assignment 전부에 해당하는 결과가 있어야 `execution-completed`가 된다. 읽기에는
 `read-completed`, 수정에는 `write-completed`가 필요하다. 미실행 또는 `task-prepared`는 대기이고
-실패가 거부보다 우선한다. 미완료 예약이나 Claim은 기존 중복 거부 결과로 복원해 재실행을 피한다.
+실패가 거부보다 우선한다. 결과 없는 기존 예약이나 Claim은 진행 중으로 표시하고 재실행을 피한다.
 
 후속 Assignment Integration은 `planId`, Work Item별 실행 상태, `results`의 Invocation·Digest·Artifact 참조를
 사용할 수 있다. `execution-completed`는 Assignment의 실행 상태다. Work Item 결과 통합, 최종 완료,
 선행 결과에 의존하는 읽기와 쓰기 실행은 5.3.8에서 다룬다.
 
+**계층형 비동기 실행.** `execution/coordination/work-item/`은 Work Item DAG를 관리하고, 각
+`execution/coordination/assignment/`는 하나의 Work Item 안에서 Assignment DAG를 관리한다.
+두 수준 모두 완료되는 실행을 비동기적으로 처리한다. A가 끝나면 A에 의존하는 B는 독립 업무 C가
+실행 중이어도 공유 슬롯을 확보해 시작할 수 있다. 슬롯은 실제 Assignment 실행에만 쓰고 반환은
+성공, 실패, 예외 모두에 적용한다. Graph는 실행이 끝난 후에 Assignment Integration과 Work Item
+Integration으로 이동한다.
+
+새 Work Item 선행 바인딩은 버전 1과 필수 Assignment의 Invocation·Result Digest 목록을 사용한다.
+이전 받는 쪽 Read 기록의 검증에만 기존 WorkItemResult Digest를 재구성한다. Phase B Graph 자체에는
+영속 Checkpointer가 없으며 Ledger의 실행 이력은 보존한다. Git 재생과 Ledger 검증에는 동기 작업이
+남아 있으므로 이 실행 동시성을 실제 Codex 처리량이나 이벤트 루프 비차단으로 해석하지 않는다.
+
 **5.3.6.1 Assignment Integration.** `assignmentIntegration: true`를 설정하면
-`execute-assignments` 후 `integrate-assignments`가 개별 실행 완료 Work Item을 처리한다.
+`execute-assignment-plan` 후 `integrate-assignments`가 개별 실행 완료 Work Item을 처리한다.
 다른 Work Item이 대기하거나 실패해도 완료된 Work Item은 독립적으로 통합한다.
 State에는 `workItemExecutionStatuses`와 별도로 `workItemResults`를 기록한다.
 
@@ -405,8 +417,8 @@ CEO는 필요한 산출물에 따라 동일 Work Item 내부의 `dependsOn`을 �
 Harness는 의존성 ID와 근거의 정확한 대응, 순환, 배정 범위와 선택적 Phase A 출처를 검증한다.
 배정의 의미적 적합성은 이 구조 검증으로 판정하지 않는다.
 
-**5.3.8 Specialist Collaboration.** 동일 Work Item의 성공한 선행 Assignment 또는 등록된 선행
-WorkItemResult를 확인한 뒤 후속 실행을 재평가한다. 선행 결과가 미완료·실패했거나 공유 범위를
+**5.3.8 Specialist Collaboration.** 동일 Work Item의 성공한 선행 Assignment 또는 선행 Work Item에
+속한 필수 Assignment 전부의 검증된 실행 결과를 확인한 뒤 후속 실행을 재평가한다. 선행 결과가 미완료·실패했거나 공유 범위를
 충족하지 못하면 후속 Reservation을 생성하지 않는다. 쓰기 결과의 경우, 승인 Snapshot에서 검증된
 Patch를 격리 재생해 만든 커밋과 Invocation·Digest 목록을 `executionBase`로 기록한다. 기존 기록은
 이 필드가 없으면 C0를 사용한다. 파생 기준에 들어가는 각 Patch의 원래 기준도 앞선 출처로 재생성해서 비교한다.

@@ -2,9 +2,9 @@ import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import type { RunWorkDecompositionOptions } from "@/application/management/work-decomposition/index.js";
 import type { AssignmentPlanAgent } from "@/application/management/allocation/execution-assignment/index.js";
-import type { AssignmentExecutionOptions } from "./features/assignment-execution/coordination/coordinate-assignment-executions.js";
-import { createAssignSpecialistsNode } from "./features/execution-assignment/nodes/assign-specialists.js";
-import { createExecuteAssignmentsNode } from "./features/assignment-execution/nodes/execute-assignments.js";
+import type { AssignmentExecutionOptions } from "./features/execution/coordination/work-item/coordinate-work-item-executions.js";
+import { createPlanAssignmentsNode } from "./features/assignment-planning/nodes/plan-assignments.js";
+import { createExecuteAssignmentPlanNode } from "./features/execution/nodes/execute-assignment-plan.js";
 import {
   createSelectWorkItemsNode,
   type SelectWorkItemIds,
@@ -81,13 +81,10 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
       createRunWorkDecompositionNode(workDecomposition)
     )
     .addNode("select-work-items", createSelectWorkItemsNode(selectWorkItemIds))
+    .addNode("plan-assignments", createPlanAssignmentsNode(assignmentPlanning))
     .addNode(
-      "assign-specialists",
-      createAssignSpecialistsNode(assignmentPlanning)
-    )
-    .addNode(
-      "execute-assignments",
-      createExecuteAssignmentsNode(assignmentExecution)
+      "execute-assignment-plan",
+      createExecuteAssignmentPlanNode(assignmentExecution)
     )
     .addNode("integrate-assignments", integrateAssignments)
     .addNode("integrate-work-items", integrateWorkItems)
@@ -106,31 +103,27 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
       "select-work-items",
       (state) =>
         assignmentPlanning && state.selectedWorkItemIds?.length
-          ? "assign-specialists"
+          ? "plan-assignments"
           : END,
-      ["assign-specialists", END]
+      ["plan-assignments", END]
     )
     .addConditionalEdges(
-      "assign-specialists",
+      "plan-assignments",
       (state) =>
         assignmentExecution && state.assignmentPlanResult?.status === "prepared"
-          ? "execute-assignments"
+          ? "execute-assignment-plan"
           : END,
-      ["execute-assignments", END]
+      ["execute-assignment-plan", END]
     )
     .addConditionalEdges(
-      "execute-assignments",
+      "execute-assignment-plan",
       (state) => {
         const result = state.assignmentExecutionResult;
         return assignmentIntegration &&
           result &&
           "workItemExecutionStatuses" in result &&
           result.workItemExecutionStatuses.some(
-            ({ status, workItemId }) =>
-              status === "execution-completed" &&
-              !state.workItemResults?.some(
-                (item) => item.workItemId === workItemId
-              )
+            ({ status }) => status === "execution-completed"
           )
           ? "integrate-assignments"
           : workItemIntegration
@@ -141,19 +134,8 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
     )
     .addConditionalEdges(
       "integrate-assignments",
-      (state) => {
-        const result = state.assignmentExecutionResult;
-        return result &&
-          "pendingAssignments" in result &&
-          result.pendingAssignments.some(
-            ({ reason }) => reason === "dependency-pending"
-          )
-          ? "execute-assignments"
-          : workItemIntegration
-            ? "integrate-work-items"
-            : END;
-      },
-      ["execute-assignments", "integrate-work-items", END]
+      () => (workItemIntegration ? "integrate-work-items" : END),
+      ["integrate-work-items", END]
     )
     .addEdge("integrate-work-items", END)
     .compile()

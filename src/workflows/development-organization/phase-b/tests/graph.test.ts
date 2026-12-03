@@ -7,6 +7,7 @@ import { createAssignmentPlan } from "@/application/management/allocation/execut
 import {
   getApprovedDecision,
   getPreparedAssignmentPlan,
+  hasShareableAssignmentPredecessors,
   verifyPhaseBHandoff,
 } from "@/application/governance/index.js";
 import { decomposeApprovedWork } from "@/application/management/work-decomposition/index.js";
@@ -36,7 +37,7 @@ vi.mock("@/application/governance/index.js", async () => ({
   ).executionDelegationSchema,
   getApprovedDecision: vi.fn(),
   getPreparedAssignmentPlan: vi.fn(),
-  hasShareableAssignmentPredecessors: () => false,
+  hasShareableAssignmentPredecessors: vi.fn(() => false),
   getAssignmentExecutionResults: () => [],
   verifyPhaseBHandoff: vi.fn(),
 }));
@@ -649,4 +650,101 @@ it("routes assignmentPlanning: true to the default CEO entry point", async () =>
     }),
     undefined
   );
+});
+
+it("opens B while C is still executing and integrates only after the last execution", async () => {
+  const items = ["a", "b", "c"].map((id) => ({
+    ...combinedItems[0],
+    id,
+    dependsOn: id === "b" ? ["a"] : [],
+  }));
+  const plan = {
+    ...combinedPlan,
+    selectedWorkItemIds: items.map(({ id }) => id),
+    assignments: items.map(({ id }) => ({
+      ...combinedPlan.assignments[0],
+      id,
+      workItemId: id,
+    })),
+  };
+  vi.mocked(createAssignmentPlan).mockResolvedValueOnce({
+    status: "prepared",
+    plan,
+  });
+  vi.mocked(getPreparedAssignmentPlan).mockReturnValueOnce({
+    plan,
+    workItems: items,
+    specialistSources: [],
+  });
+  vi.mocked(hasShareableAssignmentPredecessors).mockReturnValueOnce(true);
+  const events: string[] = [];
+  const gates = new Map<string, () => void>();
+  vi.mocked(executeAssignment).mockImplementation(
+    async ({ request: { assignmentId: id } }) => {
+      events.push(`start:${id}`);
+      await new Promise<void>((resolve) => gates.set(id, resolve));
+      events.push(`complete:${id}`);
+      return { status: "read-completed", invocationId: id, resultDigest: id };
+    }
+  );
+  vi.mocked(integrateAssignmentResults).mockImplementation(
+    async ({ workItemId }) => {
+      events.push(`integrate:${workItemId}`);
+      return {
+        status: "read-integrated",
+        workItemId,
+        planId: plan.id,
+        snapshot: plan.snapshot,
+        assignmentResults: [],
+      };
+    }
+  );
+  vi.mocked(integrateWorkItemResults).mockImplementation(async () => {
+    events.push("integrate:plan");
+    return {
+      status: "read-integrated",
+      planId: plan.id,
+      snapshot: plan.snapshot,
+      workItemResults: [],
+    };
+  });
+  const run = createPhaseBGraph({
+    workDecomposition: {
+      agent: async () => ({ type: "propose", workItems: items }),
+    },
+    selectWorkItemIds: () => ["a", "b", "c"],
+    assignmentPlanning: true,
+    assignmentExecution: {
+      maxConcurrentRuns: 2,
+      contexts: Object.fromEntries(
+        items.map(({ id }) => [id, { readScopes: [], timeoutMs: 1000 }])
+      ),
+    },
+    assignmentIntegration: true,
+    workItemIntegration: true,
+  }).invoke(input);
+  await vi.waitFor(() => expect(events).toEqual(["start:a", "start:c"]));
+  gates.get("a")!();
+  await vi.waitFor(() =>
+    expect(events).toEqual(["start:a", "start:c", "complete:a", "start:b"])
+  );
+  gates.get("b")!();
+  await vi.waitFor(() => expect(events.at(-1)).toBe("complete:b"));
+  expect(integrateAssignmentResults).not.toHaveBeenCalled();
+  gates.get("c")!();
+  await expect(run).resolves.toMatchObject({
+    finalResult: { status: "read-integrated" },
+  });
+  expect(events).toEqual([
+    "start:a",
+    "start:c",
+    "complete:a",
+    "start:b",
+    "complete:b",
+    "complete:c",
+    "integrate:a",
+    "integrate:b",
+    "integrate:c",
+    "integrate:plan",
+  ]);
 });

@@ -8,11 +8,12 @@ import {
   isAssignmentReadRecord,
   type AssignmentExecutionRequest,
 } from "../../../../../model/assignment-execution.js";
+import { type resolveAssignmentExecution } from "../context/resolve-assignment-execution.js";
 import {
-  resolveReadPredecessors,
+  resolveAssignmentPredecessors,
   deriveGovernedExecutionBase,
-  type resolveAssignmentExecution,
-} from "../context/resolve-assignment-execution.js";
+  usesLegacyWorkItemPredecessors,
+} from "../context/resolve-assignment-predecessors.js";
 
 export function bindAssignmentReadExecution(
   context: ReturnType<typeof resolveAssignmentExecution>,
@@ -20,7 +21,7 @@ export function bindAssignmentReadExecution(
   id: string
 ) {
   const { writes, writePredecessorResults, ...collaboration } =
-    resolveReadPredecessors(context);
+    resolveAssignmentPredecessors(context);
   const executionBase = deriveGovernedExecutionBase(
     context,
     writes,
@@ -28,6 +29,10 @@ export function bindAssignmentReadExecution(
   );
   const execution = authorizedAssignmentReadExecutionSchema.parse({
     ...request,
+    ...(context.workItem.dependsOn.length &&
+      !usesLegacyWorkItemPredecessors(context) && {
+        workItemPredecessorVersion: 1 as const,
+      }),
     ...(collaboration.predecessorResults.length ||
     collaboration.workItemPredecessorResults.length ||
     writePredecessorResults.length
@@ -89,7 +94,7 @@ export function bindAssignmentWriteExecution(
   } catch {
     throw new AssignmentExecutionError("validation");
   }
-  const { writes } = resolveReadPredecessors(context);
+  const { writes } = resolveAssignmentPredecessors(context);
   const executionBase = deriveGovernedExecutionBase(
     context,
     writes,

@@ -9,7 +9,7 @@ export const phaseBDataFlow = {
     input: ["workDecompositionResult"],
     output: ["selectedWorkItemIds"],
   },
-  "assign-specialists": {
+  "plan-assignments": {
     input: [
       "handoff",
       "handoffResult",
@@ -18,19 +18,17 @@ export const phaseBDataFlow = {
     ],
     output: ["assignmentPlanResult"],
   },
-  "execute-assignments": {
+  "execute-assignment-plan": {
     input: [
       "handoff",
       "handoffResult",
       "assignmentPlanResult",
-      "assignmentExecutionResult",
-      "workItemResults",
       "selectedWorkItemIds",
     ],
     output: ["assignmentExecutionResult"],
   },
   "integrate-assignments": {
-    input: ["handoff", "assignmentExecutionResult", "workItemResults"],
+    input: ["handoff", "assignmentExecutionResult"],
     output: ["workItemResults"],
   },
   "integrate-work-items": {

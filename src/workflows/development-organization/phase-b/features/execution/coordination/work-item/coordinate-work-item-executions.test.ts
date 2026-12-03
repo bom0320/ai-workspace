@@ -3,16 +3,17 @@ import { executeAssignment } from "@/application/specialist/execution/index.js";
 import {
   getAssignmentExecutionResults,
   getPreparedAssignmentPlan,
+  hasShareableAssignmentPredecessors,
 } from "@/application/governance/index.js";
 import type { ExecutionAssignment } from "@/contracts/management/execution-assignment.js";
-import { coordinateAssignmentExecutions } from "./coordinate-assignment-executions.js";
+import { coordinateWorkItemExecutions } from "./coordinate-work-item-executions.js";
 
 vi.mock("@/application/specialist/execution/index.js", () => ({
   executeAssignment: vi.fn(),
 }));
 vi.mock("@/application/governance/index.js", () => ({
   getPreparedAssignmentPlan: vi.fn(),
-  hasShareableAssignmentPredecessors: () => false,
+  hasShareableAssignmentPredecessors: vi.fn(() => false),
   getAssignmentExecutionResults: vi.fn(),
 }));
 
@@ -62,6 +63,7 @@ function fixture(
     subject as ReturnType<typeof getPreparedAssignmentPlan>
   );
   vi.mocked(getAssignmentExecutionResults).mockReturnValue(recorded);
+  vi.mocked(hasShareableAssignmentPredecessors).mockReturnValue(false);
   const gates = new Map(
     assignments.map(([id]) => [
       id,
@@ -79,10 +81,10 @@ function fixture(
     started,
     plan: subject.plan,
     run: (contexts: string[], plan = subject.plan) =>
-      coordinateAssignmentExecutions(
+      coordinateWorkItemExecutions(
         {
           handoff: {} as Parameters<
-            typeof coordinateAssignmentExecutions
+            typeof coordinateWorkItemExecutions
           >[0]["handoff"],
           plan,
           selectedWorkItemIds: Object.keys(dependencies),
@@ -330,6 +332,76 @@ it("reuses completed results and skips already reserved Assignments", async () =
     workItemExecutionStatuses: [
       { workItemId: "A", status: "execution-completed" },
       { workItemId: "B", status: "denied" },
+    ],
+  });
+  expect(started).toEqual([]);
+});
+
+it("starts B after A while unrelated C is still running under the shared limit", async () => {
+  const { run, started, complete } = fixture({ A: [], B: ["A"], C: [] }, [
+    ["a", "A"],
+    ["b", "B"],
+    ["c", "C"],
+  ]);
+  vi.mocked(hasShareableAssignmentPredecessors).mockReturnValue(true);
+  let settled = false;
+  const result = run(["a", "b", "c"]).then((outcome) => {
+    settled = true;
+    return outcome;
+  });
+  expect(started).toEqual(["a", "c"]);
+  complete("a");
+  await vi.waitFor(() => expect(started).toEqual(["a", "c", "b"]));
+  complete("b");
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  complete("c");
+  await expect(result).resolves.toMatchObject({
+    status: "execution-completed",
+    pendingWorkItems: [],
+  });
+});
+
+it("releases the shared slot when an Assignment rejects", async () => {
+  const { run, started, complete } = fixture({ A: [], B: [], C: [] }, [
+    ["a", "A"],
+    ["b", "B"],
+    ["c", "C"],
+  ]);
+  vi.mocked(executeAssignment).mockRejectedValueOnce(
+    new Error("Unexpected execution exception")
+  );
+  const result = run(["a", "b", "c"]);
+  await vi.waitFor(() => expect(started).toEqual(["b", "c"]));
+  complete("c");
+  complete("b");
+  await expect(result).resolves.toMatchObject({ status: "denied" });
+});
+
+it("keeps recorded reservations pending without classifying them as a failure or executing twice", async () => {
+  const { run, started } = fixture(
+    { A: [], B: ["A"] },
+    [
+      ["a", "A"],
+      ["b", "B"],
+    ],
+    [
+      {
+        status: "denied",
+        failure: "duplicate",
+        inProgress: true,
+        assignmentId: "a",
+        workItemId: "A",
+        invocationId: "reserved",
+      },
+    ]
+  );
+  await expect(run(["a", "b"])).resolves.toMatchObject({
+    status: "pending",
+    results: [],
+    pendingWorkItems: [
+      { workItemId: "A", reason: "execution-in-progress" },
+      { workItemId: "B", reason: "dependency-pending" },
     ],
   });
   expect(started).toEqual([]);

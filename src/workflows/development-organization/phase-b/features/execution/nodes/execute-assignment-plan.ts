@@ -1,22 +1,20 @@
 import type { PhaseBNodeInput, PhaseBNodeOutput } from "../../../data-flow.js";
 import {
-  coordinateAssignmentExecutions,
+  coordinateWorkItemExecutions,
   type AssignmentExecutionOptions,
-} from "../coordination/coordinate-assignment-executions.js";
+} from "../coordination/work-item/coordinate-work-item-executions.js";
 
-export function createExecuteAssignmentsNode(
+export function createExecuteAssignmentPlanNode(
   options?: AssignmentExecutionOptions
 ) {
   const configured = options && structuredClone(options);
   return async (
-    state: PhaseBNodeInput<"execute-assignments">
-  ): Promise<PhaseBNodeOutput<"execute-assignments">> => {
+    state: PhaseBNodeInput<"execute-assignment-plan">
+  ): Promise<PhaseBNodeOutput<"execute-assignment-plan">> => {
     const {
       handoff,
       handoffResult,
       assignmentPlanResult,
-      assignmentExecutionResult: previous,
-      workItemResults,
       selectedWorkItemIds,
     } = state;
     if (
@@ -30,10 +28,8 @@ export function createExecuteAssignmentsNode(
       handoff,
       plan: assignmentPlanResult.plan,
       selectedWorkItemIds,
-      previous,
-      workItemResults,
     };
-    const assignmentExecutionResult = await coordinateAssignmentExecutions(
+    const assignmentExecutionResult = await coordinateWorkItemExecutions(
       input,
       configured
     );

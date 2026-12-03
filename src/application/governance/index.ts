@@ -62,7 +62,7 @@ export type { WorkItemResult } from "./model/work-item-integration.js";
 export {
   hasShareableAssignmentPredecessors,
   getWorkItemExecutionBase,
-} from "./authorization/features/assignment-execution/flow/context/resolve-assignment-execution.js";
+} from "./authorization/features/assignment-execution/flow/context/resolve-assignment-predecessors.js";
 
 export type {
   IntegrationPatchSource,

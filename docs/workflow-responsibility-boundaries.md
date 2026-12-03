@@ -80,7 +80,7 @@ Workflow는 진입 조건을 판단하고 `workItemResults`와 `finalResult`를 
 
 ### Phase B의 의존성 실행과 Patch 출처
 
-Workflow는 선행 실행이나 통합 뒤 대기 업무를 재평가한다. Governance는 등록된 의존성, 원본 Snapshot,
+Work Item Coordinator와 Assignment Coordinator는 각 수준의 선행 실행 완료 뒤 대기 업무를 재평가한다. 전체 실제 실행에는 공유 슬롯을 적용한다. Integration은 전체 실행 종료 후 시작한다. Governance는 등록된 의존성, 원본 Snapshot,
 선행 기록과 수신자의 전체 Read Scope를 확인한다. 쓰기 선행 결과는 검증된 Patch의 출처와 실제 Git
 기준을 Authorization에 바인딩한다. Specialist와 Worker는 해당 기준을 사용하고, Integration은 업무 자체의
 변경만 결합한다. 실제 변경 경로의 중복과 적용 실패 출처를 기록하며 의미적 충돌 판정은 후속 검토가 담당한다.

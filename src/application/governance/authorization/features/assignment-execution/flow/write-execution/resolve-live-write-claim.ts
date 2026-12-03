@@ -8,10 +8,8 @@ import {
   type AuthorizedAssignmentExecution,
 } from "../../../../../model/assignment-execution.js";
 import { bindAssignmentWriteExecution } from "../binding/bind-assignment-execution.js";
-import {
-  assertAssignmentReadDependencies,
-  resolveAssignmentBinding,
-} from "../context/resolve-assignment-execution.js";
+import { resolveAssignmentBinding } from "../context/resolve-assignment-execution.js";
+import { assertAssignmentDependencies } from "../context/resolve-assignment-predecessors.js";
 
 export function resolveLiveWriteClaim(
   ledger: GovernanceLedger,
@@ -34,7 +32,7 @@ export function resolveLiveWriteClaim(
   )
     throw new AssignmentExecutionError("claim");
   const context = resolveAssignmentBinding(prepared, record.request);
-  assertAssignmentReadDependencies(context);
+  assertAssignmentDependencies(context);
   const current = bindAssignmentWriteExecution(
     context,
     record.request,

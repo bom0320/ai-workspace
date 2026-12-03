@@ -128,6 +128,14 @@ Governance에서 승인한 분석과 선택 범위를 사용해 전문가, 목�
 기존 주입 Agent와 과거 Plan은 근거 필드 없이도 기존 계약을 유지한다.
 [Phase B 옵션과 데이터 흐름](workflow-architecture.md)
 
+#### Phase B 계층형 실행
+
+Workflow의 `assignment-planning/`은 배정 계획을 준비하고 `execution/`은 등록된 의존성에 맞춰 실행한다.
+Work Item Coordinator는 업무가 완료될 때 후속 업무를 열고, Assignment Coordinator는 업무 내부의
+후속 Assignment를 활성화한다. 전체 Specialist 실행은 하나의 공유 동시성 한도를 사용한다.
+Governance는 선행 Work Item에 속한 필수 Assignment의 실제 Ledger 결과로 후속 권한을 검증한다.
+Assignment Integration은 전체 실행 종료 후 별도로 성공한 업무의 산출물을 결합한다.
+
 #### 승인 Snapshot과 선행 변경을 반영한 실행 기준
 
 등록된 의존성의 읽기 결과는 동일 승인·Plan·Snapshot에 귀속되고, 수신자의 승인 Read Scope가

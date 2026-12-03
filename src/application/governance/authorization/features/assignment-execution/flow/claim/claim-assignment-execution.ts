@@ -12,10 +12,8 @@ import {
   bindAssignmentReadExecution,
   bindAssignmentWriteExecution,
 } from "../binding/bind-assignment-execution.js";
-import {
-  assertAssignmentReadDependencies,
-  resolveAssignmentBinding,
-} from "../context/resolve-assignment-execution.js";
+import { resolveAssignmentBinding } from "../context/resolve-assignment-execution.js";
+import { assertAssignmentDependencies } from "../context/resolve-assignment-predecessors.js";
 
 // A persisted Claim alone cannot start a new context session. Only the object
 // returned by a successful transaction in this process can be consumed.
@@ -37,7 +35,7 @@ export function claimAssignmentExecution(handoff: Handoff, input: unknown) {
       throw new AssignmentExecutionError("claim");
 
     const context = resolveAssignmentBinding(prepared, record.request);
-    assertAssignmentReadDependencies(context);
+    assertAssignmentDependencies(context);
     const current = isAssignmentReadRecord(record)
       ? bindAssignmentReadExecution(context, record.request, record.id)
       : bindAssignmentWriteExecution(context, record.request, record.id);

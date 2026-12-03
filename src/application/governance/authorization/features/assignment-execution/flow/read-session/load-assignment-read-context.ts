@@ -10,10 +10,8 @@ import {
   loadSnapshotFiles,
 } from "@/services/repository-snapshot/index.js";
 import { AssignmentExecutionError } from "../../../../../model/assignment-execution.js";
-import {
-  resolveReadPredecessors,
-  type resolveAssignmentExecution,
-} from "../context/resolve-assignment-execution.js";
+import { type resolveAssignmentExecution } from "../context/resolve-assignment-execution.js";
+import { resolveAssignmentPredecessors } from "../context/resolve-assignment-predecessors.js";
 
 const maxFiles = 32;
 const maxFileBytes = 16 * 1024;
@@ -41,7 +39,7 @@ export function loadAssignmentReadContext(
     predecessorResults,
     workItemPredecessorResults,
     writePredecessorResults,
-  } = resolveReadPredecessors(resolved);
+  } = resolveAssignmentPredecessors(resolved);
   if (scopes.some(({ path }) => !isInspectablePath(path)))
     throw new AssignmentExecutionError("authority");
   const entries = listRepositoryFilesAtCommit(

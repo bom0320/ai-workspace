@@ -1,4 +1,4 @@
-import { resolveWorkItemExecutionBase } from "../../authorization/features/assignment-execution/flow/context/resolve-assignment-execution.js";
+import { resolveWorkItemExecutionBase } from "../../authorization/features/assignment-execution/flow/context/resolve-assignment-predecessors.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { fingerprintExecutionArtifacts } from "@/services/artifacts/index.js";
 import { checkScope } from "@/services/scope/index.js";

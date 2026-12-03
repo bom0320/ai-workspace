@@ -549,6 +549,43 @@ Agent 수 외에 모델·Context·예산이 다르면 차이를 기록하고 효
 현재 duration telemetry와 단일 E2E 관찰은 있지만 이 비교 평가 전체는 미구현이다.
 E2E 수치를 협업 우위나 생산성 보장의 증거로 사용하지 않는다.
 
+## Planned — Performance Optimization & Execution Efficiency
+
+**착수 조건** Phase B 전체 Workflow 구현과 실제 Codex 기반 Phase A → Phase B → FinalResult E2E 검증 완료.
+
+과잉 배정, Phase A 분석의 반복, Planner의 추가 Context 요청, 불필요한 의존성, 기본 동시성 1,
+실행 예산과 배정의 불일치, Derived Snapshot 반복 재생, Context 증가를 잠재 병목으로 본다.
+실측으로 확인된 병목부터 개선한다.
+
+### 성능 기준선
+
+단순 업무, 독립적인 복수 업무, 의존성이 있는 복합 업무를 실제 Codex로 실행한다. Human 승인 대기와
+시스템 실행 시간을 구분한다. 전체 경과 시간, Agent별 호출 수와 시간, Specialist·Worker 실행 시간,
+Planner 반복 횟수, 의존성 대기와 Critical Path, 병렬 실행 효율, Governance 검증, Derived Snapshot
+생성·재생, Integration·Verification 시간을 기록한다. 수집 가능한 경우 Context 크기와 토큰 사용량도
+기록한다. 실행 권한 사용 횟수와 실제 AI 호출 횟수는 별도 지표로 관리한다.
+
+### 최적화 범위
+
+- **Execution Assignment** 업무에 필요한 최소 역할과 필수 의존성을 배정한다. 등록 시 Read 최소 1회,
+  Write 최소 2회의 권한 소비를 기준으로 남은 실행 예산에 계획이 맞는지 검증한다.
+- **분석과 상세 계획** 승인된 Phase A Decisions, Evidence, Comparison, Synthesis를 재사용한다.
+  코드가 바뀌었거나 정보가 부족한 경우 추가 분석을 허용한다. 초기 파일과 선행 결과의 선택을 개선해
+  Planner 반복을 줄이고 상세 계획과 구현 간 권한 경계를 보존한다.
+- **의존성 및 병렬 실행** Critical Path를 줄이고 독립 실행의 동시성을 검토한다. 자원 사용량, Codex
+  동시 실행 제약과 Patch 충돌 가능성을 함께 측정한다.
+- **Derived Snapshot** 반복 재생 비용을 실측하고 필요할 때 검증된 ExecutionBase와 Git 객체의 재사용을
+  개선한다. 재사용에도 승인·출처·무결성·만료 검증을 적용한다.
+- **Context와 모델** 판단 근거를 보존하면서 중복 입력을 줄인다. 실측에 따라 업무 복잡도별 모델과 추론
+  수준을 검토한다.
+
+### 완료 기준
+
+동일 시나리오의 개선 전후 지표를 비교한다. 전체 경과 시간, 불필요한 호출과 중복 분석, Planner 반복이
+줄고 병렬 효율과 예산 활용도가 높아졌는지 확인한다. 판단과 구현 품질을 유지하거나 개선한다.
+Human Approval·ExecutionDelegation, Specialist와 Worker의 권한 경계, 독립 Verification, Evidence와
+출처, Derived Snapshot 무결성 및 Patch 충돌 검사를 회귀 검증한다.
+
 ## Later — Requirement-driven Infrastructure
 
 OPA는 authority 규칙의 동적 복잡성이 증가할 때 평가한다. Temporal / Restate 등 추가 durable runtime은

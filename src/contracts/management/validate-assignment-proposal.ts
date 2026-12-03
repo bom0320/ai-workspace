@@ -22,6 +22,7 @@ export function validateAssignmentProposal(
     specialistId,
     repositoryAccessCeiling,
     dependsOn,
+    rationale,
   } of assignments) {
     if (!selectedIds.has(workItemId))
       return "Assignment Work Item is outside the selected scope.";
@@ -33,6 +34,17 @@ export function validateAssignmentProposal(
       return "Assignment Specialist or access ceiling is outside preparation bounds.";
     if (new Set(dependsOn).size !== dependsOn.length)
       return "Duplicate Assignment dependency.";
+    if (rationale) {
+      const explained = new Set(
+        rationale.dependencies.map(({ assignmentId }) => assignmentId)
+      );
+      if (
+        rationale.dependencies.length !== dependsOn.length ||
+        explained.size !== dependsOn.length ||
+        !dependsOn.every((id) => explained.has(id))
+      )
+        return "Assignment rationale must explain exactly the registered dependencies.";
+    }
     if (dependsOn.some((id) => byId.get(id)?.workItemId !== workItemId))
       return "Assignment dependencies must belong to the same Work Item.";
     covered.add(workItemId);

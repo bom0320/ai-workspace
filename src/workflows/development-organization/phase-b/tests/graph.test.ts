@@ -629,3 +629,24 @@ it.each([false, true])(
     );
   }
 );
+
+it("routes assignmentPlanning: true to the default CEO entry point", async () => {
+  vi.mocked(createAssignmentPlan).mockResolvedValueOnce({
+    status: "prepared",
+    plan: combinedPlan,
+  });
+  const state = await createPhaseBGraph({
+    workDecomposition: {
+      agent: async () => ({ type: "propose", workItems: combinedItems }),
+    },
+    selectWorkItemIds: () => combinedItems.map(({ id }) => id),
+    assignmentPlanning: true,
+  }).invoke(input);
+  expect(state.assignmentPlanResult?.status).toBe("prepared");
+  expect(createAssignmentPlan).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      selectedWorkItemIds: combinedItems.map(({ id }) => id),
+    }),
+    undefined
+  );
+});

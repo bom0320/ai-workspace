@@ -31,7 +31,10 @@ const phaseBGraphOptionsSchema = z.strictObject({
   assignmentIntegration: z.boolean().optional(),
   workItemIntegration: z.boolean().optional(),
   assignmentPlanning: z
-    .custom<AssignmentPlanAgent>((value) => typeof value === "function")
+    .union([
+      z.literal(true),
+      z.custom<AssignmentPlanAgent>((value) => typeof value === "function"),
+    ])
     .optional(),
   assignmentExecution: z
     .strictObject({

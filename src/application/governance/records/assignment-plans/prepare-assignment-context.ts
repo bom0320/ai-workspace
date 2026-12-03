@@ -12,6 +12,25 @@ import { findRegisteredWorkDecomposition } from "../work-decomposition-records.j
 export type Handoff = Parameters<typeof resolveExecutionHandoff>[1];
 export type Proposal = Extract<WorkDecompositionResult, { status: "proposed" }>;
 
+function intersectScopes(
+  granted: ReturnType<typeof executionScopes>["readScopes"],
+  permitted: typeof granted
+) {
+  return [
+    ...granted.filter((scope) =>
+      isContextScopeContained(scope, { allowedScopes: permitted })
+    ),
+    ...permitted.filter((scope) =>
+      isContextScopeContained(scope, { allowedScopes: granted })
+    ),
+  ].filter(
+    (scope, index, scopes) =>
+      scopes.findIndex(
+        ({ kind, path }) => kind === scope.kind && path === scope.path
+      ) === index
+  );
+}
+
 export function prepareAssignmentContext(
   ledger: GovernanceLedger,
   handoff: Handoff
@@ -69,18 +88,15 @@ export function prepareAssignmentContext(
   }
   const granted = executionScopes(delegation.grant);
   const permitted = executionScopes(policy);
-  const overlaps = (kind: keyof typeof granted) =>
-    granted[kind].some((scope) =>
-      isContextScopeContained(scope, { allowedScopes: permitted[kind] })
-    ) ||
-    permitted[kind].some((scope) =>
-      isContextScopeContained(scope, { allowedScopes: granted[kind] })
-    );
+  const effectiveScopes = {
+    readScopes: intersectScopes(granted.readScopes, permitted.readScopes),
+    writeScopes: intersectScopes(granted.writeScopes, permitted.writeScopes),
+  };
   const repositoryAccessCeilings: ExecutionAssignment["repositoryAccessCeiling"][] =
     [];
-  if (overlaps("readScopes")) repositoryAccessCeilings.push("read");
+  if (effectiveScopes.readScopes.length) repositoryAccessCeilings.push("read");
   if (
-    overlaps("writeScopes") &&
+    effectiveScopes.writeScopes.length &&
     delegation.grant.workerMode === "codex-worktree" &&
     policy.workerMode === "codex-worktree"
   )
@@ -89,6 +105,7 @@ export function prepareAssignmentContext(
     ...handoffContext,
     sources,
     staffingBinding,
+    effectiveScopes,
     repositoryAccessCeilings,
   };
 }
@@ -125,8 +142,45 @@ export function getAssignmentPlanContext(handoff: Handoff, proposal: Proposal) {
         },
       ])
     );
+    const budget = Math.min(
+      context.delegation.grant.budget.maxExecutions,
+      context.policy.budget.maxExecutions
+    );
+    const consumed = [
+      ...(context.entry.executionReservations ?? []),
+      ...(context.entry.assignmentExecutions ?? []),
+    ].filter(
+      ({ delegationId }) => delegationId === context.delegation.id
+    ).length;
     return structuredClone({
       specialists: [...specialists.values()],
+      analysis: {
+        goal: context.context.goal,
+        approvedDecision: context.decision,
+        synthesis: context.synthesisProposal,
+        decisions: context.context.decisions,
+        comparison: context.context.comparison,
+        assignments: context.sources.map(
+          ({ assignmentId, assignmentObjective, definition }) => ({
+            assignmentId,
+            objective: assignmentObjective,
+            specialistId: definition.id,
+          })
+        ),
+      },
+      executionLimits: {
+        ...context.effectiveScopes,
+        shellCommands: context.delegation.grant.shellCommands.filter(
+          (command) => context.policy.shellCommands.includes(command)
+        ),
+        maxExecutions: budget,
+        remainingExecutions: Math.max(0, budget - consumed),
+        maxTimeoutMs: Math.min(
+          context.delegation.grant.budget.maxTimeoutMs,
+          context.policy.budget.maxTimeoutMs
+        ),
+        expiresAt: context.delegation.grant.expiresAt,
+      },
       repositoryAccessCeilings: context.repositoryAccessCeilings,
     });
   });

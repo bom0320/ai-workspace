@@ -2297,7 +2297,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
 
   it("prepares a provenance-bound Assignment Plan without starting execution", async () => {
     const assignmentAgent = vi.fn<
-      NonNullable<PhaseBGraphOptions["assignmentPlanning"]>
+      Exclude<PhaseBGraphOptions["assignmentPlanning"], true | undefined>
     >(async ({ specialists }) =>
       specialists.map(({ id }, index) => ({
         id: `assignment-${index}`,
@@ -2331,12 +2331,21 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     );
     expect(preparedContext.staffingBinding).toBe(plan.staffingBinding);
     expect(Object.keys(assignmentAgent.mock.calls[0][0]).sort()).toEqual([
+      "analysis",
+      "executionLimits",
       "repositoryAccessCeilings",
       "repositoryAccessGuidance",
       "specialists",
       "workItems",
     ]);
 
+    expect(assignmentAgent.mock.calls[0][0].analysis).toMatchObject({
+      goal: approval.context.goal,
+      approvedDecision: approval.decision,
+      synthesis: approval.review.proposal,
+      decisions: approval.context.decisions,
+      comparison: approval.context.comparison,
+    });
     expect(assignmentAgent.mock.calls[0][0].workItems[0].sources).toEqual([
       {
         kind: "evidence",
@@ -2378,7 +2387,51 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       workItems,
     };
     const [assignment] = plan.assignments;
+    const withRationale = {
+      ...assignment,
+      rationale: {
+        specialist: "Original analysis is relevant",
+        access: "Only inspection is needed",
+        dependencies: [],
+        sources: [
+          {
+            kind: "evidence" as const,
+            specialistId: assignment!.specialistId,
+            index: 0,
+          },
+        ],
+      },
+    };
+    const recordedRationale = governance.registerAssignmentPlan(
+      handoff,
+      proposal,
+      [withRationale],
+      ["first"]
+    );
+    expect(
+      governance.getPreparedAssignmentPlan(handoff, recordedRationale.id).plan
+        .assignments
+    ).toEqual([withRationale]);
+    // The earlier plan retains its identity and serialized shape.
+    expect(governance.getPreparedAssignmentPlan(handoff, plan.id).plan).toEqual(
+      plan
+    );
     const rejects = [
+      [
+        {
+          ...withRationale,
+          rationale: {
+            ...withRationale.rationale,
+            sources: [
+              {
+                kind: "evidence",
+                specialistId: assignment!.specialistId,
+                index: 999,
+              },
+            ],
+          },
+        },
+      ],
       [
         {
           ...assignment,

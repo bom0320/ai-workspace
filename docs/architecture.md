@@ -119,6 +119,15 @@ Work Item 성공 기록은 통합 Worktree 제거 후에 Plan·위임·승인·S
 Runtime 임시 디렉터리이므로 후속 평가가 끝날 때까지 운영체제나 외부 정리 도구가 이 파일을 제거하지 않아야 한다.
 최종 통합은 승인된 원본 저장소에 변경사항을 반영하거나 Delivery 권한을 부여하지 않는다.
 
+#### Execution Assignment CEO
+
+`management/allocation/execution-assignment/`의 `ceo/`는 Context-only Codex 호출과 프롬프트를,
+`protocol/`은 Context와 제안·차단 응답을, `flow/`는 Context 확보 및 검증·등록 연결을 담당한다.
+Governance에서 승인한 분석과 선택 범위를 사용해 전문가, 목표, 산출물, 접근 상한과 필수 선행 업무를 제안한다.
+의존성 근거는 해당 `dependsOn`을 설명하고 AssignmentPlan Digest에 포함된다.
+기존 주입 Agent와 과거 Plan은 근거 필드 없이도 기존 계약을 유지한다.
+[Phase B 옵션과 데이터 흐름](workflow-architecture.md)
+
 #### 승인 Snapshot과 선행 변경을 반영한 실행 기준
 
 등록된 의존성의 읽기 결과는 동일 승인·Plan·Snapshot에 귀속되고, 수신자의 승인 Read Scope가

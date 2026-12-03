@@ -4,7 +4,9 @@ import {
 } from "@/application/management/allocation/execution-assignment/index.js";
 import type { PhaseBNodeInput, PhaseBNodeOutput } from "../../../data-flow.js";
 
-export function createAssignSpecialistsNode(agent?: AssignmentPlanAgent) {
+export function createAssignSpecialistsNode(
+  agent?: true | AssignmentPlanAgent
+) {
   return async (
     state: PhaseBNodeInput<"assign-specialists">
   ): Promise<PhaseBNodeOutput<"assign-specialists">> => {
@@ -27,7 +29,10 @@ export function createAssignSpecialistsNode(agent?: AssignmentPlanAgent) {
       proposal: workDecompositionResult,
       selectedWorkItemIds,
     };
-    const assignmentPlanResult = await createAssignmentPlan(input, agent);
+    const assignmentPlanResult = await createAssignmentPlan(
+      input,
+      agent === true ? undefined : agent
+    );
     return { assignmentPlanResult };
   };
 }

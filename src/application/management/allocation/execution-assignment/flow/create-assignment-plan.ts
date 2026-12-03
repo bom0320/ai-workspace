@@ -1,3 +1,8 @@
+import { runCodexCEOAssignment } from "../ceo/codex-ceo.js";
+import {
+  ceoAssignmentDecisionSchema,
+  type AssignmentPlanAgent,
+} from "../protocol/ceo.js";
 import type { CreateAssignmentPlanInput } from "../data-flow/input.js";
 import type { AssignmentPlanningOutput } from "../data-flow/output.js";
 import {
@@ -8,13 +13,6 @@ import {
 import { executionAssignmentsSchema } from "@/contracts/management/execution-assignment.js";
 import { selectAssignmentWorkItems } from "@/contracts/management/select-assignment-work-items.js";
 import { validateAssignmentProposal } from "@/contracts/management/validate-assignment-proposal.js";
-
-export type AssignmentPlanAgent = (
-  context: ReturnType<typeof getAssignmentPlanContext> & {
-    workItems: CreateAssignmentPlanInput["proposal"]["workItems"];
-    repositoryAccessGuidance: { read: string; write: string };
-  }
-) => Promise<unknown>;
 
 const failureReasons = {
   agent: "Assignment Planning agent failed.",
@@ -35,7 +33,7 @@ function denied(failure: keyof typeof failureReasons) {
 
 export async function createAssignmentPlan(
   { handoff, proposal, selectedWorkItemIds }: CreateAssignmentPlanInput,
-  agent: AssignmentPlanAgent
+  agent: AssignmentPlanAgent = runCodexCEOAssignment
 ): Promise<AssignmentPlanningOutput> {
   let context: ReturnType<typeof getAssignmentPlanContext>;
   try {
@@ -65,7 +63,18 @@ export async function createAssignmentPlan(
     return denied("agent");
   }
 
-  const parsed = executionAssignmentsSchema.safeParse(input);
+  const decision = ceoAssignmentDecisionSchema.safeParse(input);
+  if (decision.success && decision.data.type === "blocked")
+    return {
+      status: "denied",
+      failure: "proposal",
+      reason: decision.data.reason,
+    };
+  const parsed = executionAssignmentsSchema.safeParse(
+    decision.success && decision.data.type === "propose"
+      ? decision.data.assignments
+      : input
+  );
   if (
     !parsed.success ||
     validateAssignmentProposal(parsed.data, workItems, {

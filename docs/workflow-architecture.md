@@ -221,7 +221,7 @@ CEO Work Decomposition의 종료점은 업무와 의존성의 제안이다. 계�
 
 **후속 검증.** 기존 Step 4.3의 직접 실행 통합 사례는 새 경로의 거부·무예약·무실행, 초안 보존 및 구형 Ledger 거부 사례로 교체했다. Assignment Authorization과 Runtime이 연결되면 유효한 Reservation과 Budget·중복 제어, 저장 실패의 원자성, 권한 만료·철회·Snapshot drift, 승인된 Context와 Evidence, Worker Scope·Verification·Timeout·Artifact, 검증된 결과에 따른 선행 Work Item 진행을 새 진입점에서 검증한다.
 
-**Phase B Planning과 Execution.** `workDecomposition`은 Agent와 Timeout 설정을 받고, `selectWorkItemIds`는 검증된 제안에서 업무를 선택한다. 선택이 비어 있지 않고 `assignmentPlanning` Agent가 설정됐으면 `assign-specialists`가 `createAssignmentPlan()`을 호출해 배정 계획을 검증·등록한다. `assignmentExecution`을 설정한 경우에만 등록 성공 후 `execute-assignments`가 `coordinateAssignmentExecutions()`를 호출한다. Coordinator는 검증된 Plan에서 실행 대상을 선택하고, 공유 동시성 한도에서 `executeAssignment()`를 호출한다.
+**Phase B Planning과 Execution.** `workDecomposition`은 Agent와 Timeout 설정을 받고, `selectWorkItemIds`는 검증된 제안에서 업무를 선택한다. 선택이 비어 있지 않고 `assignmentPlanning: true` 또는 주입 Agent가 설정됐으면 `assign-specialists`가 `createAssignmentPlan()`을 호출해 배정 계획을 검증·등록한다. `assignmentExecution`을 설정한 경우에만 등록 성공 후 `execute-assignments`가 `coordinateAssignmentExecutions()`를 호출한다. Coordinator는 검증된 Plan에서 실행 대상을 선택하고, 공유 동시성 한도에서 `executeAssignment()`를 호출한다.
 
 **Step 5.3.1 계약 교체.** Assignment Planning은 선택된 Work Item과 승인된 Specialist 후보, 정책과 위임의 공통 접근 상한을 받는다. 각 Assignment는 `specialistId`와 `repositoryAccessCeiling`을 가진다. 선택한 모든 Work Item을 배정한다. 하나의 Work Item에 read만, write만, 또는 두 상한을 혼합해 배정할 수 있다. read/write는 업무 범위의 상한이며 실제 수정·Shell·Runtime 권한은 별도 승인에서 결정한다.
 
@@ -393,6 +393,17 @@ Governance는 성공한 WorkItemResult를 승인과 위임, Plan, Snapshot, Assi
 Work Item의 기록 Digest를 포함한다. 수정 결과는 최종 Patch·보고서 Fingerprint와 변경 경로를 추가로 포함한다.
 후속 평가에서는 `getIntegratedAssignmentSources()`로 원본 분석·Evidence와 구현 계약·Artifact를 조회한다.
 이 조회는 위임 만료 후에도 승인된 과거 기록을 읽을 수 있으며, 현재 Repository 접근이나 통합 실행 권한을 발급하지 않는다.
+
+**Execution Assignment CEO.** `assignmentPlanning: true`는 Context-only Codex CEO를 사용한다.
+`AssignmentPlanAgent`를 주입하는 기존 옵션도 지원한다. 옵션을 생략하면 배정 단계까지 진행하지 않는다.
+배정 Context에는 승인된 Goal과 제약, ApprovedDecision 및 Synthesis, Specialist Decisions와 Comparison,
+Phase A 배정 목표, 선택된 Work Item 및 현재 정책·위임의 교집합과 남은 실행 예산을 포함한다.
+
+CEO는 필요한 산출물에 따라 동일 Work Item 내부의 `dependsOn`을 제안한다. Work Item 간 의존성은
+기존 업무 분해를 따른다. 기존 분해로 필요한 협업을 표현할 수 없으면 차단 사유를 반환한다.
+기본 CEO의 각 배정에는 Specialist·접근 선택의 근거와 의존성별 필수 산출물이 포함된다.
+Harness는 의존성 ID와 근거의 정확한 대응, 순환, 배정 범위와 선택적 Phase A 출처를 검증한다.
+배정의 의미적 적합성은 이 구조 검증으로 판정하지 않는다.
 
 **5.3.8 Specialist Collaboration.** 동일 Work Item의 성공한 선행 Assignment 또는 등록된 선행
 WorkItemResult를 확인한 뒤 후속 실행을 재평가한다. 선행 결과가 미완료·실패했거나 공유 범위를

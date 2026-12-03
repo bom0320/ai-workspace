@@ -1,3 +1,4 @@
+import { validateAnalysisReferences } from "@/application/management/decision-support/synthesis/index.js";
 import type { GovernanceLedger } from "../../model/ledger.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import {
@@ -36,6 +37,18 @@ function assertAssignments(
     repositoryAccessCeilings: context.repositoryAccessCeilings,
   });
   if (reason) throw new Error(reason);
+  for (const { rationale } of assignments) {
+    if (!rationale?.sources?.length) continue;
+    validateAnalysisReferences(context.context, rationale.sources);
+    for (const source of rationale.sources)
+      if (
+        "specialistId" in source &&
+        context.context.decisions.filter(
+          ({ specialistId }) => specialistId === source.specialistId
+        ).length !== 1
+      )
+        throw new Error("Ambiguous Assignment source.");
+  }
 }
 
 // Internal writer. The proposal is untrusted, even after it has passed the agent boundary.

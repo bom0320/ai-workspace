@@ -1,7 +1,7 @@
-import { withGovernanceLedger } from "../../records/ledger/governance-transaction.js";
-import { resolveApprovedDecision } from "../direction-review/approved-decision.js";
+import { withGovernanceLedger } from "../../../records/ledger/governance-transaction.js";
+import { resolveApprovedDecision } from "../../direction-review/flow/approved-decision.js";
 import { executionDelegationId } from "./validate-execution-delegation-records.js";
-import type { ExecutionDelegation } from "./execution-delegation.js";
+import type { ExecutionDelegation } from "../model/execution-delegation.js";
 
 // Historical record lookup; callers performing execution must also check expiry
 // and enforce the approved limits at the point of authorization.

@@ -4,9 +4,9 @@ import {
   synthesisContextSchema,
   synthesisProposalSchema,
 } from "@/application/management/decision-support/synthesis/index.js";
-import { humanConfirmationEvidenceSchema } from "../confirmation.js";
+import { humanConfirmationEvidenceSchema } from "../../shared/confirmation.js";
 import { directionActionSchema } from "./direction-action.js";
-import { executionDelegationProposalSchema } from "../execution-delegation/execution-delegation-proposal.js";
+import { executionDelegationProposalSchema } from "../../execution-delegation/model/execution-delegation-proposal.js";
 
 const text = z.string().trim().min(1);
 // Read-only compatibility for ledgers written before Context-at-review storage.

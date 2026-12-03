@@ -5,13 +5,13 @@ import {
   bindAssignmentReadExecution,
   bindAssignmentWriteExecution,
 } from "../authorization/phase-b/permit/bind-assignment-execution.js";
-import { resolveApprovedDecision } from "../approval/direction-review/approved-decision.js";
+import { resolveApprovedDecision } from "../approval/direction-review/flow/approved-decision.js";
 import {
   AssignmentExecutionError,
   isAssignmentReadRecord,
   assignmentExecutionFailureStageSchema,
   type AssignmentExecutionFailureStage,
-} from "../authorization/phase-b/assignment-execution.js";
+} from "../authorization/phase-b/model/assignment-execution.js";
 import type { GovernanceLedger } from "./ledger/ledger.js";
 import { withGovernanceLedger } from "./ledger/governance-transaction.js";
 import { resolvePreparedAssignmentPlan } from "./assignment-plans/assignment-plan-records.js";

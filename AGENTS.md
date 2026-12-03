@@ -105,7 +105,7 @@ Workflow는 State와 Phase Handoff를 소유한다. Contracts는 Application·Wo
 - 요청과 관계없는 refactoring을 하지 않는다.
 - 테스트는 가능하면 구현 파일과 co-location을 유지한다.
 - Cross-module import는 `@/*` source alias와 각 module의 `index.ts`를 사용한다.
-- 좁은 내부 연결 예외: Phase A의 `features/decision-support/synthesis/nodes/run-ceo-synthesis.ts`만 Governance의 내부 `direction-review/review-management.ts`에서 `registerDirectionReview`를 직접 import한다. 원시 Review 등록은 public barrel에 노출하지 않고 실제 `runSynthesis()` 검증 성공 직후에만 호출한다.
+- 좁은 내부 연결 예외: Phase A의 `features/decision-support/synthesis/nodes/run-ceo-synthesis.ts`만 Governance의 내부 `direction-review/flow/review-management.ts`에서 `registerDirectionReview`를 직접 import한다. 원시 Review 등록은 public barrel에 노출하지 않고 실제 `runSynthesis()` 검증 성공 직후에만 호출한다.
 - 좁은 내부 연결 예외: `integration/assignment/flow/integrate-assignment-results.ts`만 Governance의 `records/work-items/work-item-integration-records.ts`에서 통합 기록 writer를 직접 import한다. Cleanup 성공 후 기록하며 writer는 public barrel에 노출하지 않는다.
 - Same-module internal import는 상대경로를 사용하며, 상위 mega barrel은 만들지 않는다.
 

@@ -2,7 +2,7 @@ import type { InspectedFile } from "@/contracts/repository/inspected-file.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { validateStoredIssuance } from "../../approval/index.js";
 import type { InvokeSpecialistRequest } from "./data-flow/input.js";
-import type { AuthorizedSpecialistInvocation } from "./authority.js";
+import type { AuthorizedSpecialistInvocation } from "./model/authority.js";
 import type { AuthorizationContext } from "./resolve-authorization-context.js";
 import { evaluateInvocationRequest } from "./evaluate-invocation.js";
 

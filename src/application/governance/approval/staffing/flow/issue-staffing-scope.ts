@@ -5,8 +5,8 @@ import { governanceDigest } from "@/services/governance-records/index.js";
 import {
   approvalRecordSchema,
   type ApprovalRecord,
-} from "./approval-record.js";
-import { approvedOperatingScopeSchema } from "../../authorization/phase-a/authority.js";
+} from "../approval-record.js";
+import { approvedOperatingScopeSchema } from "../../../authorization/phase-a/model/authority.js";
 
 export function issueStaffingScope(
   proposal: StaffingProposal,

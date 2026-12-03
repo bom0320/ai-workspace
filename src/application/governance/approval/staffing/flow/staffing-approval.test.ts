@@ -1,8 +1,8 @@
-import { recordedHumanDelegationPolicySchema } from "./delegation/human-delegation-policy.js";
+import { recordedHumanDelegationPolicySchema } from "../delegation/human-delegation-policy.js";
 import type {
   GovernanceLedger,
   RepositoryGovernance,
-} from "../../records/ledger/ledger.js";
+} from "../../../records/ledger/ledger.js";
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
@@ -37,7 +37,7 @@ import {
   approvalRecordSchema,
   type StaffingApprovalResult,
   type HumanDelegationPolicyInput,
-} from "../../index.js";
+} from "../../../index.js";
 import { type StaffingSystemPolicy } from "@/contracts/governance/staffing-system-policy.js";
 
 import * as staffingValidation from "@/application/management/allocation/analysis-assignment/index.js";

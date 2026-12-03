@@ -1,16 +1,16 @@
-import { executionDelegationApprovalInputSchema } from "./data-flow/input.js";
-import type { ExecutionDelegationApprovalResult as ApprovalResult } from "./data-flow/output.js";
-import { codexWorktreeModeNotice } from "../../policy/execution/execution-system-policy.js";
+import { executionDelegationApprovalInputSchema } from "../data-flow/input.js";
+import type { ExecutionDelegationApprovalResult as ApprovalResult } from "../data-flow/output.js";
+import { codexWorktreeModeNotice } from "../../../policy/execution/execution-system-policy.js";
 import type { HumanConfirmation } from "@/infrastructure/terminal/index.js";
 import { assertRepositoryMatchesSnapshot } from "@/services/repository-snapshot/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import {
   resolveGovernanceRepository,
   withGovernanceLedger,
-} from "../../records/ledger/governance-transaction.js";
-import { consumeCurrentHumanConfirmation } from "../approval-input.js";
-import { resolveApprovedDecision } from "../direction-review/approved-decision.js";
-import type { ExecutionDelegation } from "./execution-delegation.js";
+} from "../../../records/ledger/governance-transaction.js";
+import { consumeCurrentHumanConfirmation } from "../../shared/approval-input.js";
+import { resolveApprovedDecision } from "../../direction-review/flow/approved-decision.js";
+import type { ExecutionDelegation } from "../model/execution-delegation.js";
 import {
   currentPolicyForExecutionGrant,
   executionDelegationId,

@@ -7,7 +7,7 @@ import {
   authorizedAssignmentWriteExecutionSchema,
   isAssignmentReadRecord,
   type AssignmentExecutionRequest,
-} from "../assignment-execution.js";
+} from "../model/assignment-execution.js";
 import { type resolveAssignmentExecution } from "../context/resolve-assignment-execution.js";
 import {
   resolveAssignmentPredecessors,

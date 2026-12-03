@@ -1,7 +1,7 @@
 import { governanceDigest } from "@/services/governance-records/index.js";
 import type { InvokeSpecialistRequest } from "../data-flow/input.js";
-import type { AuthorizedSpecialistInvocation } from "../authority.js";
-import { invocationReservationSchema } from "./reservation.js";
+import type { AuthorizedSpecialistInvocation } from "../model/authority.js";
+import { invocationReservationSchema } from "../model/reservation.js";
 import type { AuthorizationContext } from "../resolve-authorization-context.js";
 
 // Append only within the caller's existing transaction. The caller owns save().

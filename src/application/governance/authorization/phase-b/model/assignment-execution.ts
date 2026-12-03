@@ -1,4 +1,4 @@
-import { executionBaseSchema } from "./context/execution-base.js";
+import { executionBaseSchema } from "./execution-base.js";
 import { taskContractSchema } from "@/contracts/specialist/task-contract.js";
 import { z } from "zod";
 import { agentDecisionSchema } from "@/application/specialist/analysis/index.js";
@@ -8,7 +8,7 @@ import { specialistAuthoritySchema } from "@/contracts/specialist/authority.js";
 import {
   executionBoundsSchema,
   scopedExecutionBoundsSchema,
-} from "../../policy/execution/execution-system-policy.js";
+} from "../../../policy/execution/execution-system-policy.js";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const id = z.string().min(1);

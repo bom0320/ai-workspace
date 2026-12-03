@@ -10,12 +10,12 @@ import type { GovernanceLedger } from "../ledger/ledger.js";
 import {
   assignmentDelegationBinding,
   isAssignmentReadRecord,
-} from "../../authorization/phase-b/assignment-execution.js";
-import { resolveApprovedDecision } from "../../approval/direction-review/approved-decision.js";
+} from "../../authorization/phase-b/model/assignment-execution.js";
+import { resolveApprovedDecision } from "../../approval/direction-review/flow/approved-decision.js";
 import {
   workItemResultSchema,
   type WorkItemResult,
-} from "./work-item-integration.js";
+} from "./model/work-item-integration.js";
 
 function resolveSources(
   ledger: GovernanceLedger,

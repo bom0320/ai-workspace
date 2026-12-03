@@ -1,6 +1,6 @@
-import { deniedStaffingApproval } from "./result.js";
-import { type StaffingApprovalResult } from "./data-flow/output.js";
-import { withGovernanceLedger } from "../../records/ledger/governance-transaction.js";
+import { deniedStaffingApproval } from "../result.js";
+import { type StaffingApprovalResult } from "../data-flow/output.js";
+import { withGovernanceLedger } from "../../../records/ledger/governance-transaction.js";
 import { validateStoredIssuance } from "./validate-staffing-issuance.js";
 
 // Authenticate the stored issuance and current approval source. Reading a Scope

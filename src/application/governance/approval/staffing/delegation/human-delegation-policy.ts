@@ -3,7 +3,7 @@ import {
   pathScopeSchema,
 } from "@/contracts/repository/context-access-policy.js";
 import { z } from "zod";
-import { humanConfirmationEvidenceSchema as confirmation } from "../../confirmation.js";
+import { humanConfirmationEvidenceSchema as confirmation } from "../../shared/confirmation.js";
 const text = z.string().min(1);
 const date = z.iso.datetime();
 

@@ -6,7 +6,7 @@ export {
   type ApprovedAssignment,
   type ApprovedOperatingScope,
   type AuthorizedSpecialistInvocation,
-} from "./authorization/phase-a/authority.js";
+} from "./authorization/phase-a/model/authority.js";
 export {
   invokeSpecialistRequestSchema,
   type InvokeSpecialistRequest,
@@ -21,7 +21,7 @@ export {
   invocationEligibilitySchema,
   type InvocationEvaluationContext,
   type InvocationEligibility,
-} from "./authorization/phase-a/authority.js";
+} from "./authorization/phase-a/model/authority.js";
 export { requireCurrentSystemPolicy } from "./policy/staffing/staffing-system-policy.js";
 export { configureStaffingSystemPolicy } from "./policy/staffing/configure-staffing-system-policy.js";
 export { getStaffingSystemPolicy } from "./policy/staffing/get-staffing-system-policy.js";
@@ -50,7 +50,7 @@ export {
   authorizedAssignmentExecutionSchema,
   type AssignmentExecutionRequest,
   type AuthorizedAssignmentExecution,
-} from "./authorization/phase-b/assignment-execution.js";
+} from "./authorization/phase-b/model/assignment-execution.js";
 export { reserveAssignmentExecution } from "./authorization/phase-b/permit/reserve-assignment-execution.js";
 export { claimAssignmentExecution } from "./authorization/phase-b/permit/claim-assignment-execution.js";
 export {
@@ -70,7 +70,7 @@ export {
   getRecordedWorkItemIntegrations,
   getIntegratedAssignmentSources,
 } from "./records/work-items/work-item-integration-records.js";
-export type { WorkItemResult } from "./records/work-items/work-item-integration.js";
+export type { WorkItemResult } from "./records/work-items/model/work-item-integration.js";
 
 export {
   hasShareableAssignmentPredecessors,
@@ -80,4 +80,4 @@ export {
 export type {
   IntegrationPatchSource,
   IntegrationPathOverlap,
-} from "./records/work-items/work-item-integration.js";
+} from "./records/work-items/model/work-item-integration.js";

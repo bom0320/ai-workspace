@@ -7,5 +7,5 @@ export {
 export {
   invocationReservationSchema,
   type InvocationReservation,
-} from "./phase-a/permit/reservation.js";
+} from "./phase-a/model/reservation.js";
 export { claimAuthorizedInvocation } from "./phase-a/permit/claim-authorized-invocation.js";

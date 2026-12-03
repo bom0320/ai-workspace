@@ -1,31 +1,31 @@
-import type { RefinementBasis } from "../../records/analysis/data-flow/input.js";
+import type { RefinementBasis } from "../../../records/analysis/data-flow/input.js";
 import {
   resolveGovernanceRepository,
   withGovernanceLedger,
-} from "../../records/ledger/governance-transaction.js";
+} from "../../../records/ledger/governance-transaction.js";
 
 import { staffingProposalSchema } from "@/application/management/allocation/analysis-assignment/index.js";
 import type { HumanConfirmation } from "@/infrastructure/terminal/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { assertRepositoryMatchesSnapshot } from "@/services/repository-snapshot/index.js";
 
-import { deniedStaffingApproval } from "./result.js";
-import { type StaffingApprovalResult } from "./data-flow/output.js";
+import { deniedStaffingApproval } from "../result.js";
+import { type StaffingApprovalResult } from "../data-flow/output.js";
 
-import { consumeCurrentHumanConfirmation } from "../approval-input.js";
+import { consumeCurrentHumanConfirmation } from "../../shared/approval-input.js";
 import {
   assertProposalNotIssued,
   assertIssuanceIdsUnused,
 } from "./validate-staffing-issuance.js";
 import { evaluateStaffingApproval } from "./evaluate-staffing-approval.js";
 import { issueStaffingScope } from "./issue-staffing-scope.js";
-import { requireCurrentSystemPolicy } from "../../policy/staffing/staffing-system-policy.js";
+import { requireCurrentSystemPolicy } from "../../../policy/staffing/staffing-system-policy.js";
 import {
   assertRefinementAvailable,
   verifyAnalysisSources,
-} from "../../records/analysis/analysis-provenance.js";
-import { projectRefinementRequests } from "../../records/analysis/refinement-records.js";
-import { analysisRefinementSchema } from "../../records/analysis/analysis-refinement.js";
+} from "../../../records/analysis/analysis-provenance.js";
+import { projectRefinementRequests } from "../../../records/analysis/refinement-records.js";
+import { analysisRefinementSchema } from "../../../records/analysis/analysis-refinement.js";
 
 export function approveStaffingProposal(
   input: unknown,

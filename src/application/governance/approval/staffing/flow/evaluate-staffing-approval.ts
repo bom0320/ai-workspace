@@ -1,13 +1,13 @@
-import { requireCurrentSystemRecord } from "../../policy/staffing/validate-staffing-policy.js";
+import { requireCurrentSystemRecord } from "../../../policy/staffing/validate-staffing-policy.js";
 import type { InspectedFile } from "@/contracts/repository/inspected-file.js";
-import { readCurrentStaffingDelegation } from "./delegation/validate-delegation-configuration.js";
+import { readCurrentStaffingDelegation } from "../delegation/validate-delegation-configuration.js";
 import { isContextPathAllowed } from "@/services/repository-inspection/index.js";
 import { realpathSync } from "node:fs";
 import {
   validateStaffingProposal,
   type StaffingProposal,
 } from "@/application/management/allocation/analysis-assignment/index.js";
-import type { RepositoryGovernance } from "../../records/ledger/ledger.js";
+import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
 
 // Current proposal validity is shared by new approval and stored issuance checks.
 // It does not select an approval source or authenticate proposal issuance.

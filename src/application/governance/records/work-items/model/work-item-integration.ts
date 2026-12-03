@@ -1,4 +1,4 @@
-import { executionBaseSchema } from "../../authorization/phase-b/context/execution-base.js";
+import { executionBaseSchema } from "../../../authorization/phase-b/model/execution-base.js";
 import { z } from "zod";
 import { repositorySnapshotSchema } from "@/contracts/repository/snapshot.js";
 

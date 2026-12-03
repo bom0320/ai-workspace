@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { repositorySnapshotSchema } from "@/contracts/repository/snapshot.js";
 import { synthesisContextSchema } from "@/application/management/decision-support/synthesis/index.js";
-import { directionActionSchema } from "../direction-action.js";
-import { directionReviewSchema } from "../direction-review.js";
-import { approvedDecisionSchema } from "../approved-decision-record.js";
-import { executionDelegationSchema } from "../../execution-delegation/execution-delegation.js";
+import { directionActionSchema } from "../model/direction-action.js";
+import { directionReviewSchema } from "../model/direction-review.js";
+import { approvedDecisionSchema } from "../model/approved-decision-record.js";
+import { executionDelegationSchema } from "../../execution-delegation/model/execution-delegation.js";
 
 const text = z.string().trim().min(1);
 export const directionGovernanceResultSchema = z.discriminatedUnion("status", [

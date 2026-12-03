@@ -1,4 +1,4 @@
-import type { ExecutionBase } from "./execution-base.js";
+import type { ExecutionBase } from "../model/execution-base.js";
 import { assertRepositoryMatchesSnapshot } from "@/services/repository-snapshot/index.js";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import {
 } from "@/infrastructure/git/index.js";
 import { checkScope } from "@/services/scope/index.js";
 import type { RepositorySnapshot } from "@/contracts/repository/snapshot.js";
-import type { AssignmentWriteRecord } from "../assignment-execution.js";
+import type { AssignmentWriteRecord } from "../model/assignment-execution.js";
 
 export function readWriteArtifact(record: AssignmentWriteRecord) {
   const artifacts = record.result?.artifacts;

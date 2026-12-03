@@ -1,10 +1,10 @@
 import { governanceDigest } from "@/services/governance-records/index.js";
-import type { RepositoryGovernance } from "../../records/ledger/ledger.js";
+import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
 import {
   validateAnalysisReferences,
   type SynthesisContext,
 } from "@/application/management/decision-support/synthesis/index.js";
-import type { DirectionReview } from "./direction-review.js";
+import type { DirectionReview } from "../model/direction-review.js";
 
 // Explicit rule rejection; storage and unexpected errors are not this type.
 export class DirectionReviewValidationError extends Error {}

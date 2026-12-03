@@ -1,4 +1,4 @@
-import { authorizedSpecialistInvocationSchema } from "../authority.js";
+import { authorizedSpecialistInvocationSchema } from "../model/authority.js";
 import { type InvokeSpecialistRequest } from "../data-flow/input.js";
 import type { InvocationAttempt } from "./invocation-attempt.js";
 import type { AuthorizationContext } from "../resolve-authorization-context.js";

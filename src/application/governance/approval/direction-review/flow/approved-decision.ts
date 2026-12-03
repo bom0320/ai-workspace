@@ -1,6 +1,6 @@
-import { withGovernanceLedger } from "../../records/ledger/governance-transaction.js";
+import { withGovernanceLedger } from "../../../records/ledger/governance-transaction.js";
 import { resolveReviewRecord } from "./resolve-review-context.js";
-import type { GovernanceLedger } from "../../records/ledger/ledger.js";
+import type { GovernanceLedger } from "../../../records/ledger/ledger.js";
 
 // Resolves direction, original Goal/Snapshot and the actual Human record without
 // duplicating the Proposal in ApprovedDecision. This grants no Task execution right.

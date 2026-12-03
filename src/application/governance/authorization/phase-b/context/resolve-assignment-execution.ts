@@ -6,7 +6,7 @@ import {
 import {
   AssignmentExecutionError,
   type AssignmentExecutionRequest,
-} from "../assignment-execution.js";
+} from "../model/assignment-execution.js";
 import type { GovernanceLedger } from "../../../records/ledger/ledger.js";
 import type { Handoff } from "../../../records/assignment-plans/prepare-assignment-context.js";
 

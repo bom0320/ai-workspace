@@ -1,34 +1,34 @@
-import { workItemIntegrationRecordSchema } from "../work-items/work-item-integration.js";
+import { workItemIntegrationRecordSchema } from "../work-items/model/work-item-integration.js";
 import { validateTaskExecutionContract } from "../../authorization/validate-task-execution-contract.js";
 import { implementationPlanMatchesPaths } from "@/contracts/specialist/implementation-plan.js";
-import { digestPreparedAssignmentTask } from "../../authorization/phase-b/assignment-execution.js";
+import { digestPreparedAssignmentTask } from "../../authorization/phase-b/model/assignment-execution.js";
 import {
   assignmentDelegationBinding,
   assignmentExecutionRecordSchema,
   isAssignmentReadRecord,
   digestAssignmentWriteResult,
-} from "../../authorization/phase-b/assignment-execution.js";
+} from "../../authorization/phase-b/model/assignment-execution.js";
 import { assignmentPlanSchema } from "../assignment-plans/assignment-plan.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { selectAssignmentWorkItems } from "@/contracts/management/select-assignment-work-items.js";
 import { validateAssignmentProposal } from "@/contracts/management/validate-assignment-proposal.js";
-import { approvedDecisionSchema } from "../../approval/direction-review/approved-decision-record.js";
+import { approvedDecisionSchema } from "../../approval/direction-review/model/approved-decision-record.js";
 import {
   directionAnalysisSchema,
   directionReviewSchema,
-} from "../../approval/direction-review/direction-review.js";
-import { invocationReservationSchema } from "../../authorization/phase-a/permit/reservation.js";
+} from "../../approval/direction-review/model/direction-review.js";
+import { invocationReservationSchema } from "../../authorization/phase-a/model/reservation.js";
 import { analysisRefinementSchema } from "../analysis/analysis-refinement.js";
 import { hasValidAnalysisRefinements } from "../analysis/refinement-records.js";
 import { z } from "zod";
 import { staffingProposalSchema } from "@/application/management/allocation/analysis-assignment/index.js";
-import { approvedOperatingScopeSchema } from "../../authorization/phase-a/authority.js";
+import { approvedOperatingScopeSchema } from "../../authorization/phase-a/model/authority.js";
 import { recordedSystemPolicySchema } from "../../policy/staffing/staffing-system-policy.js";
 import { recordedHumanDelegationPolicySchema } from "../../approval/staffing/delegation/human-delegation-policy.js";
 import { approvalRecordSchema } from "../../approval/staffing/approval-record.js";
-import { humanConfirmationEvidenceSchema as confirmation } from "../../approval/confirmation.js";
-import { executionDelegationSchema } from "../../approval/execution-delegation/execution-delegation.js";
-import { hasValidExecutionDelegationRecords } from "../../approval/execution-delegation/validate-execution-delegation-records.js";
+import { humanConfirmationEvidenceSchema as confirmation } from "../../approval/shared/confirmation.js";
+import { executionDelegationSchema } from "../../approval/execution-delegation/model/execution-delegation.js";
+import { hasValidExecutionDelegationRecords } from "../../approval/execution-delegation/flow/validate-execution-delegation-records.js";
 import {
   executionScopes,
   isExecutionScopeContained,
@@ -39,7 +39,7 @@ import {
   workItemExecutionSourceSchema,
   executionReservationSchema,
 } from "../legacy-execution/work-item-execution-records.js";
-import { executionDecompositionSchema } from "../work-items/work-decomposition.js";
+import { executionDecompositionSchema } from "../work-items/model/work-decomposition.js";
 import { hasValidExecutionReservations } from "../legacy-execution/validate-execution-reservations.js";
 const text = z.string().min(1);
 

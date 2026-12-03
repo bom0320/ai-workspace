@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { authorizedSpecialistInvocationSchema } from "../authority.js";
+import { authorizedSpecialistInvocationSchema } from "../model/authority.js";
 
 const nonEmptyString = z.string().min(1);
 

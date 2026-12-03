@@ -230,7 +230,7 @@ Workflow의 원본 Proposal 준비 → approveStaffingProposal()
 → Governance의 승인 판단·필요 시 Scope 발급 → 결과를 받아 Graph 분기
 ```
 
-[Approval Application](../src/application/governance/approval/staffing/approve-staffing-proposal.ts)은
+[Approval Application](../src/application/governance/approval/staffing/flow/approve-staffing-proposal.ts)은
 Proposal·Snapshot·최신 정책·Delegation·Confirmation Binding을 검증하고 승인 기록·Scope를 저장한다.
 Workflow는 approved / approval-required / denied 결과를 읽어 Human 확인 실행 여부를 정한다.
 Human 확인이 필요하면 review 사본을 전달하고 원본 Proposal과 실제 Confirmation으로 같은 API를 다시

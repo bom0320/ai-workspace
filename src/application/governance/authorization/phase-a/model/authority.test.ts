@@ -15,11 +15,11 @@ import {
   type ApprovedOperatingScope,
   type AuthorizedSpecialistInvocation,
 } from "./authority.js";
-import { invokeSpecialistRequestSchema } from "./data-flow/input.js";
+import { invokeSpecialistRequestSchema } from "../data-flow/input.js";
 import {
   authorityVerdictSchema,
   type AuthorityVerdict,
-} from "./data-flow/output.js";
+} from "../data-flow/output.js";
 
 const goal = { objective: "Review the interface", targetRepository: "example" };
 const snapshot = {

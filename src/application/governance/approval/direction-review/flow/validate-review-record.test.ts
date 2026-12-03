@@ -1,11 +1,11 @@
-import type { ApprovedOperatingScope } from "../../authorization/phase-a/authority.js";
+import type { ApprovedOperatingScope } from "../../../authorization/phase-a/model/authority.js";
 import { describe, expect, it } from "vitest";
 import type {
   SynthesisContext,
   SynthesisProposal,
 } from "@/application/management/decision-support/synthesis/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
-import type { DirectionReview } from "./direction-review.js";
+import type { DirectionReview } from "../model/direction-review.js";
 import {
   assertReviewNotRegistered,
   assertAnalysisScope,

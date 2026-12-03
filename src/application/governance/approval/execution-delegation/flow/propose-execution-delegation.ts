@@ -5,21 +5,21 @@ import {
 } from "@/application/management/decision-support/synthesis/index.js";
 import { runContextOnlyCodex } from "@/infrastructure/codex/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
-import type { RepositoryGovernance } from "../../records/ledger/ledger.js";
+import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
 import {
   resolveGovernanceRepository,
   withGovernanceLedger,
-} from "../../records/ledger/governance-transaction.js";
+} from "../../../records/ledger/governance-transaction.js";
 import {
   executionScopes,
   type ExecutionSystemPolicy,
-} from "../../policy/execution/execution-system-policy.js";
-import { executionDelegationRequestSchema } from "./execution-delegation.js";
+} from "../../../policy/execution/execution-system-policy.js";
+import { executionDelegationRequestSchema } from "../model/execution-delegation.js";
 import {
   executionDelegationDraftSchema,
   executionDelegationProposalSchema,
   type ExecutionDelegationProposal,
-} from "./execution-delegation-proposal.js";
+} from "../model/execution-delegation-proposal.js";
 import { currentPolicyForExecutionGrant } from "./validate-execution-delegation-records.js";
 
 type ProposalContext = {

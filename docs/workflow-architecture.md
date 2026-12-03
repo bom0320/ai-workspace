@@ -791,11 +791,11 @@ Resume 자체가 없으면 interrupt 승인 대기를 유지한다. 새 입력 i
 Direction Review의 단일 flow.ts는 다음 책임으로 분리했다. 공개 Governance 함수 이름과 결과 Schema는 유지한다.
 
 - records/analysis/analysis-provenance.ts: 실제 검증 결과의 일회용 증거를 소비하여 claimed Invocation / Decision / Comparison 기록을 연결한다.
-- approval/direction-review/review-management.ts: 검증된 Synthesis와 기존 분석을 연결하고 Review Binding·Revision 등록·현재 Review 조회를 관리한다.
-- approval/direction-review/direction-approval.ts: pending Action과 Confirmation Binding을 확인하고 Human 승인·수정 요청·거부를 Transaction에서 확정한다.
-- approval/direction-review/approved-decision.ts: 과거 인간 승인 기록과 원본 분석·Proposal을 조회한다.
-- 당시 shared/resolve-context.ts에 있던 조회·복원은 현재 approval/direction-review/resolve-review-context.ts, Scope·Review Binding 및 Revision 무결성 검증은 approval/direction-review/validate-review-record.ts로 분리했다.
-- Direction Review 계약은 `direction-action.ts`, `direction-review.ts`, `data-flow/output.ts`가 소유한다. Model 간 의존성은 action → review → result 순서로 구성하며 공개 Export·Schema 의미와 Flow 실행 순서는 유지한다.
+- approval/direction-review/flow/review-management.ts: 검증된 Synthesis와 기존 분석을 연결하고 Review Binding·Revision 등록·현재 Review 조회를 관리한다.
+- approval/direction-review/flow/direction-approval.ts: pending Action과 Confirmation Binding을 확인하고 Human 승인·수정 요청·거부를 Transaction에서 확정한다.
+- approval/direction-review/flow/approved-decision.ts: 과거 인간 승인 기록과 원본 분석·Proposal을 조회한다.
+- 당시 shared/resolve-context.ts에 있던 조회·복원은 현재 approval/direction-review/flow/resolve-review-context.ts, Scope·Review Binding 및 Revision 무결성 검증은 approval/direction-review/flow/validate-review-record.ts로 분리했다.
+- Direction Review의 승인 기록·Action·Review 스키마는 `approval/direction-review/model/`에, 기능 출력 계약은 `data-flow/output.ts`에 둔다. Model 간 의존성은 action → review → result 순서로 구성하며 공개 Export·Schema 의미와 Flow 실행 순서는 유지한다.
 
 getApprovedDecision()은 signed Ledger와 발급 당시 Policy / Delegation / Scope 및 Review·실제 Human Record의 연결을 검증한다.
 이후 정책 갱신·위임 교체·Repository 변경만으로 과거 기록 조회를 막지 않는다. 반면 getDirectionReview()는

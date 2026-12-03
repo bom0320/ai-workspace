@@ -6,10 +6,10 @@ import {
   type SynthesisProposal,
 } from "@/application/management/decision-support/synthesis/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
-import { withGovernanceLedger } from "../../records/ledger/governance-transaction.js";
-import type { DirectionReview } from "./direction-review.js";
-import { validateExecutionDelegationProposal } from "../execution-delegation/propose-execution-delegation.js";
-import { verifyAnalysisSources } from "../../records/analysis/analysis-provenance.js";
+import { withGovernanceLedger } from "../../../records/ledger/governance-transaction.js";
+import type { DirectionReview } from "../model/direction-review.js";
+import { validateExecutionDelegationProposal } from "../../execution-delegation/flow/propose-execution-delegation.js";
+import { verifyAnalysisSources } from "../../../records/analysis/analysis-provenance.js";
 import {
   currentScopeSource,
   resolveCurrentReview,

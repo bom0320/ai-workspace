@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { executionDelegationRequestSchema } from "../execution-delegation.js";
+import { executionDelegationRequestSchema } from "../model/execution-delegation.js";
 
 export const executionDelegationApprovalInputSchema = z
   .object({

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { executionDelegationRequestSchema } from "../execution-delegation/execution-delegation.js";
+import { executionDelegationRequestSchema } from "../../execution-delegation/model/execution-delegation.js";
 
 const text = z.string().trim().min(1);
 export const directionActionSchema = z.discriminatedUnion("action", [

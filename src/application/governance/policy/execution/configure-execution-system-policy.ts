@@ -4,7 +4,7 @@ import {
   resolveGovernanceRepository,
   withGovernanceLedger,
 } from "../../records/ledger/governance-transaction.js";
-import { consumeCurrentHumanConfirmation } from "../../approval/approval-input.js";
+import { consumeCurrentHumanConfirmation } from "../../approval/shared/approval-input.js";
 import {
   codexWorktreeModeNotice,
   executionSystemPolicySchema,

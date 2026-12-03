@@ -3,7 +3,7 @@ import { governanceDigest } from "@/services/governance-records/index.js";
 import { deniedStaffingApproval } from "../../approval/staffing/result.js";
 import { type StaffingApprovalResult } from "../../approval/staffing/data-flow/output.js";
 import { withGovernanceLedger } from "../../records/ledger/governance-transaction.js";
-import { consumeCurrentHumanConfirmation } from "../../approval/approval-input.js";
+import { consumeCurrentHumanConfirmation } from "../../approval/shared/approval-input.js";
 import { validateSystemConfiguration } from "./validate-staffing-policy.js";
 
 export function configureStaffingSystemPolicy(

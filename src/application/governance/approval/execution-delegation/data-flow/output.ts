@@ -1,8 +1,8 @@
-import type { ApprovedDecision } from "../../direction-review/approved-decision-record.js";
+import type { ApprovedDecision } from "../../direction-review/model/approved-decision-record.js";
 import type {
   ExecutionDelegation,
   ExecutionDelegationRequest,
-} from "../execution-delegation.js";
+} from "../model/execution-delegation.js";
 import type { RepositorySnapshot } from "@/contracts/repository/snapshot.js";
 
 export type ExecutionDelegationApprovalResult =

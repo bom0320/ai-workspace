@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { humanConfirmationEvidenceSchema } from "../confirmation.js";
+import { humanConfirmationEvidenceSchema } from "../../shared/confirmation.js";
 import {
   executionBoundsSchema,
   executionScopes,
   scopedExecutionBoundsSchema,
-} from "../../policy/execution/execution-system-policy.js";
+} from "../../../policy/execution/execution-system-policy.js";
 
 const text = z.string().min(1);
 const positive = z.number().int().positive();

@@ -13,7 +13,7 @@ import {
 import { deniedStaffingApproval } from "../result.js";
 import { type StaffingApprovalResult } from "../data-flow/output.js";
 
-import { consumeCurrentHumanConfirmation } from "../../approval-input.js";
+import { consumeCurrentHumanConfirmation } from "../../shared/approval-input.js";
 import { validateDelegationConfiguration } from "./validate-delegation-configuration.js";
 
 export function configureHumanDelegation(

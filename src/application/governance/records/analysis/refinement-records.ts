@@ -1,5 +1,5 @@
 import { governanceDigest } from "@/services/governance-records/index.js";
-import type { ApprovedOperatingScope } from "../../authorization/phase-a/authority.js";
+import type { ApprovedOperatingScope } from "../../authorization/phase-a/model/authority.js";
 import type { InvokeSpecialistRequest } from "../../authorization/phase-a/data-flow/input.js";
 import type { RepositoryGovernance } from "../ledger/ledger.js";
 import type { AnalysisRefinement } from "./analysis-refinement.js";

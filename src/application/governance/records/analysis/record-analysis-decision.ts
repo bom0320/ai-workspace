@@ -4,7 +4,7 @@ import {
 } from "@/application/specialist/analysis/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { withGovernanceLedger } from "../ledger/governance-transaction.js";
-import type { AuthorizedSpecialistInvocation } from "../../authorization/phase-a/authority.js";
+import type { AuthorizedSpecialistInvocation } from "../../authorization/phase-a/model/authority.js";
 
 // Called only by the trusted workflow after v2 successfully returns.
 export function recordAnalysisDecision(

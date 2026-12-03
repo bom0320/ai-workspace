@@ -1,14 +1,14 @@
 import type {
   GovernanceLedger,
   RepositoryGovernance,
-} from "../../records/ledger/ledger.js";
+} from "../../../records/ledger/ledger.js";
 import type { SynthesisContext } from "@/application/management/decision-support/synthesis/index.js";
-import type { DirectionReview } from "./direction-review.js";
-import { verifyAnalysisSources } from "../../records/analysis/analysis-provenance.js";
+import type { DirectionReview } from "../model/direction-review.js";
+import { verifyAnalysisSources } from "../../../records/analysis/analysis-provenance.js";
 import {
   validateStoredIssuance,
   validateStoredIssuanceRecord,
-} from "../staffing/validate-staffing-issuance.js";
+} from "../../staffing/flow/validate-staffing-issuance.js";
 import {
   DirectionReviewValidationError,
   assertAnalysisScope,

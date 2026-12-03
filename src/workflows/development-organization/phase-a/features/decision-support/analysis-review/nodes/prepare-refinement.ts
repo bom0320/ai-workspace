@@ -2,7 +2,7 @@ import type {
   PhaseANodeInput,
   PhaseANodeOutput,
 } from "../../../../data-flow.js";
-import { approveRefinementProposal } from "@/application/governance/approval/staffing/approve-staffing-proposal.js";
+import { approveRefinementProposal } from "@/application/governance/approval/staffing/flow/approve-staffing-proposal.js";
 import { prepareAnalysisRefinement } from "@/application/governance/records/analysis/prepare-analysis-refinement.js";
 import {
   beginBatch,

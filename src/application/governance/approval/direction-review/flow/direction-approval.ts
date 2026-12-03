@@ -1,28 +1,28 @@
-import { codexWorktreeModeNotice } from "../../policy/execution/execution-system-policy.js";
+import { codexWorktreeModeNotice } from "../../../policy/execution/execution-system-policy.js";
 import { RepositorySnapshotMismatchError } from "@/services/repository-snapshot/index.js";
-import { StaffingIssuanceValidationError } from "../staffing/validate-staffing-issuance.js";
+import { StaffingIssuanceValidationError } from "../../staffing/flow/validate-staffing-issuance.js";
 import { DirectionReviewValidationError } from "./validate-review-record.js";
 import { randomUUID } from "node:crypto";
 import type { HumanConfirmation } from "@/infrastructure/terminal/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
-import { withGovernanceLedger } from "../../records/ledger/governance-transaction.js";
-import { consumeCurrentHumanConfirmation } from "../approval-input.js";
+import { withGovernanceLedger } from "../../../records/ledger/governance-transaction.js";
+import { consumeCurrentHumanConfirmation } from "../../shared/approval-input.js";
 import {
   directionActionSchema,
   type DirectionAction,
-} from "./direction-action.js";
-import type { DirectionReview } from "./direction-review.js";
+} from "../model/direction-action.js";
+import type { DirectionReview } from "../model/direction-review.js";
 import type {
   DirectionConfirmationRequest,
   DirectionGovernanceResult,
-} from "./data-flow/output.js";
+} from "../data-flow/output.js";
 import { resolveCurrentReview } from "./resolve-review-context.js";
-import type { RepositoryGovernance } from "../../records/ledger/ledger.js";
+import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
 import {
   executionDelegationId,
   currentPolicyForExecutionGrant,
-} from "../execution-delegation/validate-execution-delegation-records.js";
-import type { ExecutionDelegation } from "../execution-delegation/execution-delegation.js";
+} from "../../execution-delegation/flow/validate-execution-delegation-records.js";
+import type { ExecutionDelegation } from "../../execution-delegation/model/execution-delegation.js";
 
 class ExecutionDelegationPolicyError extends DirectionReviewValidationError {}
 

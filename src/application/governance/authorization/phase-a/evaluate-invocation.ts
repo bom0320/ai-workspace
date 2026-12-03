@@ -4,7 +4,7 @@ import {
   approvedOperatingScopeSchema,
   invocationEvaluationContextSchema,
   type InvocationEligibility,
-} from "./authority.js";
+} from "./model/authority.js";
 import { invokeSpecialistRequestSchema } from "./data-flow/input.js";
 
 // Validate unique, unambiguous repository-relative paths.

@@ -7,7 +7,7 @@ import {
   digestAssignmentWriteResult,
   type AssignmentWriteRecord,
   type AuthorizedAssignmentExecution,
-} from "../assignment-execution.js";
+} from "../model/assignment-execution.js";
 import { withGovernanceLedger } from "../../../records/ledger/governance-transaction.js";
 import { consumeIssuedAssignmentClaim } from "../permit/claim-assignment-execution.js";
 import { resolveLiveWriteClaim } from "./resolve-live-write-claim.js";

@@ -1,13 +1,13 @@
 import { governanceDigest } from "@/services/governance-records/index.js";
-import type { RepositoryGovernance } from "../../records/ledger/ledger.js";
+import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
 import {
   executionScopes,
   isExecutionScopeContained,
   type ExecutionSystemPolicy,
-} from "../../policy/execution/execution-system-policy.js";
+} from "../../../policy/execution/execution-system-policy.js";
 import type { RepositorySnapshot } from "@/contracts/repository/snapshot.js";
-import type { ApprovedDecision } from "../direction-review/approved-decision-record.js";
-import type { ExecutionDelegationRequest } from "./execution-delegation.js";
+import type { ApprovedDecision } from "../../direction-review/model/approved-decision-record.js";
+import type { ExecutionDelegationRequest } from "../model/execution-delegation.js";
 
 export function executionDelegationId(approvedDecisionId: string): string {
   return `execution-delegation-${governanceDigest(approvedDecisionId)}`;

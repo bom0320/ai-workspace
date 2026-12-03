@@ -6,14 +6,14 @@ import {
   deriveAssignmentBase,
   readWriteArtifact,
 } from "./derive-assignment-base.js";
-import type { AssignmentWriteRecord } from "../assignment-execution.js";
+import type { AssignmentWriteRecord } from "../model/assignment-execution.js";
 import { resolvePreparedAssignmentPlan } from "../../../records/assignment-plans/assignment-plan-records.js";
 import { isExecutionScopeContained } from "../../../policy/execution/execution-system-policy.js";
 import {
   AssignmentExecutionError,
   type AssignmentExecutionRequest,
   isAssignmentReadRecord,
-} from "../assignment-execution.js";
+} from "../model/assignment-execution.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { withGovernanceLedger } from "../../../records/ledger/governance-transaction.js";
 import type { Handoff } from "../../../records/assignment-plans/prepare-assignment-context.js";

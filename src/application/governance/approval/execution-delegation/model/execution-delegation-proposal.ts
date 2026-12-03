@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { sourceReferenceSchema } from "@/contracts/management/source-reference.js";
-import { scopedExecutionBoundsSchema } from "../../policy/execution/execution-system-policy.js";
+import { scopedExecutionBoundsSchema } from "../../../policy/execution/execution-system-policy.js";
 
 export const executionDelegationDraftSchema =
   scopedExecutionBoundsSchema.extend({

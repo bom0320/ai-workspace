@@ -7,7 +7,7 @@ import {
   AssignmentExecutionError,
   isAssignmentReadRecord,
   type AuthorizedAssignmentExecution,
-} from "../assignment-execution.js";
+} from "../model/assignment-execution.js";
 import { bindAssignmentReadExecution } from "../permit/bind-assignment-execution.js";
 import { resolveAssignmentBinding } from "../context/resolve-assignment-execution.js";
 import { assertAssignmentDependencies } from "../context/resolve-assignment-predecessors.js";

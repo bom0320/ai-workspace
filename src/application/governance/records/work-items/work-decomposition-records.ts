@@ -3,7 +3,7 @@ import {
   type WorkDecompositionResult,
 } from "@/application/management/work-decomposition/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
-import { resolveApprovedDecision } from "../../approval/direction-review/approved-decision.js";
+import { resolveApprovedDecision } from "../../approval/direction-review/flow/approved-decision.js";
 import type { RepositoryGovernance } from "../ledger/ledger.js";
 import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 

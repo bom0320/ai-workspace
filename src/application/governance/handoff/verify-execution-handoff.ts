@@ -7,11 +7,11 @@ import {
   resolveGovernanceRepository,
   withGovernanceLedger,
 } from "../records/ledger/governance-transaction.js";
-import { resolveApprovedDecision } from "../approval/direction-review/approved-decision.js";
+import { resolveApprovedDecision } from "../approval/direction-review/flow/approved-decision.js";
 import {
   currentPolicyForExecutionGrant,
   executionDelegationId,
-} from "../approval/execution-delegation/validate-execution-delegation-records.js";
+} from "../approval/execution-delegation/flow/validate-execution-delegation-records.js";
 
 // The caller owns the Ledger transaction and the Repository Snapshot check.
 export function resolveExecutionHandoff(

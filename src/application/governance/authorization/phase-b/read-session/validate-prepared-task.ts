@@ -4,7 +4,7 @@ import type { RepositorySnapshot } from "@/contracts/repository/snapshot.js";
 import { listRepositoryFilesAtCommit } from "@/infrastructure/git/index.js";
 import type { CollaborativeSpecialistContext } from "@/application/specialist/analysis/index.js";
 import { validateTaskExecutionContract } from "../../validate-task-execution-contract.js";
-import { AssignmentExecutionError } from "../assignment-execution.js";
+import { AssignmentExecutionError } from "../model/assignment-execution.js";
 import type { checkWriteEligibility } from "./check-write-eligibility.js";
 
 export function validatePreparedTask(

@@ -1,7 +1,7 @@
 import type { StaffingProposal } from "@/application/management/allocation/analysis-assignment/index.js";
 import type { StaffingSystemPolicy } from "@/contracts/governance/staffing-system-policy.js";
 import type { HumanDelegationPolicyInput } from "../delegation/human-delegation-policy.js";
-import type { ApprovedOperatingScope } from "../../../authorization/phase-a/authority.js";
+import type { ApprovedOperatingScope } from "../../../authorization/phase-a/model/authority.js";
 import type { ApprovalRecord } from "../approval-record.js";
 
 // Shared public response across configuration, delegation and proposal approval.

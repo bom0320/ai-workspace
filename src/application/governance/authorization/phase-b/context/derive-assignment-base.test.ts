@@ -14,7 +14,7 @@ import {
   preserveExecutionChanges,
   writeExecutionResult,
 } from "@/services/artifacts/index.js";
-import type { AssignmentWriteRecord } from "../assignment-execution.js";
+import type { AssignmentWriteRecord } from "../model/assignment-execution.js";
 import { resolveAssignmentPredecessors } from "./resolve-assignment-predecessors.js";
 import { deriveAssignmentBase } from "./derive-assignment-base.js";
 

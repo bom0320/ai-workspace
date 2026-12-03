@@ -3386,7 +3386,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       }
       if (mode === "historical-result") {
         const { digestPreparedAssignmentTask } =
-          await import("@/application/governance/authorization/phase-b/assignment-execution.js");
+          await import("@/application/governance/authorization/phase-b/model/assignment-execution.js");
         withGovernanceRecords((raw, save) => {
           const ledger =
             raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;

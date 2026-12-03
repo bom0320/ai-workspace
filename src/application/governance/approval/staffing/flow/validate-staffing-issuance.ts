@@ -1,10 +1,10 @@
 import type { InspectedFile } from "@/contracts/repository/inspected-file.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
-import { hasBoundAnalysisLimits } from "../../records/analysis/analysis-budget.js";
+import { hasBoundAnalysisLimits } from "../../../records/analysis/analysis-budget.js";
 import type {
   GovernanceLedger,
   RepositoryGovernance,
-} from "../../records/ledger/ledger.js";
+} from "../../../records/ledger/ledger.js";
 import {
   evaluateDelegationCoverage,
   validateCurrentStaffingPolicy,

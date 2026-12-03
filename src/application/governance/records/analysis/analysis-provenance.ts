@@ -8,7 +8,7 @@ import type { RepositoryGovernance } from "../ledger/ledger.js";
 import {
   validateStoredIssuance,
   validateStoredIssuanceRecord,
-} from "../../approval/staffing/validate-staffing-issuance.js";
+} from "../../approval/staffing/flow/validate-staffing-issuance.js";
 import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 import {
   requireAnalysisRoot,

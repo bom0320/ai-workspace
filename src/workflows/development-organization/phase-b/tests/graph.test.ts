@@ -30,10 +30,10 @@ vi.mock("@/application/specialist/execution/index.js", () => ({
 }));
 vi.mock("@/application/governance/index.js", async () => ({
   approvedDecisionSchema: (
-    await import("@/application/governance/approval/direction-review/approved-decision-record.js")
+    await import("@/application/governance/approval/direction-review/model/approved-decision-record.js")
   ).approvedDecisionSchema,
   executionDelegationSchema: (
-    await import("@/application/governance/approval/execution-delegation/execution-delegation.js")
+    await import("@/application/governance/approval/execution-delegation/model/execution-delegation.js")
   ).executionDelegationSchema,
   getApprovedDecision: vi.fn(),
   getPreparedAssignmentPlan: vi.fn(),

@@ -10,7 +10,7 @@ import {
 import {
   authorizedSpecialistInvocationSchema,
   type AuthorizedSpecialistInvocation,
-} from "../authority.js";
+} from "../model/authority.js";
 import { invokeSpecialistRequestSchema } from "../data-flow/input.js";
 
 // A claim consumes this reservation once; it does not execute or record success.

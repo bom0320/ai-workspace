@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { assignmentExecutionRequestSchema } from "../assignment-execution.js";
+import { assignmentExecutionRequestSchema } from "../model/assignment-execution.js";
 import { withGovernanceLedger } from "../../../records/ledger/governance-transaction.js";
 import type { Handoff } from "../../../records/assignment-plans/prepare-assignment-context.js";
 import {

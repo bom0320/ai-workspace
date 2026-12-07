@@ -246,3 +246,42 @@ it("counts already supplied context bytes when loading more files", () => {
   ).toThrow("validation");
   expect(initial.files).toHaveLength(3);
 });
+
+it("counts verified predecessor results toward the full context budget", () => {
+  const readScopes = [{ kind: "file" as const, path: "docs/allowed.md" }];
+  const request = { planId: "plan", access: "read", readScopes };
+  vi.mocked(listRepositoryFilesAtCommit).mockReturnValue([
+    blob("docs/allowed.md"),
+  ]);
+  const withPredecessor = {
+    ...source,
+    assignment: { ...source.assignment, dependsOn: ["analysis"] },
+    request,
+    delegation: { id: "delegation" },
+    plan: {
+      id: "plan",
+      snapshot,
+      assignments: [
+        { id: "analysis", repositoryAccessCeiling: "read", dependsOn: [] },
+      ],
+    },
+    entry: {
+      assignmentExecutions: [
+        {
+          id: "analysis-invocation",
+          delegationId: "delegation",
+          claimedAt: "claimed",
+          request: { ...request, assignmentId: "analysis" },
+          execution: { snapshot },
+          result: {
+            digest: "result",
+            decision: { recommendation: "a".repeat(64 * 1024) },
+          },
+        },
+      ],
+    },
+  } as unknown as typeof source;
+  expect(() =>
+    loadAssignmentReadContext(withPredecessor, readScopes, () => 1000)
+  ).toThrow("validation");
+});

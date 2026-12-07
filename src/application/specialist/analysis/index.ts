@@ -7,6 +7,10 @@ export type { AgentDecision, EvidenceReference } from "./protocol/decision.js";
 export { agentDecisionSchema } from "./protocol/decision.js";
 export { analyzeAssignment } from "./agent/analyze-specialist.js";
 export { validateDecisionEvidence } from "./flow/validation/validate-evidence.js";
-export type { CollaborativeSpecialistContext } from "./protocol/context.js";
-
-export type { WritePredecessorResult } from "./protocol/context.js";
+export type {
+  AssignmentPredecessorResult,
+  CollaborativeSpecialistContext,
+  ReadAssignmentPredecessorResult,
+  WorkItemPredecessorResult,
+  WriteAssignmentPredecessorResult,
+} from "./protocol/context.js";

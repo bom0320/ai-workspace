@@ -190,16 +190,67 @@ it("includes a shared Write ancestor once when two Read dependencies converge", 
   } as unknown as Parameters<typeof resolveAssignmentPredecessors>[0];
   const result = resolveAssignmentPredecessors(context);
   expect(
-    result.predecessorResults.map(({ assignmentId }) => assignmentId)
+    result.assignmentPredecessorResults.map(({ assignmentId }) => assignmentId)
   ).toEqual(["left", "right"]);
-  expect(result.writes.map(({ id }) => id)).toEqual(["ancestor"]);
+  expect(result.writePredecessorRecords.map(({ id }) => id)).toEqual([
+    "ancestor",
+  ]);
   expect(
-    result.writePredecessorResults.map(({ assignmentId }) => assignmentId)
+    result.transitiveWritePredecessorResults?.map(
+      ({ assignmentId }) => assignmentId
+    )
   ).toEqual(["ancestor"]);
+  const mixedContext = {
+    ...context,
+    assignment: { ...context.assignment, workItemId: "next", dependsOn: [] },
+    workItem: { ...context.workItem, id: "next", dependsOn: ["work"] },
+    plan: { ...context.plan, selectedWorkItemIds: ["work"] },
+    decomposition: { workItems: [{ id: "work", dependsOn: [] }] },
+  } as unknown as Parameters<typeof resolveAssignmentPredecessors>[0];
+  const mixed = resolveAssignmentPredecessors(mixedContext);
+  expect(mixed.workItemPredecessorResults[0]?.assignmentResults).toMatchObject([
+    { assignmentId: "ancestor", status: "write-completed" },
+    { assignmentId: "left", status: "read-completed" },
+    { assignmentId: "right", status: "read-completed" },
+  ]);
+  expect(mixed.transitiveWritePredecessorResults).toBeUndefined();
+  expect(mixed.writePredecessorRecords.map(({ id }) => id)).toEqual([
+    "ancestor",
+  ]);
+  expect(() =>
+    resolveAssignmentPredecessors({
+      ...mixedContext,
+      entry: {
+        ...mixedContext.entry,
+        assignmentExecutions: [
+          ...mixedContext.entry.assignmentExecutions!,
+          ancestor,
+        ],
+      },
+    })
+  ).toThrow("dependency");
+  expect(() =>
+    resolveAssignmentPredecessors({
+      ...mixedContext,
+      entry: {
+        ...mixedContext.entry,
+        assignmentExecutions: mixedContext.entry.assignmentExecutions!.filter(
+          ({ id }) => id !== ancestor.id
+        ),
+      },
+    })
+  ).toThrow("dependency");
   const base = deriveAssignmentBase(
     snapshot,
-    result.writes,
+    result.writePredecessorRecords,
     Date.now() + 10000
   )!;
   expect(git("show", `${base.commitSha}:a.txt`)).toBe("ancestor");
+  writeFileSync(
+    join(ancestor.result!.artifacts!.directory, "changes.patch"),
+    "tampered"
+  );
+  expect(() => resolveAssignmentPredecessors(mixedContext)).toThrow(
+    "dependency-artifact"
+  );
 });

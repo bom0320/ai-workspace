@@ -33,11 +33,12 @@ export function detailAssignmentTask({
         },
         executionBounds,
         analysisEvidence: context.analysisEvidence,
-        ...(context.writePredecessorResults?.length && {
-          writePredecessorResults: context.writePredecessorResults,
+        ...(context.transitiveWritePredecessorResults?.length && {
+          transitiveWritePredecessorResults:
+            context.transitiveWritePredecessorResults,
         }),
-        ...(context.predecessorResults.length && {
-          predecessorResults: context.predecessorResults,
+        ...(context.assignmentPredecessorResults.length && {
+          assignmentPredecessorResults: context.assignmentPredecessorResults,
         }),
         ...(context.workItemPredecessorResults?.length && {
           workItemPredecessorResults: context.workItemPredecessorResults,

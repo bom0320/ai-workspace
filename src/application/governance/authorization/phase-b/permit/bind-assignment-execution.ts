@@ -12,7 +12,6 @@ import { type resolveAssignmentExecution } from "../context/resolve-assignment-e
 import {
   resolveAssignmentPredecessors,
   deriveGovernedExecutionBase,
-  usesLegacyWorkItemPredecessors,
 } from "../context/resolve-assignment-predecessors.js";
 
 export function bindAssignmentReadExecution(
@@ -20,29 +19,36 @@ export function bindAssignmentReadExecution(
   request: Extract<AssignmentExecutionRequest, { access: "read" }>,
   id: string
 ) {
-  const { writes, writePredecessorResults, ...collaboration } =
-    resolveAssignmentPredecessors(context);
+  const recordedExecution = context.entry.assignmentExecutions
+    ?.filter(isAssignmentReadRecord)
+    .find(
+      (record) =>
+        record.id === id &&
+        record.request.planId === request.planId &&
+        record.request.assignmentId === request.assignmentId &&
+        record.delegationId === context.delegation.id
+    )?.execution;
+  const { writePredecessorRecords, predecessorDigest } =
+    resolveAssignmentPredecessors(context, recordedExecution);
   const executionBase = deriveGovernedExecutionBase(
     context,
-    writes,
+    writePredecessorRecords,
     request.timeoutMs
   );
   const execution = authorizedAssignmentReadExecutionSchema.parse({
     ...request,
     ...(context.workItem.dependsOn.length &&
-      !usesLegacyWorkItemPredecessors(context) && {
-        workItemPredecessorVersion: 1 as const,
+      (!recordedExecution ||
+        recordedExecution.workItemPredecessorVersion === 1) && {
+        workItemPredecessorVersion: 1,
       }),
-    ...(collaboration.predecessorResults.length ||
-    collaboration.workItemPredecessorResults.length ||
-    writePredecessorResults.length
-      ? {
-          predecessorDigest: governanceDigest({
-            ...collaboration,
-            ...(writePredecessorResults.length && { writePredecessorResults }),
-          }),
-        }
-      : {}),
+    ...(predecessorDigest && {
+      predecessorDigest,
+      ...((!recordedExecution ||
+        recordedExecution.predecessorResultVersion) && {
+        predecessorResultVersion: 1,
+      }),
+    }),
     id,
     specialistId: context.specialist.id,
     authority: { repositoryAccess: "read", shellExecution: false },
@@ -94,10 +100,13 @@ export function bindAssignmentWriteExecution(
   } catch {
     throw new AssignmentExecutionError("validation");
   }
-  const { writes } = resolveAssignmentPredecessors(context);
+  const { writePredecessorRecords } = resolveAssignmentPredecessors(
+    context,
+    source.execution
+  );
   const executionBase = deriveGovernedExecutionBase(
     context,
-    writes,
+    writePredecessorRecords,
     request.timeoutMs
   );
   if (

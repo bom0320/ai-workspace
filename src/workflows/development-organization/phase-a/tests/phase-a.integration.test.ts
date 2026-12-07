@@ -1995,10 +1995,19 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                     expect(context.files[0].content).toBe(
                       `Corrected ${paths.first}\n`
                     );
-                    expect(context.writePredecessorResults[0]).toMatchObject({
-                      assignmentId: "edit-first",
-                      taskContractBinding: expect.any(String),
-                    });
+                    expect(
+                      context.workItemPredecessorResults[0].assignmentResults
+                    ).toMatchObject([
+                      { assignmentId: "review", status: "read-completed" },
+                      {
+                        assignmentId: "edit-first",
+                        status: "write-completed",
+                        taskContractBinding: expect.any(String),
+                      },
+                    ]);
+                    expect(
+                      context.transitiveWritePredecessorResults
+                    ).toBeUndefined();
                   }
                   response = {
                     recommendation: "Retain the existing section",
@@ -2037,20 +2046,32 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                       `Corrected ${paths.first}\n`
                     );
                     expect(
-                      context.assignmentDetail.writePredecessorResults[0]
-                    ).toMatchObject({
-                      assignmentId: "edit-first",
-                      task: { allowedPaths: [paths.first] },
-                      evidence: {
-                        changedPaths: [paths.first],
-                        verificationPassed: true,
+                      within
+                        ? context.assignmentDetail.assignmentPredecessorResults
+                        : context.assignmentDetail.workItemPredecessorResults[0]
+                            .assignmentResults
+                    ).toMatchObject([
+                      ...(!within
+                        ? [{ assignmentId: "review", status: "read-completed" }]
+                        : []),
+                      {
+                        assignmentId: "edit-first",
+                        status: "write-completed",
+                        task: { allowedPaths: [paths.first] },
+                        evidence: {
+                          changedPaths: [paths.first],
+                          verificationPassed: true,
+                        },
+                        workerOutput: "withheld-unscoped",
                       },
-                      workerOutput: "withheld-unscoped",
-                    });
+                    ]);
+                    expect(
+                      context.assignmentDetail.transitiveWritePredecessorResults
+                    ).toBeUndefined();
                   }
                   if (mode === "read-to-write" && path === paths.first)
                     expect(
-                      context.assignmentDetail.predecessorResults
+                      context.assignmentDetail.assignmentPredecessorResults
                     ).toMatchObject([
                       {
                         assignmentId: "review",
@@ -2678,9 +2699,12 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         };
         if (cross)
           expect(context.workItemPredecessorResults).toMatchObject([
-            { workItemId: "first", results: [reference] },
+            { workItemId: "first", assignmentResults: [reference] },
           ]);
-        else expect(context.predecessorResults).toMatchObject([reference]);
+        else
+          expect(context.assignmentPredecessorResults).toMatchObject([
+            reference,
+          ]);
       }
       expect(specialistCalls[0]).toContain("read-only");
       expect(specialistCalls[0].join(" ")).toContain("shell_tool=false");
@@ -2691,7 +2715,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           workItem: { id: "first", deliverable: "Revised README.md" },
           assignmentObjective: "Inspect the supplied README",
           assignmentDeliverable: "Scoped findings",
-          predecessorResults: [],
+          assignmentPredecessorResults: [],
           files: [{ path: "README.md", content: "Original content\n" }],
           repositoryFiles: [{ path: "README.md", size: 17 }],
         }

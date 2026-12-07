@@ -25,29 +25,31 @@ export type CollaborativeSpecialistContext = SpecialistContext & {
     deliverable: string;
   };
   assignmentDeliverable: string;
-  predecessorResults: PredecessorDecision[];
-  writePredecessorResults?: WritePredecessorResult[];
-  workItemPredecessorResults?: {
-    workItemId: string;
-    digest?: string;
-    executionReferences?: {
-      assignmentId: string;
-      invocationId: string;
-      digest: string;
-    }[];
-    results: PredecessorDecision[];
-  }[];
+  assignmentPredecessorResults: AssignmentPredecessorResult[];
+  workItemPredecessorResults?: WorkItemPredecessorResult[];
+  transitiveWritePredecessorResults?: WriteAssignmentPredecessorResult[];
 };
 
-type PredecessorDecision = {
+export type WorkItemPredecessorResult = {
+  workItemId: string;
+  digest: string;
+  assignmentResults: AssignmentPredecessorResult[];
+};
+
+export type AssignmentPredecessorResult =
+  ReadAssignmentPredecessorResult | WriteAssignmentPredecessorResult;
+
+export type ReadAssignmentPredecessorResult = {
+  status: "read-completed";
   assignmentId: string;
   invocationId: string;
   decision: AgentDecision;
-  resultDigest?: string;
-  repositoryCommitSha?: string;
+  resultDigest: string;
+  repositoryCommitSha: string;
 };
 
-export type WritePredecessorResult = {
+export type WriteAssignmentPredecessorResult = {
+  status: "write-completed";
   assignmentId: string;
   workItemId: string;
   invocationId: string;

@@ -36,9 +36,9 @@ export function loadAssignmentReadContext(
     ? { ...snapshot, commitSha: executionBaseCommit }
     : snapshot;
   const {
-    predecessorResults,
+    assignmentPredecessorResults,
     workItemPredecessorResults,
-    writePredecessorResults,
+    transitiveWritePredecessorResults,
   } = resolveAssignmentPredecessors(resolved);
   if (scopes.some(({ path }) => !isInspectablePath(path)))
     throw new AssignmentExecutionError("authority");
@@ -96,8 +96,10 @@ export function loadAssignmentReadContext(
         assignmentObjective: assignment.objective,
         assignmentDeliverable: assignment.deliverable,
         repositoryCommitSha: filesSnapshot.commitSha,
-        predecessorResults,
-        ...(writePredecessorResults.length && { writePredecessorResults }),
+        assignmentPredecessorResults,
+        ...(transitiveWritePredecessorResults && {
+          transitiveWritePredecessorResults,
+        }),
         ...(workItemPredecessorResults.length && {
           workItemPredecessorResults,
         }),

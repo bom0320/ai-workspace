@@ -1,3 +1,4 @@
+import { governanceDigest } from "@/services/governance-records/index.js";
 import { expect, it } from "vitest";
 import { resolveAssignmentPredecessors } from "./resolve-assignment-predecessors.js";
 
@@ -42,7 +43,9 @@ it("blocks the whole decision when the predecessor's scope exceeds the recipient
       ],
     },
   } as unknown as Parameters<typeof resolveAssignmentPredecessors>[0];
-  expect(() => resolveAssignmentPredecessors(context)).toThrow("dependency");
+  expect(() => resolveAssignmentPredecessors(context)).toThrow(
+    "dependency-scope"
+  );
 });
 
 it("uses execution records for new Work Item dependencies and preserves the legacy digest for existing recipients", () => {
@@ -86,42 +89,100 @@ it("uses execution records for new Work Item dependencies and preserves the lega
     decomposition: { workItems: [{ id: "before", dependsOn: [] }] },
     entry: { assignmentExecutions: [preceding] },
   };
-  const resolve = (input: object) =>
+  const resolve = (
+    input: object,
+    execution?: Parameters<typeof resolveAssignmentPredecessors>[1]
+  ) =>
     resolveAssignmentPredecessors(
-      input as Parameters<typeof resolveAssignmentPredecessors>[0]
+      input as Parameters<typeof resolveAssignmentPredecessors>[0],
+      execution
     );
-  const result = resolve(context).workItemPredecessorResults[0]!;
-  expect(result).toMatchObject({
-    executionReferences: [
-      { assignmentId: "first", invocationId: "read", digest: "read-digest" },
-    ],
-    results: [{ decision: { recommendation: "Verified advice" } }],
-  });
-  const recipient = {
-    ...preceding,
-    id: "recipient",
-    request,
-    execution: { snapshot, predecessorDigest: "recorded" },
+  const executionReferences = [
+    { assignmentId: "first", invocationId: "read", digest: "read-digest" },
+  ];
+  const readResult = {
+    assignmentId: "first",
+    invocationId: "read",
+    decision: preceding.result.decision,
+    resultDigest: "read-digest",
+    repositoryCommitSha: snapshot.commitSha,
   };
-  const restored = resolve({
-    ...context,
-    entry: {
-      assignmentExecutions: [preceding, recipient],
-      workItemIntegrations: [
+  const workItemDigest = governanceDigest({
+    kind: "work-item-execution",
+    workItemId: "before",
+    references: executionReferences,
+  });
+  const current = resolve(context);
+  expect(current.workItemPredecessorResults).toEqual([
+    {
+      workItemId: "before",
+      digest: workItemDigest,
+      assignmentResults: [{ ...readResult, status: "read-completed" }],
+    },
+  ]);
+  expect(current.predecessorDigest).toBe(
+    governanceDigest({
+      assignmentPredecessorResults: [],
+      workItemPredecessorResults: current.workItemPredecessorResults,
+    })
+  );
+
+  const recordedExecution = {
+    snapshot,
+    predecessorDigest: "recorded",
+  } as Parameters<typeof resolveAssignmentPredecessors>[1];
+  const historicalV1 = resolve(context, {
+    ...recordedExecution!,
+    workItemPredecessorVersion: 1,
+  });
+  expect(historicalV1.predecessorDigest).toBe(
+    governanceDigest({
+      predecessorResults: [],
+      workItemPredecessorResults: [
         {
-          delegationId: "delegation",
-          digest: "legacy-integration-digest",
-          result: {
-            planId: "plan",
-            workItemId: "before",
-            status: "read-integrated",
-          },
+          workItemId: "before",
+          digest: workItemDigest,
+          executionReferences,
+          results: [readResult],
         },
       ],
+    })
+  );
+  const restored = resolve(
+    {
+      ...context,
+      entry: {
+        assignmentExecutions: [preceding],
+        workItemIntegrations: [
+          {
+            delegationId: "delegation",
+            digest: "legacy-integration-digest",
+            result: {
+              planId: "plan",
+              workItemId: "before",
+              status: "read-integrated",
+            },
+          },
+        ],
+      },
     },
-  }).workItemPredecessorResults[0]!;
-  expect(restored.digest).toBe("legacy-integration-digest");
-  expect(restored).not.toHaveProperty("executionReferences");
+    recordedExecution
+  );
+  expect(restored.workItemPredecessorResults).toEqual(
+    current.workItemPredecessorResults
+  );
+  expect(restored.predecessorDigest).toBe(
+    governanceDigest({
+      predecessorResults: [],
+      workItemPredecessorResults: [
+        {
+          workItemId: "before",
+          digest: "legacy-integration-digest",
+          results: [readResult],
+        },
+      ],
+    })
+  );
   expect(() =>
     resolve({
       ...context,

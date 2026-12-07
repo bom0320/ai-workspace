@@ -17,8 +17,8 @@ export type PlanningState = {
     "specialist" | "executionBounds"
   > & {
     workItem: AssignmentTaskDetailingInput["context"]["workItem"];
-    writePredecessorResults?: AssignmentTaskDetailingInput["context"]["writePredecessorResults"];
-    predecessorResults?: AssignmentTaskDetailingInput["context"]["predecessorResults"];
+    transitiveWritePredecessorResults?: AssignmentTaskDetailingInput["context"]["transitiveWritePredecessorResults"];
+    assignmentPredecessorResults?: AssignmentTaskDetailingInput["context"]["assignmentPredecessorResults"];
     workItemPredecessorResults?: AssignmentTaskDetailingInput["context"]["workItemPredecessorResults"];
     analysisEvidence?: AssignmentTaskDetailingInput["context"]["analysisEvidence"];
   };

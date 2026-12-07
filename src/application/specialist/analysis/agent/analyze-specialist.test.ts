@@ -230,7 +230,7 @@ describe("analyzeIndependently", () => {
             deliverable: "Findings",
           },
           assignmentDeliverable: "Findings",
-          predecessorResults: [],
+          assignmentPredecessorResults: [],
         },
         undefined
       )

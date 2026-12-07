@@ -1,7 +1,10 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fingerprintExecutionArtifacts } from "@/services/artifacts/index.js";
-import type { WritePredecessorResult } from "@/application/specialist/analysis/index.js";
+import type {
+  AssignmentPredecessorResult,
+  WriteAssignmentPredecessorResult,
+} from "@/application/specialist/analysis/index.js";
 import {
   deriveAssignmentBase,
   readWriteArtifact,
@@ -12,6 +15,7 @@ import { isExecutionScopeContained } from "../../../policy/execution/execution-s
 import {
   AssignmentExecutionError,
   type AssignmentExecutionRequest,
+  type AssignmentReadRecord,
   isAssignmentReadRecord,
 } from "../model/assignment-execution.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
@@ -20,42 +24,17 @@ import type { Handoff } from "../../../records/assignment-plans/prepare-assignme
 
 import { resolveAssignmentExecution } from "./resolve-assignment-execution.js";
 type PlanContext = ReturnType<typeof resolvePreparedAssignmentPlan>;
-// Pre-versioned recipient records retain the original Integration digest.
-// New reservations never use this compatibility path.
-export function usesLegacyWorkItemPredecessors(
-  context: ReturnType<typeof resolveAssignmentExecution>
-) {
-  if (!context.workItem.dependsOn.length) return false;
-  const record = context.entry.assignmentExecutions
-    ?.filter(isAssignmentReadRecord)
-    .find(
-      ({ request, delegationId }) =>
-        request.planId === context.plan.id &&
-        request.assignmentId === context.assignment.id &&
-        delegationId === context.delegation.id
-    );
-  return (
-    !!record?.execution.predecessorDigest &&
-    !record.execution.workItemPredecessorVersion
-  );
-}
 export function resolveAssignmentPredecessors(
-  context: ReturnType<typeof resolveAssignmentExecution>
+  context: ReturnType<typeof resolveAssignmentExecution>,
+  recordedExecution?: AssignmentReadRecord["execution"]
 ) {
   const { workItem, assignment, request } = context;
-  if (!workItem.dependsOn.length && !assignment.dependsOn.length)
-    return {
-      predecessorResults: [],
-      workItemPredecessorResults: [],
-      writePredecessorResults: [],
-      writes: [],
-    };
   return collectPredecessors(
     context,
     workItem.dependsOn,
     assignment.dependsOn,
     request,
-    usesLegacyWorkItemPredecessors(context)
+    recordedExecution
   );
 }
 
@@ -64,10 +43,27 @@ function collectPredecessors(
   itemIds: readonly string[],
   assignmentIds: readonly string[],
   request?: AssignmentExecutionRequest,
-  legacy = false
+  recordedExecution?: AssignmentReadRecord["execution"]
 ) {
-  const writes = new Map<string, AssignmentWriteRecord>();
-  const writePredecessorResults: WritePredecessorResult[] = [];
+  if (!itemIds.length && !assignmentIds.length)
+    return {
+      assignmentPredecessorResults: [],
+      workItemPredecessorResults: [],
+      transitiveWritePredecessorResults: undefined,
+      predecessorDigest: undefined,
+      writePredecessorRecords: [],
+    };
+  // Historical recipients bind the pre-hierarchy JSON shape. The oldest Work
+  // Item dependencies also bind the Integration digest.
+  const historical =
+    recordedExecution && !recordedExecution.predecessorResultVersion;
+  const legacy =
+    historical &&
+    !!recordedExecution.predecessorDigest &&
+    !recordedExecution.workItemPredecessorVersion &&
+    itemIds.length > 0;
+  const writePredecessorRecords = new Map<string, AssignmentWriteRecord>();
+  const results = new Map<string, AssignmentPredecessorResult>();
 
   const { plan, entry, delegation, decomposition } = context;
   const records = (entry.assignmentExecutions ?? []).filter(
@@ -88,21 +84,6 @@ function collectPredecessors(
         { readScopes: scopes, writeScopes: [] },
         { readScopes: dependentRead.readScopes, writeScopes: [] }
       ));
-  const readResults = new Map<
-    string,
-    {
-      assignmentId: string;
-      invocationId: string;
-      resultDigest: string;
-      decision: NonNullable<
-        Extract<
-          NonNullable<(typeof reads)[number]["result"]>,
-          { decision: unknown }
-        >
-      >["decision"];
-      repositoryCommitSha: string;
-    }
-  >();
   const visited = new Set<string>();
   const visit = (id: string) => {
     if (visited.has(id)) return;
@@ -110,8 +91,11 @@ function collectPredecessors(
     const definition = plan.assignments.find(
       (candidate) => candidate.id === id
     );
-    const read = reads.find(({ request }) => request.assignmentId === id);
+    const [read, duplicateRead] = reads.filter(
+      ({ request }) => request.assignmentId === id
+    );
     if (
+      duplicateRead ||
       !definition ||
       !read?.claimedAt ||
       read.failure ||
@@ -123,11 +107,11 @@ function collectPredecessors(
     if (!canShare(read.request.readScopes))
       throw new AssignmentExecutionError("dependency-scope");
     definition.dependsOn.forEach(visit);
-    if (
-      definition.repositoryAccessCeiling === "read" &&
-      "decision" in read.result
-    ) {
-      readResults.set(id, {
+    if (definition.repositoryAccessCeiling === "read") {
+      if (!("decision" in read.result))
+        throw new AssignmentExecutionError("dependency");
+      results.set(id, {
+        status: "read-completed",
         assignmentId: id,
         invocationId: read.id,
         decision: read.result.decision,
@@ -137,11 +121,12 @@ function collectPredecessors(
       });
       return;
     }
-    const write = records.find(
+    const [write, duplicateWrite] = records.filter(
       (record): record is AssignmentWriteRecord =>
         !isAssignmentReadRecord(record) && record.request.assignmentId === id
     );
     if (
+      duplicateWrite ||
       !write?.claimedAt ||
       write.failure ||
       !write.result?.passed ||
@@ -156,13 +141,14 @@ function collectPredecessors(
       )
     )
       throw new AssignmentExecutionError("dependency-scope");
-    writes.set(id, write);
+    writePredecessorRecords.set(id, write);
     if (request) {
       try {
         const { report } = readWriteArtifact(write);
         // Worker stdout can contain material outside its declared read scope.
         // Share validated, structured execution facts and the scoped Planner contract.
-        writePredecessorResults.push({
+        results.set(id, {
+          status: "write-completed",
           assignmentId: id,
           workItemId: definition.workItemId,
           invocationId: write.id,
@@ -240,68 +226,111 @@ function collectPredecessors(
   };
   itemIds.forEach(visitWorkItem);
   assignmentIds.forEach(visit);
-  const predecessorResults = assignmentIds.flatMap((id) => {
-    const result = readResults.get(id);
-    return result ? [result] : [];
-  });
-  const workItemPredecessorResults = itemIds.map((id) => {
-    const required = plan.assignments.filter(
-      ({ workItemId }) => workItemId === id
-    );
-    const references = required.map(({ id: assignmentId }) => {
-      const read = readResults.get(assignmentId);
-      if (read)
+  // Integration only needs the topologically ordered records used for replay.
+  const requiredResult = (id: string) => {
+    const result = results.get(id);
+    if (!result) throw new AssignmentExecutionError("dependency");
+    return result;
+  };
+  const assignmentPredecessorResults = request
+    ? assignmentIds.map(requiredResult)
+    : [];
+  const referencesFor = (results: readonly AssignmentPredecessorResult[]) =>
+    results.map(({ assignmentId, invocationId, resultDigest }) => ({
+      assignmentId,
+      invocationId,
+      digest: resultDigest,
+    }));
+  const workItemPredecessorResults = request
+    ? itemIds.map((id) => {
+        const assignmentResults = plan.assignments
+          .filter(({ workItemId }) => workItemId === id)
+          .map(({ id }) => requiredResult(id));
         return {
-          assignmentId,
-          invocationId: read.invocationId,
-          digest: read.resultDigest,
-        };
-      const write = writes.get(assignmentId)!;
-      return {
-        assignmentId,
-        invocationId: write.id,
-        digest: write.result!.digest,
-      };
-    });
-    const digest = legacy
-      ? entry.workItemIntegrations!.find(
-          ({ delegationId, result }) =>
-            delegationId === delegation.id &&
-            result.planId === plan.id &&
-            result.workItemId === id
-        )!.digest
-      : governanceDigest({
-          kind: "work-item-execution",
           workItemId: id,
-          references,
-        });
-    return {
-      workItemId: id,
-      digest,
-      ...(!legacy && { executionReferences: references }),
-      results: required.flatMap(({ id: assignmentId }) => {
-        const result = readResults.get(assignmentId);
-        return result ? [result] : [];
-      }),
-    };
-  });
-  return {
-    predecessorResults,
+          digest: governanceDigest({
+            kind: "work-item-execution",
+            workItemId: id,
+            references: referencesFor(assignmentResults),
+          }),
+          assignmentResults,
+        };
+      })
+    : [];
+  const direct = new Set(
+    [
+      ...assignmentPredecessorResults,
+      ...workItemPredecessorResults.flatMap(
+        ({ assignmentResults }) => assignmentResults
+      ),
+    ].map(({ invocationId }) => invocationId)
+  );
+  const allWriteResults = [...results.values()].filter(
+    (result): result is WriteAssignmentPredecessorResult =>
+      result.status === "write-completed"
+  );
+  const transitiveWritePredecessorResults = allWriteResults.filter(
+    ({ invocationId }) => !direct.has(invocationId)
+  );
+  const collaboration = {
+    assignmentPredecessorResults,
     workItemPredecessorResults,
-    writePredecessorResults,
-    writes: [...writes.values()],
+    ...(transitiveWritePredecessorResults.length && {
+      transitiveWritePredecessorResults,
+    }),
+  };
+  const readProjection = (results: AssignmentPredecessorResult[]) =>
+    results.flatMap(({ status, ...result }) =>
+      status === "read-completed" ? [result] : []
+    );
+  const historicalPayload = historical
+    ? {
+        predecessorResults: readProjection(assignmentPredecessorResults),
+        workItemPredecessorResults: workItemPredecessorResults.map(
+          ({ workItemId, assignmentResults, digest }) => ({
+            workItemId,
+            digest: legacy
+              ? entry.workItemIntegrations!.find(
+                  ({ delegationId, result }) =>
+                    delegationId === delegation.id &&
+                    result.planId === plan.id &&
+                    result.workItemId === workItemId
+                )!.digest
+              : digest,
+            ...(!legacy && {
+              executionReferences: referencesFor(assignmentResults),
+            }),
+            results: readProjection(assignmentResults),
+          })
+        ),
+        ...(allWriteResults.length && {
+          writePredecessorResults: allWriteResults.map(
+            ({ status, ...result }) => result
+          ),
+        }),
+      }
+    : undefined;
+  return {
+    ...collaboration,
+    predecessorDigest:
+      assignmentPredecessorResults.length ||
+      workItemPredecessorResults.length ||
+      allWriteResults.length
+        ? governanceDigest(historicalPayload ?? collaboration)
+        : undefined,
+    writePredecessorRecords: [...writePredecessorRecords.values()],
   };
 }
 
 export function deriveGovernedExecutionBase(
   context: PlanContext,
-  writes: readonly AssignmentWriteRecord[],
+  writePredecessorRecords: readonly AssignmentWriteRecord[],
   timeoutMs: number
 ) {
   try {
     return deriveAssignmentBase(
       context.snapshot,
-      writes,
+      writePredecessorRecords,
       Math.min(
         Date.now() + timeoutMs,
         Date.parse(context.delegation.grant.expiresAt)
@@ -332,10 +361,14 @@ export function resolveWorkItemExecutionBase(
   context: PlanContext,
   dependsOn: readonly string[]
 ) {
-  const { writes } = collectPredecessors(context, dependsOn, []);
+  const { writePredecessorRecords } = collectPredecessors(
+    context,
+    dependsOn,
+    []
+  );
   return deriveGovernedExecutionBase(
     context,
-    writes,
+    writePredecessorRecords,
     Math.min(
       context.policy.budget.maxTimeoutMs,
       context.delegation.grant.budget.maxTimeoutMs

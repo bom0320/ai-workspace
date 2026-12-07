@@ -144,6 +144,16 @@ Decision 전체를 차단한다. 쓰기 선행 결과는 수신자의 Read Scope
 포함할 때 계획 계약, 구조화된 실행 근거와 결과 식별자를 제공한다. Worker 자유 텍스트는 승인 경로 밖의
 내용을 포함할 수 있어 공유하지 않았음을 Context에 표시한다.
 
+공유 Context는 직접 의존 Assignment, 직접 의존 Work Item의 전체 Assignment 결과, 직접 결과에
+포함되지 않은 간접 Write 결과로 구성한다. Read와 Write는 `read-completed`와 `write-completed`로
+구분하며, 구현 준비 기록인 `task-prepared`는 완료 결과에 포함하지 않는다. Work Item의 Digest는
+해당 Assignment들의 실행 식별자와 결과 Digest를 묶는다. 공유 Context의 결과 자체에 이 정보가 있어
+별도의 `executionReferences` 배열은 과거 Digest 재현에만 사용한다.
+
+새 Read Authorization은 `predecessorResultVersion: 1`로 계층형 `predecessorDigest`를 구분한다.
+과거 기록 검증에서는 당시 형태를 재현한다. 기존 `workItemPredecessorVersion: 1`은 실행 참조
+기반 Digest를, 이 표식이 없던 과거 Work Item 의존 기록은 기존 Integration Digest를 사용한다.
+
 승인 Snapshot은 Ledger와 Plan에서 C0로 남는다. Governance는 동일 Plan·위임의 선행 Patch를
 격리 Worktree에서 조상부터 재생하고 실제 Git commit 및 출처 목록을 `executionBase`로 바인딩한다.
 Read Session, 추가 Inspection, 준비 계약 검증 및 Worker가 이 커밋을 사용한다. 파생 커밋은

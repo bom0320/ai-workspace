@@ -9,13 +9,8 @@ import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import type { RunWorkDecompositionOptions } from "@/application/management/work-decomposition/index.js";
 import type { AssignmentPlanAgent } from "@/application/management/allocation/execution-assignment/index.js";
-import type { AssignmentExecutionOptions } from "./features/execution/coordination/work-item/coordinate-work-item-executions.js";
 import { createPlanAssignmentsNode } from "./features/assignment-planning/nodes/plan-assignments.js";
 import { createExecuteAssignmentPlanNode } from "./features/execution/nodes/execute-assignment-plan.js";
-import {
-  createSelectWorkItemsNode,
-  type SelectWorkItemIds,
-} from "./features/work-decomposition/nodes/select-work-items.js";
 import { createRunWorkDecompositionNode } from "./features/work-decomposition/nodes/run-work-decomposition.js";
 import { integrateAssignments } from "./features/integration/nodes/integrate-assignments.js";
 import { integrateWorkItems } from "./features/integration/nodes/integrate-work-items.js";
@@ -31,9 +26,6 @@ const phaseBGraphOptionsSchema = z.strictObject({
         .optional(),
       timeoutMs: z.number().optional(),
     })
-    .optional(),
-  selectWorkItemIds: z
-    .custom<SelectWorkItemIds>((value) => typeof value === "function")
     .optional(),
   ceoEvaluation: z
     .union([
@@ -66,10 +58,6 @@ const phaseBGraphOptionsSchema = z.strictObject({
     .optional(),
   assignmentExecution: z
     .strictObject({
-      contexts: z.custom<AssignmentExecutionOptions["contexts"]>(
-        (value) =>
-          typeof value === "object" && value !== null && !Array.isArray(value)
-      ),
       maxConcurrentRuns: z.number().optional(),
     })
     .optional(),
@@ -81,11 +69,10 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
   const parsed = phaseBGraphOptionsSchema.safeParse(options);
   if (!parsed.success)
     throw new Error(
-      "Unsupported Phase B Graph options. Use Work Decomposition, Work Item selection, and Assignment Planning or Execution options."
+      "Unsupported Phase B Graph options. Use Work Decomposition and Assignment Planning or Execution options."
     );
   const {
     workDecomposition = {},
-    selectWorkItemIds,
     assignmentPlanning,
     assignmentExecution,
     assignmentIntegration,
@@ -94,8 +81,6 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
     ceoEvaluation,
   } = parsed.data;
 
-  if (assignmentPlanning && !selectWorkItemIds)
-    throw new Error("Assignment Planning requires Work Item selection.");
   if (assignmentExecution && !assignmentPlanning)
     throw new Error("Assignment Execution requires Assignment Planning.");
 
@@ -117,7 +102,6 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
       "run-work-decomposition",
       createRunWorkDecompositionNode(workDecomposition)
     )
-    .addNode("select-work-items", createSelectWorkItemsNode(selectWorkItemIds))
     .addNode("plan-assignments", createPlanAssignmentsNode(assignmentPlanning))
     .addNode(
       "execute-assignment-plan",
@@ -137,17 +121,9 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
     .addConditionalEdges(
       "run-work-decomposition",
       (state) =>
-        selectWorkItemIds &&
+        assignmentPlanning &&
         state.handoffResult?.status === "accepted" &&
         state.workDecompositionResult?.status === "proposed"
-          ? "select-work-items"
-          : END,
-      ["select-work-items", END]
-    )
-    .addConditionalEdges(
-      "select-work-items",
-      (state) =>
-        assignmentPlanning && state.selectedWorkItemIds?.length
           ? "plan-assignments"
           : END,
       ["plan-assignments", END]

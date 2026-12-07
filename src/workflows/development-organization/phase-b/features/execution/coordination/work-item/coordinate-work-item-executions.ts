@@ -1,4 +1,3 @@
-import type { AssignmentExecutionRequest } from "@/application/governance/index.js";
 import {
   getPreparedAssignmentPlan,
   getAssignmentExecutionResults,
@@ -13,7 +12,6 @@ import { createConcurrencyLimit } from "../shared/concurrency-limit.js";
 import { aggregateStatus } from "../shared/execution-status.js";
 export type AssignmentExecutionInput = {
   handoff: PhaseBHandoff;
-  selectedWorkItemIds: readonly string[];
   plan: Extract<AssignmentPlanningOutput, { status: "prepared" }>["plan"];
 };
 
@@ -42,7 +40,6 @@ export type AssignmentExecutionOutput =
     };
 
 export type PendingReason =
-  | "context-required"
   | "execution-in-progress"
   | "assignment-failed"
   | "assignment-denied"
@@ -54,53 +51,32 @@ export type PendingReason =
 
 export type AssignmentExecutionOptions = {
   maxConcurrentRuns?: number;
-  contexts: Record<
-    string,
-    Pick<
-      Extract<AssignmentExecutionRequest, { access: "read" }>,
-      "readScopes" | "timeoutMs" | "initialReadPaths"
-    > & { writeTimeoutMs?: number }
-  >;
 };
 
 export async function coordinateWorkItemExecutions(
-  {
-    handoff,
-    plan: proposedPlan,
-    selectedWorkItemIds,
-  }: AssignmentExecutionInput,
-  { contexts, maxConcurrentRuns = 1 }: AssignmentExecutionOptions
+  { handoff, plan: proposedPlan }: AssignmentExecutionInput,
+  { maxConcurrentRuns = 1 }: AssignmentExecutionOptions = {}
 ): Promise<AssignmentExecutionOutput> {
   if (!Number.isSafeInteger(maxConcurrentRuns) || maxConcurrentRuns < 1)
     throw new RangeError("maxConcurrentRuns must be a positive safe integer.");
   const planId = proposedPlan.id;
-  let plan: ReturnType<typeof getPreparedAssignmentPlan>["plan"];
-  let workItems: ReturnType<typeof getPreparedAssignmentPlan>["workItems"];
+  let prepared: ReturnType<typeof getPreparedAssignmentPlan>;
   let recorded: ReturnType<typeof getAssignmentExecutionResults>;
   try {
-    ({ plan, workItems } = getPreparedAssignmentPlan(handoff, planId));
-    const selected = new Set(selectedWorkItemIds);
-    if (
-      governanceDigest(plan) !== governanceDigest(proposedPlan) ||
-      !selected.size ||
-      selected.size !== selectedWorkItemIds.length ||
-      selectedWorkItemIds.some(
-        (id) => !workItems.some((item) => item.id === id)
-      ) ||
-      plan.selectedWorkItemIds.length !== selected.size ||
-      plan.selectedWorkItemIds.some((id) => !selected.has(id))
-    )
-      throw new Error("Assignment Plan does not match selected Work Items.");
+    prepared = getPreparedAssignmentPlan(handoff, planId);
+    if (governanceDigest(prepared.plan) !== governanceDigest(proposedPlan))
+      throw new Error("Assignment Plan does not match registered Plan.");
     recorded = getAssignmentExecutionResults(handoff, planId);
   } catch {
     return { status: "denied" as const, failure: "plan" as const, planId };
   }
 
   const limit = createConcurrencyLimit(maxConcurrentRuns);
-  const selected = selectedWorkItemIds.map((id) =>
+  const { plan, workItems, executionContexts, timeoutMs } = prepared;
+  const selected = plan.selectedWorkItemIds.map((id) =>
     workItems.find((item) => item.id === id)!
   );
-  const pending = new Set(selectedWorkItemIds);
+  const pending = new Set(plan.selectedWorkItemIds);
   type CompletedItem = Awaited<
     ReturnType<typeof coordinateAssignmentExecutions>
   >;
@@ -129,7 +105,8 @@ export async function coordinateWorkItemExecutions(
             ({ workItemId }) => workItemId === item.id
           ),
           recorded: recorded.filter(({ workItemId }) => workItemId === item.id),
-          contexts,
+          executionContexts,
+          timeoutMs,
           limit,
         }).then((result) => ({ workItemId: item.id, result }))
       );

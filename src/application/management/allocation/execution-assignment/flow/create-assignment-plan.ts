@@ -11,7 +11,6 @@ import {
   registerAssignmentPlan,
 } from "@/application/governance/index.js";
 import { executionAssignmentsSchema } from "@/contracts/management/execution-assignment.js";
-import { selectAssignmentWorkItems } from "@/contracts/management/select-assignment-work-items.js";
 import { validateAssignmentProposal } from "@/contracts/management/validate-assignment-proposal.js";
 
 const failureReasons = {
@@ -32,7 +31,7 @@ function denied(failure: keyof typeof failureReasons) {
 }
 
 export async function createAssignmentPlan(
-  { handoff, proposal, selectedWorkItemIds }: CreateAssignmentPlanInput,
+  { handoff, proposal }: CreateAssignmentPlanInput,
   agent: AssignmentPlanAgent = runCodexCEOAssignment
 ): Promise<AssignmentPlanningOutput> {
   let context: ReturnType<typeof getAssignmentPlanContext>;
@@ -42,9 +41,8 @@ export async function createAssignmentPlan(
     return denied("provenance");
   }
 
-  const selection = [...selectedWorkItemIds];
-  const workItems = selectAssignmentWorkItems(proposal.workItems, selection);
-  if (!workItems) return denied("proposal");
+  const { workItems } = proposal;
+  const selection = workItems.map(({ id }) => id);
 
   let input: unknown;
   try {
@@ -87,7 +85,13 @@ export async function createAssignmentPlan(
   try {
     return {
       status: "prepared" as const,
-      plan: registerAssignmentPlan(handoff, proposal, parsed.data, selection),
+      plan: registerAssignmentPlan(
+        handoff,
+        proposal,
+        parsed.data,
+        selection,
+        true
+      ),
     };
   } catch (error) {
     return denied(

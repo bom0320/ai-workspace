@@ -7,7 +7,7 @@
 Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 독립 Graph API로 제공된다.
 
 - Phase A는 Human Goal의 해결 방향을 분석하고 승인한다. System Policy, Staffing 승인, Specialist Authorization과 읽기 전용 분석, Comparison, Assessment·Refinement, CEO Synthesis, Human Direction Review 순서로 진행한다.
-- Phase B는 검증된 Handoff를 받아 Work Item을 분해·선택하고 Specialist에게 배정한다. 읽기 Assignment는 분석과 Evidence를 기록한다. 수정 Assignment는 승인된 Read Session에서 계획을 구체화하고, TaskContract Binding과 별도 Write Authorization·Claim을 거쳐 격리된 Worktree에서 구현·검증한다.
+- Phase B는 검증된 Handoff를 받아 업무를 Work Item으로 분해하고 전체 Work Item을 Specialist에게 배정한다. 읽기 Assignment는 분석과 Evidence를 기록한다. 수정 Assignment는 승인된 Read Session에서 계획을 구체화하고, TaskContract Binding과 별도 Write Authorization·Claim을 거쳐 격리된 Worktree에서 구현·검증한다.
 - Application은 역할별 기능을 제공하고 Workflow는 실행 순서·분기·상태를 조정한다. Governance는 승인·권한·기록 무결성을 소유하며 Runtime은 제한된 분석·계획·구현을 수행한다.
 - Phase B는 옵션에 따라 Work Item별·최종 통합과 전체 Result Review를 수행한다. Result Review는 공유 가능한 근거에 비춰 요구사항 충족을 검토하며 후속 행동을 결정하지 않는다. CEO Evaluation은 옵션으로 후속 행동을 판단한다. Organization 상위 Graph, 자동 Phase 전환, 실제 재작업·재배정·재실행, Reporting과 Delivery 연결은 후속 범위다.
 

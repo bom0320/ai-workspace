@@ -8,24 +8,17 @@ export function createPlanAssignmentsNode(agent?: true | AssignmentPlanAgent) {
   return async (
     state: PhaseBNodeInput<"plan-assignments">
   ): Promise<PhaseBNodeOutput<"plan-assignments">> => {
-    const {
-      handoff,
-      handoffResult,
-      workDecompositionResult,
-      selectedWorkItemIds,
-    } = state;
+    const { handoff, handoffResult, workDecompositionResult } = state;
     if (
       !agent ||
       handoffResult?.status !== "accepted" ||
-      workDecompositionResult?.status !== "proposed" ||
-      !selectedWorkItemIds?.length
+      workDecompositionResult?.status !== "proposed"
     )
       return {};
 
     const input = {
       handoff,
       proposal: workDecompositionResult,
-      selectedWorkItemIds,
     };
     const assignmentPlanResult = await createAssignmentPlan(
       input,

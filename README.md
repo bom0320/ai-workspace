@@ -9,7 +9,7 @@ Agent Development Environment(ADE)이자 Development Governance Harness다. 개�
 Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 독립 Graph API로 제공된다.
 
 - Phase A는 Human Goal의 해결 방향을 분석하고 승인한다. System Policy, Staffing 승인, Specialist Authorization과 읽기 전용 분석, Comparison, Assessment·Refinement, CEO Synthesis, Human Direction Review 순서로 진행한다.
-- Phase B는 검증된 Handoff를 받아 Work Item을 분해·선택하고 Specialist에게 배정한다. 읽기 Assignment는 분석과 Evidence를 기록한다. 수정 Assignment는 승인된 Read Session에서 계획을 구체화하고, TaskContract Binding과 별도 Write Authorization·Claim을 거쳐 격리된 Worktree에서 구현·검증한다.
+- Phase B는 검증된 Handoff를 받아 업무를 Work Item으로 분해하고 전체 Work Item을 Specialist에게 배정한다. 읽기 Assignment는 분석과 Evidence를 기록한다. 수정 Assignment는 승인된 Read Session에서 계획을 구체화하고, TaskContract Binding과 별도 Write Authorization·Claim을 거쳐 격리된 Worktree에서 구현·검증한다.
 - Application은 역할별 기능을 제공하고 Workflow는 실행 순서·분기·상태를 조정한다. Governance는 승인·권한·기록 무결성을 소유하며 Runtime은 제한된 분석·계획·구현을 수행한다.
 - Organization 상위 Graph, 자동 Phase 전환, Integration, Evaluation, Rework, Reporting과 Delivery 연결은 후속 범위다.
 
@@ -152,11 +152,13 @@ chore: ...
 ### Phase B 실행 흐름
 
 ```text
-Phase A Handoff → Work Decomposition → Work Item Selection → Assignment Planning
+Phase A Handoff → Work Decomposition → Assignment Planning
 → Execution → Assignment Integration → Work Item Integration
 ```
 
-옵션을 활성화하고 각 진입 조건을 충족한 경로다. Execution에서는 Work Item Coordinator와
+옵션을 활성화하고 각 진입 조건을 충족한 경로다. Assignment Planning은 분해된 모든 Work Item을 배정하고,
+검증된 Plan이 초기 조회 파일과 접근 범위를 제공한다. 실행 시간은 현재 위임과 정책의 공통 상한으로 정한다.
+Execution에서는 Work Item Coordinator와
 Assignment Coordinator가 공유 동시성 한도 아래 개별 Assignment를 실행한다. 후속 업무는
 검증된 선행 실행 결과를 사용하며 전체 실행이 종료된 뒤 통합 단계로 진입한다.
 [Graph 분기와 개별 Assignment 생명주기](docs/workflow-architecture.md#phase-b-execution-내부-구조)

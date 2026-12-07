@@ -102,6 +102,8 @@ async function integrate(
   results: ReturnType<typeof getAssignmentExecutionResults>
 ) {
   vi.mocked(getPreparedAssignmentPlan).mockReturnValue({
+    timeoutMs: 1000,
+    executionContexts: {},
     plan: {
       id: "plan",
       decompositionBinding: "decomposition",

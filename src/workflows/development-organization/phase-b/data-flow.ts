@@ -5,26 +5,12 @@ export const phaseBDataFlow = {
     input: ["handoff"],
     output: ["handoffResult", "workDecompositionResult"],
   },
-  "select-work-items": {
-    input: ["workDecompositionResult"],
-    output: ["selectedWorkItemIds"],
-  },
   "plan-assignments": {
-    input: [
-      "handoff",
-      "handoffResult",
-      "workDecompositionResult",
-      "selectedWorkItemIds",
-    ],
+    input: ["handoff", "handoffResult", "workDecompositionResult"],
     output: ["assignmentPlanResult"],
   },
   "execute-assignment-plan": {
-    input: [
-      "handoff",
-      "handoffResult",
-      "assignmentPlanResult",
-      "selectedWorkItemIds",
-    ],
+    input: ["handoff", "handoffResult", "assignmentPlanResult"],
     output: ["assignmentExecutionResult"],
   },
   "integrate-assignments": {

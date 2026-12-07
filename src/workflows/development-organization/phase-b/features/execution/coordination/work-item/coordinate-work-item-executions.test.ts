@@ -34,6 +34,8 @@ function fixture(
 ) {
   const subject = {
     specialistSources: [],
+    timeoutMs: 1000,
+    executionContexts: {},
     plan: {
       id: "plan",
       decompositionBinding: "decomposition",
@@ -80,28 +82,26 @@ function fixture(
   return {
     started,
     plan: subject.plan,
-    run: (contexts: string[], plan = subject.plan) =>
-      coordinateWorkItemExecutions(
+    run: (configuredIds: string[], plan = subject.plan) => {
+      subject.executionContexts = Object.fromEntries(
+        configuredIds.map((id) => [
+          id,
+          {
+            readScopes: [{ kind: "file", path: "README.md" }],
+            initialReadPaths: ["README.md"],
+          },
+        ])
+      );
+      return coordinateWorkItemExecutions(
         {
           handoff: {} as Parameters<
             typeof coordinateWorkItemExecutions
           >[0]["handoff"],
           plan,
-          selectedWorkItemIds: Object.keys(dependencies),
         },
-        {
-          maxConcurrentRuns: 2,
-          contexts: Object.fromEntries(
-            contexts.map((id) => [
-              id,
-              {
-                readScopes: [{ kind: "file", path: "README.md" }],
-                timeoutMs: 1000,
-              },
-            ])
-          ),
-        }
-      ),
+        { maxConcurrentRuns: 2 }
+      );
+    },
     complete: (id: string) =>
       gates.get(id)!.resolve({
         status: "read-completed",
@@ -151,7 +151,7 @@ it("fills slots when Assignment results arrive and holds dependent Work Items", 
   ]);
 });
 
-it("runs both access ceilings but leaves dependent and unconfigured Assignments pending", async () => {
+it("denies missing trusted Context and leaves dependent Assignments pending", async () => {
   const { run, started, complete } = fixture({ A: [], B: [], C: ["A"] }, [
     ["a", "A"],
     ["b", "B", [], "write"],
@@ -163,15 +163,17 @@ it("runs both access ceilings but leaves dependent and unconfigured Assignments 
   complete("b");
   complete("a");
   expect(await result).toMatchObject({
-    status: "pending",
+    status: "denied",
     results: expect.arrayContaining([
+      expect.objectContaining({
+        assignmentId: "missing",
+        status: "denied",
+        failure: "validation",
+      }),
       expect.objectContaining({ assignmentId: "b", status: "read-completed" }),
       expect.objectContaining({ assignmentId: "a", status: "read-completed" }),
     ]),
-    pendingAssignments: [
-      { assignmentId: "missing", reason: "context-required" },
-      { assignmentId: "c", reason: "dependency-pending" },
-    ],
+    pendingAssignments: [{ assignmentId: "c", reason: "dependency-pending" }],
   });
 });
 
@@ -277,7 +279,7 @@ it("requires the correct result for every registered Assignment", async () => {
     ]
   );
   await expect(run(["prepared"])).resolves.toMatchObject({
-    status: "pending",
+    status: "denied",
     results: expect.arrayContaining([
       expect.objectContaining({
         assignmentId: "prepared",
@@ -294,8 +296,8 @@ it("requires the correct result for every registered Assignment", async () => {
     workItemExecutionStatuses: [
       { workItemId: "A", status: "pending" },
       { workItemId: "B", status: "pending" },
-      { workItemId: "C", status: "pending" },
-      { workItemId: "D", status: "pending" },
+      { workItemId: "C", status: "denied" },
+      { workItemId: "D", status: "denied" },
     ],
   });
   expect(started).toEqual([]);

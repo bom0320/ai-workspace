@@ -269,6 +269,12 @@ schema는 해당 단계에서 정한다. 새 abstraction이나 조직 역할을 
 제한된 Revision 기회 뒤 승인 범위를 충족하지 못하면 종료한다. Phase A의 분석 승인은 HumanDelegation으로 일원화했다.
 최종 방향 및 실행 위임은 Human 공동 승인을 거친다. 아래 초기 구현 이력의 직접 Staffing 승인은 폐기된 경로다.
 
+### Human Governance & Autonomy — Phase B 실행 준비
+
+Assignment Planning은 등록된 분해 제안의 전체 Work Item을 사용한다. 배정 계획의 검증된 Context 요청과
+현재 정책·위임의 공통 시간 상한으로 실행 요청을 구성한다. Work Item별 순서와 Assignment 간 의존성은
+기존 Coordinator가 처리한다.
+
 ### Step 4.1 Result Review
 
 전체 실행·통합 결과를 한 번 검토하고 Plan·입력 Digest에 연결된 `resultReview`를 Phase B State에 반환한다.

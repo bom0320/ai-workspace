@@ -296,6 +296,10 @@ it("passes timeout to the default Codex adapter without storing it in State", as
   );
 });
 
+const repoContext = {
+  readScopes: [{ kind: "file" as const, path: "README.md" }],
+  initialReadPaths: ["README.md"],
+};
 const feedback = { ...workItems[0], dependsOn: [] };
 const docs = { ...feedback, id: "docs", objective: "Update documentation" };
 const api = { ...feedback, id: "api", objective: "Update API behavior" };
@@ -306,32 +310,22 @@ const client = {
   dependsOn: [api.id],
 };
 
-it.each([
-  { name: "Single Work", items: [feedback], selected: [feedback] },
-  {
-    name: "Independent Works",
-    items: [feedback, docs],
-    selected: [feedback, docs],
-  },
-  { name: "Dependent Works", items: [api, client], selected: [client, api] },
-  {
-    name: "Mixed Dependencies",
-    items: [api, client, docs],
-    selected: [client, docs],
-  },
-])(
-  "selects Work Items for $name without starting Assignment Planning",
-  async ({ items, selected }) => {
-    const selectWorkItemIds = vi.fn(() => selected.map(({ id }) => id));
+it.each([[feedback], [feedback, docs], [api, client, docs]])(
+  "plans the whole decomposition",
+  async (...items) => {
     const result = await createPhaseBGraph({
       workDecomposition: {
         agent: async () => ({ type: "propose", workItems: items }),
       },
-      selectWorkItemIds,
+      assignmentPlanning: true,
     }).invoke(input);
-    expect(selectWorkItemIds).toHaveBeenCalledExactlyOnceWith(items);
-    expect(result.selectedWorkItemIds).toEqual(selected.map(({ id }) => id));
-    expect(createAssignmentPlan).not.toHaveBeenCalled();
+    expect(createAssignmentPlan).toHaveBeenCalledExactlyOnceWith(
+      {
+        handoff,
+        proposal: result.workDecompositionResult,
+      },
+      undefined
+    );
   }
 );
 
@@ -343,7 +337,8 @@ it.each([
       executionDelegationGrant: handoff.executionDelegation.grant,
     },
   },
-  { assignmentExecution: { contexts: {}, workItem: { workItemId: "api" } } },
+  { assignmentExecution: { contexts: {} } },
+  { selectWorkItemIds: () => [] },
 ])(
   "rejects unsupported options before calling Governance or running work",
   (options) => {
@@ -356,13 +351,10 @@ it.each([
   }
 );
 
-it("requires selection and a planning agent for an execution request", () => {
-  expect(() => createPhaseBGraph({ assignmentPlanning: vi.fn() })).toThrow(
-    "requires Work Item selection"
+it("requires planning for execution", () => {
+  expect(() => createPhaseBGraph({ assignmentExecution: {} })).toThrow(
+    "requires Assignment Planning"
   );
-  expect(() =>
-    createPhaseBGraph({ assignmentExecution: { contexts: {} } })
-  ).toThrow("requires Assignment Planning");
 });
 
 it.each([
@@ -371,15 +363,12 @@ it.each([
 ])(
   "skips selection and assignment when decomposition is not proposed",
   async (action) => {
-    const selectWorkItemIds = vi.fn(() => [feedback.id]);
     const result = await createPhaseBGraph({
       workDecomposition: { agent: async () => action },
-      selectWorkItemIds,
       assignmentPlanning: vi.fn(),
-      assignmentExecution: { contexts: {} },
+      assignmentExecution: {},
     }).invoke(input);
     expect(result.workDecompositionResult?.status).not.toBe("proposed");
-    expect(selectWorkItemIds).not.toHaveBeenCalled();
     expect(createAssignmentPlan).not.toHaveBeenCalled();
     expect(executeAssignment).not.toHaveBeenCalled();
   }
@@ -389,52 +378,20 @@ it("stops before selection when Handoff verification is denied", async () => {
   vi.mocked(verifyPhaseBHandoff).mockImplementationOnce(() => {
     throw new Error("denied");
   });
-  const selectWorkItemIds = vi.fn();
   const result = await createPhaseBGraph({
-    selectWorkItemIds,
     assignmentPlanning: vi.fn(),
-    assignmentExecution: { contexts: {} },
+    assignmentExecution: {},
   }).invoke(input);
   expect(result.handoffResult?.status).toBe("denied");
   expect(decomposeApprovedWork).not.toHaveBeenCalled();
-  expect(selectWorkItemIds).not.toHaveBeenCalled();
   expect(executeAssignment).not.toHaveBeenCalled();
 });
 
-it("validates all selected IDs before Assignment Planning", async () => {
-  const graph = createPhaseBGraph({
-    workDecomposition: {
-      agent: async () => ({ type: "propose", workItems: [feedback] }),
-    },
-    selectWorkItemIds: () => [feedback.id, "unknown"],
-    assignmentPlanning: vi.fn(),
-  });
-  await expect(graph.invoke(input)).rejects.toThrow(
-    "Planning selection contains an unknown Work Item ID."
-  );
-  expect(createAssignmentPlan).not.toHaveBeenCalled();
-});
-
-it("skips Assignment Planning and Execution for an empty selection", async () => {
-  const result = await createPhaseBGraph({
-    workDecomposition: {
-      agent: async () => ({ type: "propose", workItems: [feedback] }),
-    },
-    selectWorkItemIds: () => [],
-    assignmentPlanning: vi.fn(),
-    assignmentExecution: { contexts: {} },
-  }).invoke(input);
-  expect(result.selectedWorkItemIds).toEqual([]);
-  expect(createAssignmentPlan).not.toHaveBeenCalled();
-  expect(executeAssignment).not.toHaveBeenCalled();
-});
-
-it("takes the selection and Plan only from the current Graph run", async () => {
+it("takes decomposition and Plan only from the current Graph run", async () => {
   const graph = createPhaseBGraph({
     workDecomposition: {
       agent: async () => ({ type: "propose", workItems: [feedback, docs] }),
     },
-    selectWorkItemIds: () => [feedback.id, feedback.id],
   });
   const suppliedState = {
     ...input,
@@ -442,7 +399,9 @@ it("takes the selection and Plan only from the current Graph run", async () => {
     assignmentPlanResult: { status: "prepared", plan: { id: "forged" } },
   };
   const first = await graph.invoke(suppliedState);
-  expect(first.selectedWorkItemIds).toEqual([feedback.id]);
+  expect(first.workDecompositionResult).toMatchObject({
+    workItems: [feedback, docs],
+  });
   expect(first.assignmentPlanResult).toBeUndefined();
   expect(await graph.invoke(input)).toEqual(first);
 });
@@ -511,44 +470,29 @@ it.each([
       plan: combinedPlan,
       workItems: combinedItems,
       specialistSources: [],
+      timeoutMs: 1000,
+      executionContexts: { ready: repoContext },
     });
     vi.mocked(executeAssignment).mockResolvedValueOnce({
       status: "read-completed",
       invocationId: "invocation",
       resultDigest: "digest",
     });
-    const selectWorkItemIds = vi.fn(() => combinedItems.map(({ id }) => id));
     const agent = vi.fn();
     const result = await createPhaseBGraph({
       workDecomposition: {
         agent: async () => ({ type: "propose", workItems: combinedItems }),
       },
-      selectWorkItemIds,
       assignmentPlanning: agent,
       ...(requested && {
-        assignmentExecution: {
-          contexts: {
-            ready: {
-              readScopes: [{ kind: "file", path: "README.md" }],
-              timeoutMs: 1000,
-            },
-          },
-        },
+        assignmentExecution: {},
       }),
     }).invoke(input);
 
-    expect(selectWorkItemIds).toHaveBeenCalledOnce();
-    expect(result.selectedWorkItemIds).toEqual([
-      "ready",
-      "awaiting",
-      "analysis",
-      "without-worker",
-    ]);
     expect(createAssignmentPlan).toHaveBeenCalledExactlyOnceWith(
       {
         handoff,
         proposal: result.workDecompositionResult,
-        selectedWorkItemIds: result.selectedWorkItemIds,
       },
       agent
     );
@@ -558,9 +502,25 @@ it.each([
     );
     expect(executeAssignment).toHaveBeenCalledTimes(shouldExecute ? 1 : 0);
     if (shouldExecute) {
+      expect(executeAssignment).toHaveBeenCalledExactlyOnceWith({
+        handoff,
+        request: {
+          planId: combinedPlan.id,
+          assignmentId: "ready",
+          access: "read",
+          ...repoContext,
+          timeoutMs: 1000,
+        },
+        writeTimeoutMs: 1000,
+      });
       expect(result.assignmentExecutionResult).toMatchObject({
-        status: "pending",
-        results: [{ assignmentId: "ready", status: "read-completed" }],
+        status: "denied",
+        results: expect.arrayContaining([
+          expect.objectContaining({
+            assignmentId: "ready",
+            status: "read-completed",
+          }),
+        ]),
       });
     } else {
       expect(result.assignmentExecutionResult).toBeUndefined();
@@ -569,7 +529,7 @@ it.each([
 );
 
 it.each([false, true])(
-  "integrates a completed Work Item while others are pending (final requested: %s)",
+  "integrates a completed Work Item while other Context is unavailable (final requested: %s)",
   async (workItemIntegration) => {
     const plan = {
       ...combinedPlan,
@@ -587,6 +547,8 @@ it.each([false, true])(
       plan,
       workItems: combinedItems,
       specialistSources: [],
+      timeoutMs: 1000,
+      executionContexts: { ready: repoContext },
     });
     vi.mocked(executeAssignment).mockResolvedValueOnce({
       status: "read-completed",
@@ -613,15 +575,12 @@ it.each([false, true])(
       workDecomposition: {
         agent: async () => ({ type: "propose", workItems: combinedItems }),
       },
-      selectWorkItemIds: () => combinedItems.map(({ id }) => id),
       assignmentPlanning: vi.fn(),
-      assignmentExecution: {
-        contexts: { ready: { readScopes: [], timeoutMs: 1000 } },
-      },
+      assignmentExecution: {},
       assignmentIntegration: true,
       workItemIntegration,
     }).invoke(input);
-    expect(state.assignmentExecutionResult?.status).toBe("pending");
+    expect(state.assignmentExecutionResult?.status).toBe("denied");
     expect(integrateAssignmentResults).toHaveBeenCalledExactlyOnceWith({
       handoff,
       planId: plan.id,
@@ -646,13 +605,12 @@ it("routes assignmentPlanning: true to the default CEO entry point", async () =>
     workDecomposition: {
       agent: async () => ({ type: "propose", workItems: combinedItems }),
     },
-    selectWorkItemIds: () => combinedItems.map(({ id }) => id),
     assignmentPlanning: true,
   }).invoke(input);
   expect(state.assignmentPlanResult?.status).toBe("prepared");
   expect(createAssignmentPlan).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
-      selectedWorkItemIds: combinedItems.map(({ id }) => id),
+      proposal: expect.objectContaining({ workItems: combinedItems }),
     }),
     undefined
   );
@@ -681,6 +639,10 @@ it("opens B while C is still executing and integrates only after the last execut
     plan,
     workItems: items,
     specialistSources: [],
+    timeoutMs: 1000,
+    executionContexts: Object.fromEntries(
+      items.map(({ id }) => [id, repoContext])
+    ),
   });
   vi.mocked(hasShareableAssignmentPredecessors).mockReturnValueOnce(true);
   const events: string[] = [];
@@ -718,13 +680,9 @@ it("opens B while C is still executing and integrates only after the last execut
     workDecomposition: {
       agent: async () => ({ type: "propose", workItems: items }),
     },
-    selectWorkItemIds: () => ["a", "b", "c"],
     assignmentPlanning: true,
     assignmentExecution: {
       maxConcurrentRuns: 2,
-      contexts: Object.fromEntries(
-        items.map(({ id }) => [id, { readScopes: [], timeoutMs: 1000 }])
-      ),
     },
     assignmentIntegration: true,
     workItemIntegration: true,

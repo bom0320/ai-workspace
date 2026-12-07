@@ -156,7 +156,16 @@ const rationale = {
 };
 
 it("uses the default Context-only CEO with the verified analysis and registers its candidate", async () => {
-  const assignments = [{ ...assignment, rationale }];
+  const assignments = [
+    {
+      ...assignment,
+      rationale,
+      contextRequest: {
+        readScopes: [{ kind: "file", path: "README.md" }],
+        initialReadPaths: ["README.md"],
+      },
+    },
+  ];
   vi.mocked(runContextOnlyCodex).mockResolvedValue({
     stdout: JSON.stringify({ type: "propose", assignments }),
     stderr: "",
@@ -179,7 +188,8 @@ it("uses the default Context-only CEO with the verified analysis and registers i
     handoff,
     proposal,
     assignments,
-    ["work"]
+    ["work"],
+    true
   );
 });
 
@@ -265,7 +275,8 @@ it("accepts different structurally valid dependencies for the same access combin
       handoff,
       proposal,
       candidate,
-      ["work"]
+      ["work"],
+      true
     );
   }
 });

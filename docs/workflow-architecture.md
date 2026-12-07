@@ -181,7 +181,6 @@ Synthesis Revision은 검토 중인 해결 방향을 수정한다. Analysis Refi
 ```text
 PhaseBHandoff
   → run-work-decomposition (Handoff 검증 후 Work Item 제안)
-  → select-work-items
   → plan-assignments (AssignmentPlan 등록)
   → execute-assignment-plan
   → integrate-assignments
@@ -190,9 +189,8 @@ PhaseBHandoff
   → run-ceo-evaluation (옵션) → END
 ```
 
-기본 Graph는 Work Decomposition까지 실행한다. 분해 제안이 성공하고 선택 함수가 설정되면 Work Item을
-선택한다. 선택 결과가 비어 있지 않고 배정 계획이 설정된 경우 Plan을 만들며, 실행 옵션과 `prepared`
-Plan이 있어야 실행한다. Assignment Integration은 활성화되어 있고 실행 완료된 Work Item이 하나 이상일
+기본 Graph는 Work Decomposition까지 실행한다. 분해 제안이 성공하고 배정 계획이 활성화되면
+제안의 모든 Work Item으로 Plan을 만든다. 실행 옵션과 `prepared` Plan이 있어야 실행한다. Assignment Integration은 활성화되어 있고 실행 완료된 Work Item이 하나 이상일
 때 진행한다. 최종 통합이 활성화된 경우 실행 완료 업무가 없어도 `integrate-work-items`에서 누락·실패를
 반환할 수 있다. 앞 단계의 진입 조건이 충족되지 않으면 해당 지점에서 결과를 보존하고 종료한다. Handoff 검증은 첫 Node 내부에서 이루어진다.
 Dependency Resolution, 선행 결과 공유, ExecutionBase는 [Execution 내부 기능](#phase-b-execution-내부-구조)이다.
@@ -322,7 +320,7 @@ CEO Work Decomposition의 종료점은 업무와 의존성의 제안이다. 계�
 
 **후속 검증.** 기존 Step 4.3의 직접 실행 통합 사례는 새 경로의 거부·무예약·무실행, 초안 보존 및 구형 Ledger 거부 사례로 교체했다. Assignment Authorization과 Runtime이 연결되면 유효한 Reservation과 Budget·중복 제어, 저장 실패의 원자성, 권한 만료·철회·Snapshot drift, 승인된 Context와 Evidence, Worker Scope·Verification·Timeout·Artifact, 검증된 결과에 따른 선행 Work Item 진행을 새 진입점에서 검증한다.
 
-**Phase B Planning과 Execution.** `workDecomposition`은 Agent와 Timeout 설정을 받고, `selectWorkItemIds`는 검증된 제안에서 업무를 선택한다. 선택이 비어 있지 않고 `assignmentPlanning: true` 또는 주입 Agent가 설정됐으면 `plan-assignments`가 `createAssignmentPlan()`을 호출해 배정 계획을 검증·등록한다. `assignmentExecution`을 설정한 경우에만 등록 성공 후 `execute-assignment-plan`가 `coordinateWorkItemExecutions()`를 호출한다. Coordinator는 검증된 Plan에서 실행 대상을 선택하고, 공유 동시성 한도에서 `executeAssignment()`를 호출한다.
+**Phase B Planning과 Execution.** `workDecomposition`은 Agent와 Timeout 설정을 받는다. `assignmentPlanning: true` 또는 주입 Agent가 설정되면 `plan-assignments`가 전체 분해 제안을 사용해 계획을 등록한다. `assignmentExecution: {}` 또는 `maxConcurrentRuns` 설정으로 실행을 활성화한다. Coordinator는 Ledger의 Plan에서 실행 요청을 구성하고 공유 동시성 한도에서 `executeAssignment()`를 호출한다.
 
 **Step 5.3.1 계약 교체.** Assignment Planning은 선택된 Work Item과 승인된 Specialist 후보, 정책과 위임의 공통 접근 상한을 받는다. 각 Assignment는 `specialistId`와 `repositoryAccessCeiling`을 가진다. 선택한 모든 Work Item을 배정한다. 하나의 Work Item에 read만, write만, 또는 두 상한을 혼합해 배정할 수 있다. read/write는 업무 범위의 상한이며 실제 수정·Shell·Runtime 권한은 별도 승인에서 결정한다.
 
@@ -411,15 +409,16 @@ Read·Write Runtime 사전 검사는 Specialist Execution이 예약 전에
 | --- | --- | --- |
 | Handoff | `PhaseBHandoff`의 ApprovedDecision과 ExecutionDelegation | `verifyPhaseBHandoff()`가 Ledger와 Snapshot을 검증하고 승인된 SynthesisContext·SynthesisProposal·Snapshot·분석 출처 ID를 반환한다. 분해 Node는 승인 쌍과 검증된 분석을 함께 전달한다. State는 승인 쌍을 입력에, 추가 분석을 수락 결과에 각각 한 번 보존한다. |
 | Work Decomposition | 확인된 Handoff와 승인 Context, 위임 Grant | `decomposeApprovedWork()`가 Work Item과 선택적 `sources`를 생성한다. |
-| Work Item Selection | 등록된 분해 제안과 선택 함수 | 검증된 Work Item ID를 반환한다. |
-| Assignment Planning | 분해 결과와 선택 ID, 승인 쌍 | 승인 분석·방향과 선택 업무를 바탕으로 배정 후보를 검증하고 Plan을 등록한다. |
-| Assignment Execution | 등록된 Plan, 선택 ID, 승인 쌍 및 Assignment별 읽기 요청 | Coordinator가 전달받은 Plan을 Ledger 기록과 대조한다. Claim 이후 canonical Work Item·Assignment와 읽기 Context를 프로세스 내부 Session으로 연결하고 검증된 Read·Write 실행 결과 참조와 Work Item별 실행 상태를 State에 기록한다. |
+| Assignment Planning | 전체 분해 결과와 승인 쌍 | 승인 분석·방향을 바탕으로 배정과 Context 요청을 검증하고 Plan을 등록한다. |
+| Assignment Execution | 등록된 Plan 및 승인 쌍 | Coordinator가 전달받은 Plan을 Ledger 기록과 대조한다. Claim 이후 canonical Work Item·Assignment와 읽기 Context를 프로세스 내부 Session으로 연결하고 검증된 Read·Write 실행 결과 참조와 Work Item별 실행 상태를 State에 기록한다. |
 
 `sources`의 Specialist ID와 배열 Index는 승인된 분석을 참조한다. 분해 결과를 받을 때와 Ledger에 등록할 때 참조를 검증한다. 근거가 없으면 생략할 수 있다. 읽기 실행에는 인용된 Evidence 중 Claim으로 로딩한 파일의 경로와 행 위치만 포함한다. 이전 분석의 자유 서술은 전달하지 않으며, 참조가 읽기 범위나 실행 권한을 추가하지 않는다. 기존 기록에는 이 필드가 없어도 읽을 수 있다. 새 필드가 포함된 기록은 이를 모르는 이전 버전의 strict Schema에서 거부될 수 있다.
 
 Assignment Planning은 분석·설계·검토에 `read`, 실제 코드 변경이 필요한 역할에 `write`를 선택한다. 새 Write Plan은 `writeDetailingVersion: 1`을 Plan Digest에 포함한다. 버전이 없는 과거 Write Plan은 기록으로 보존하고 새 실행 요청은 거부한다. 신규 실행은 Claim에서 복원한 상한으로 분기한다. Read는 기존 Specialist와 Evidence 검증을 사용하고, Write는 Governance의 Eligibility를 통과하면 바로 Task Detailing으로 진입한다. 변경이 불필요하거나 계획을 수립할 수 없으면 Planner 사유를 중단 결과에 기록한다.
 
-`initialReadPaths`는 기존 읽기 요청의 선택 필드이며 Reservation Binding에 포함된다. 생략 시 기존 초기 조회를 유지한다. 추가 조회는 같은 Read Session에서만 수행하며 Planner 최대 4회, 조회당 최대 4개, 누적 최대 32개, 파일당 16 KiB, 직렬화 Context 최대 64 KiB를 적용한다. 각 호출은 최초 Claim Deadline의 남은 시간을 사용한다.
+신규 Plan의 `contextRequest`는 Assignment별 `readScopes`와 파일 목록 `initialReadPaths`를 기록한다. CEO는 Work Item의 목표와 분석 근거에 맞는 최소 범위를 제안하고 Governance는 두 목록을 유효한 정책·위임 범위와 대조한다. Read Session이 실제 파일을 로딩하며 초기 파일 목록은 Reservation Binding에 포함된다. Workflow의 실행 요청은 이 목록을 항상 명시한다. Read와 Write Timeout은 위임과 정책의 공통 상한으로 정한다.
+
+기존 Plan의 `selectedWorkItemIds`와 Digest는 그대로 유지한다. `contextRequest`가 없는 과거 Plan은 승인된 Evidence 또는 허용된 파일 범위가 하나뿐인 경우 해당 파일에서 제한된 초기 요청을 구성하며, 안전한 초기 파일이 없으면 실행을 거부한다. 추가 조회는 같은 Read Session에서만 수행하며 Planner 최대 4회, 조회당 최대 4개, 누적 최대 32개, 파일당 16 KiB, 직렬화 Context 최대 64 KiB를 적용한다. 각 호출은 최초 Claim Deadline의 남은 시간을 사용한다.
 
 Task Detailing은 기존 Planner와 TaskDraft 생성·반복 기능으로 `implementationPlan`을 작성한다. 계획은 배경, 현재 코드 구조, 목표 설계 및 순서가 있는 단계별 제목·대상 경로·지시를 담는다. Step별 수정 대상 경로의 합집합은 `allowedPaths`와 일치해야 한다. Governance는 현재 Human 제약, 승인 범위, 금지 경로와 검증 명령을 확인한다. 기존 파일은 Read Session에서 내용이 제공된 일반 파일이어야 하며, 새 파일은 승인된 Snapshot에서 기존 경로와 충돌하지 않아야 한다. Snapshot 경로 존재 확인에 사용한 전체 트리는 Planner에 전달하지 않는다.
 
@@ -705,7 +704,7 @@ State는 실행 데이터이며 Governance Ledger의 신뢰 기록을 대체하�
 
 ### 현재 Phase B StateSchema
 
-`phaseBState`는 `handoff`, `handoffResult`, `workDecompositionResult`, `selectedWorkItemIds`, `assignmentPlanResult`, `assignmentExecutionResult`, `workItemResults`, `finalResult`를 소유한다. 공개 입력은 Phase A의 성공 결과인 `PhaseBHandoff`를 받는다. Assignment Plan과 실행 권한의 신뢰 근거는 Governance Ledger에서 확인한다. [Phase B State](../src/workflows/development-organization/phase-b/state.ts)
+`phaseBState`는 `handoff`, `handoffResult`, `workDecompositionResult`, `assignmentPlanResult`, `assignmentExecutionResult`, `workItemResults`, `finalResult`를 소유한다. 공개 입력은 Phase A의 성공 결과인 `PhaseBHandoff`를 받는다. Assignment Plan과 실행 권한의 신뢰 근거는 Governance Ledger에서 확인한다. [Phase B State](../src/workflows/development-organization/phase-b/state.ts)
 
 ## 6. Graph / Subgraph Boundary Principles
 

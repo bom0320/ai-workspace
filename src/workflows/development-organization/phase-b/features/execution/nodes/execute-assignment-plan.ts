@@ -11,15 +11,9 @@ export function createExecuteAssignmentPlanNode(
   return async (
     state: PhaseBNodeInput<"execute-assignment-plan">
   ): Promise<PhaseBNodeOutput<"execute-assignment-plan">> => {
-    const {
-      handoff,
-      handoffResult,
-      assignmentPlanResult,
-      selectedWorkItemIds,
-    } = state;
+    const { handoff, handoffResult, assignmentPlanResult } = state;
     if (
       !configured ||
-      !selectedWorkItemIds?.length ||
       handoffResult?.status !== "accepted" ||
       assignmentPlanResult?.status !== "prepared"
     )
@@ -27,7 +21,6 @@ export function createExecuteAssignmentPlanNode(
     const input = {
       handoff,
       plan: assignmentPlanResult.plan,
-      selectedWorkItemIds,
     };
     const assignmentExecutionResult = await coordinateWorkItemExecutions(
       input,

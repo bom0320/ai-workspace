@@ -1852,7 +1852,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         : `Revised ${target}`,
       dependsOn: id === "second" && secondDependsOnFirst ? ["first"] : [],
     }));
-    if (onlySelectedWorkItems)
+    if (assignmentAgent || onlySelectedWorkItems)
       workItems = workItems.filter(({ id }) => selectedIds.includes(id));
     const agent: NonNullable<
       NonNullable<PhaseBGraphOptions["workDecomposition"]>["agent"]
@@ -1885,7 +1885,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         workDecomposition: { agent },
         ...(assignmentAgent && {
           assignmentPlanning: assignmentAgent,
-          selectWorkItemIds: () => selectedIds,
         }),
         assignmentExecution,
         assignmentIntegration,
@@ -1987,8 +1986,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           {
             readScopes: [{ kind: "file" as const, path }],
             initialReadPaths: [path],
-            timeoutMs: 12000,
-            writeTimeoutMs: 12000,
           },
         ])
       );
@@ -2065,7 +2062,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       });
       const ceoAgent = vi.fn<CeoEvaluationAgent>(async (context) => {
         expect(context.finalStatus).toBe("write-integrated");
-        expect(context.canComplete).toBe(false);
+        expect(context.canComplete).toBe(true);
         expect(JSON.stringify(context)).not.toContain(root);
         expect(JSON.stringify(context)).not.toContain("diff --git");
         return proposeCompletion(context);
@@ -2087,10 +2084,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           ) && {
             resultReview: { sharePaths: targets, agent: reviewAgent },
           }),
-          assignmentExecution: { contexts, maxConcurrentRuns: 2 },
+          assignmentExecution: { maxConcurrentRuns: 2 },
           assignmentAgent: async ({ specialists }) => [
             {
               id: "review",
+              contextRequest: contexts.review,
               workItemId: "first",
               specialistId: specialists[0].id,
               repositoryAccessCeiling: "read",
@@ -2100,6 +2098,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             },
             ...(["first", "second"] as const).map((id, index) => ({
               id: `edit-${id}`,
+              contextRequest: contexts[`edit-${id}`],
               workItemId: within ? "first" : id,
               specialistId: specialists[index === 0 ? 1 : 0].id,
               repositoryAccessCeiling:
@@ -2320,8 +2319,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         if (mode === "completed") {
           expect(ceoAgent).toHaveBeenCalledOnce();
           expect(output.ceoEvaluation).toMatchObject({
-            status: "blocked",
-            failure: "invalid-evaluation",
+            status: "evaluated",
+            action: "complete",
           });
           const unused = vi.fn<CeoEvaluationAgent>();
           await expect(
@@ -2796,6 +2795,34 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       workItems,
     };
     const [assignment] = plan.assignments;
+    expect(assignment?.contextRequest).toEqual({
+      readScopes: [{ kind: "file", path: "README.md" }],
+      initialReadPaths: ["README.md"],
+    });
+    expect(persisted.executionContexts[assignment!.id]).toEqual(
+      assignment?.contextRequest
+    );
+    expect(persisted.timeoutMs).toBe(15_000);
+    for (const contextRequest of [
+      {
+        readScopes: [{ kind: "file", path: "unapproved.md" }],
+        initialReadPaths: ["unapproved.md"],
+      },
+      {
+        readScopes: [{ kind: "file", path: "README.md" }],
+        initialReadPaths: ["unapproved.md"],
+      },
+    ]) {
+      expect(() =>
+        governance.registerAssignmentPlan(
+          handoff,
+          proposal,
+          [{ ...assignment, contextRequest }],
+          ["first"]
+        )
+      ).toThrow(governance.AssignmentRegistrationError);
+    }
+
     const withRationale = {
       ...assignment,
       rationale: {
@@ -3017,6 +3044,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             : ["review", "dependent"]
           ).map((id) => ({
             id,
+            contextRequest: {
+              readScopes: [{ kind: "file", path: "README.md" }],
+              initialReadPaths: ["README.md"],
+            },
             workItemId: id === "dependent" && cross ? "second" : "first",
             specialistId: specialists[0].id,
             objective: "Inspect the supplied README",
@@ -3024,17 +3055,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             repositoryAccessCeiling: "read",
             dependsOn: id === "dependent" && !cross ? ["review"] : [],
           })),
-        assignmentExecution: {
-          contexts: Object.fromEntries(
-            ["review", "dependent"].map((id) => [
-              id,
-              {
-                readScopes: [{ kind: "file", path: "README.md" }],
-                timeoutMs: 5000,
-              },
-            ])
-          ),
-        },
+        assignmentExecution: {},
         beforePhaseB(direction) {
           suppliedDirection = direction;
           const command = vi.mocked(processRuntime.runCommand);
@@ -3391,9 +3412,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       const settings = {
         readScopes: [{ kind: "directory" as const, path: "docs" }],
         initialReadPaths: [path],
-        timeoutMs: 12_000,
-        writeTimeoutMs:
-          executesWrite && mode !== "write-resume" ? 12_000 : 16_000,
+        timeoutMs: 15_000,
       };
       const prompts: string[] = [];
       const {
@@ -3411,6 +3430,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           expect(repositoryAccessGuidance.write).toContain("modifying");
           const assignment = {
             id: "detail",
+            contextRequest: {
+              readScopes: settings.readScopes,
+              initialReadPaths: settings.initialReadPaths,
+            },
             workItemId: "first",
             specialistId: specialists[0].id,
             objective: "Revise README",
@@ -3423,9 +3446,28 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             : [assignment];
         },
         ...(mode !== "legacy" && {
-          assignmentExecution: { contexts: { detail: settings } },
+          assignmentExecution: {},
         }),
         beforePhaseB() {
+          if (!executesWrite || mode === "write-resume") {
+            const reserve = governance.reserveAssignmentExecution;
+            vi.spyOn(
+              governance,
+              "reserveAssignmentExecution"
+            ).mockImplementation((handoff, request) => {
+              if (
+                typeof request === "object" &&
+                request !== null &&
+                "access" in request &&
+                (request.access === "write" ||
+                  (mode === "inspection" &&
+                    "assignmentId" in request &&
+                    request.assignmentId === "other"))
+              )
+                throw new governance.AssignmentExecutionError("authority");
+              return reserve(handoff, request);
+            });
+          }
           const command = vi.mocked(processRuntime.runCommand);
           const previous = command.getMockImplementation()!;
           command.mockImplementation(async (name, args, options) => {
@@ -3574,7 +3616,16 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       };
       if (mode === "legacy") {
         const { id: _id, writeDetailingVersion: _version, ...subject } = plan;
-        const legacy = { id: governanceDigest(subject), ...subject };
+        const legacySubject = {
+          ...subject,
+          assignments: subject.assignments.map(
+            ({ contextRequest: _context, ...assignment }) => assignment
+          ),
+        };
+        const legacy = {
+          id: governanceDigest(legacySubject),
+          ...legacySubject,
+        };
         withGovernanceRecords((raw, save) => {
           const ledger =
             raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
@@ -3651,11 +3702,16 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       if (executesWrite) {
         const { coordinateWorkItemExecutions } =
           await import("../../phase-b/features/execution/coordination/work-item/coordinate-work-item-executions.js");
-        const runAgain = () =>
-          coordinateWorkItemExecutions(
-            { handoff, plan, selectedWorkItemIds: ["first"] },
-            { contexts: { detail: { ...settings, writeTimeoutMs: 12_000 } } }
-          );
+        const runAgain = () => {
+          if (vi.isMockFunction(governance.reserveAssignmentExecution))
+            vi.mocked(governance.reserveAssignmentExecution).mockRestore();
+          return coordinateWorkItemExecutions({ handoff, plan });
+        };
+        if (mode === "write-resume")
+          expect(assignmentExecutionResult).toMatchObject({
+            status: "denied",
+            results: [{ assignmentId: "detail", failure: "authority" }],
+          });
         const final =
           mode === "write-resume"
             ? await runAgain()
@@ -3767,7 +3823,13 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       }
       expect(assignmentExecutionResult).toMatchObject({
         status: "denied",
-        results: [{ status: "denied", failure: "authority" }],
+        results: expect.arrayContaining([
+          expect.objectContaining({
+            assignmentId: "detail",
+            status: "denied",
+            failure: "authority",
+          }),
+        ]),
       });
       const [restored] = governance.getAssignmentExecutionResults(
         handoff,
@@ -3775,16 +3837,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       );
       if (restored?.status !== "task-prepared")
         throw new Error("Missing prepared task.");
-      const { coordinateWorkItemExecutions } =
-        await import("../../phase-b/features/execution/coordination/work-item/coordinate-work-item-executions.js");
-      expect(
-        await coordinateWorkItemExecutions(
-          { handoff, plan, selectedWorkItemIds: ["first"] },
-          {
-            contexts: {},
-          }
-        )
-      ).toMatchObject({ status: "pending", results: [restored] });
+      vi.mocked(governance.reserveAssignmentExecution).mockRestore();
       expect(() =>
         governance.reserveAssignmentExecution(handoff, request)
       ).toThrow("duplicate");
@@ -4587,7 +4640,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         beforePhaseB() {
           const legacyOptions = {
             planning: {
-              selectWorkItemIds: () => ["first"],
               detailed: { repositoryPath: root, planner },
             },
           };

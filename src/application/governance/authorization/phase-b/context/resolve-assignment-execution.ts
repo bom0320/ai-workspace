@@ -72,6 +72,12 @@ export function resolveAssignmentBinding(
         },
         requested
       )) ||
+    (request.access === "read" &&
+      assignment.contextRequest &&
+      !isExecutionScopeContained(requested, {
+        readScopes: assignment.contextRequest.readScopes,
+        writeScopes: [],
+      })) ||
     !isExecutionScopeContained(requested, executionScopes(delegation.grant)) ||
     !isExecutionScopeContained(requested, executionScopes(policy)) ||
     request.timeoutMs >

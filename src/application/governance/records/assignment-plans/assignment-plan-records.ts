@@ -1,3 +1,7 @@
+import {
+  deriveAssignmentContextRequest,
+  validateAssignmentContextRequest,
+} from "./assignment-context-request.js";
 import { resolveApprovedDecision } from "../../approval/direction-review/flow/approved-decision.js";
 import { assignmentDelegationBinding } from "../../authorization/phase-b/model/assignment-execution.js";
 import { validateAnalysisReferences } from "@/application/management/decision-support/synthesis/index.js";
@@ -40,7 +44,12 @@ function assertAssignments(
     repositoryAccessCeilings: context.repositoryAccessCeilings,
   });
   if (reason) throw new Error(reason);
-  for (const { rationale } of assignments) {
+  for (const { rationale, contextRequest } of assignments) {
+    if (contextRequest)
+      validateAssignmentContextRequest(
+        contextRequest,
+        context.effectiveScopes.readScopes
+      );
     if (!rationale?.sources?.length) continue;
     validateAnalysisReferences(context.context, rationale.sources);
     for (const source of rationale.sources)
@@ -59,7 +68,8 @@ export function registerAssignmentPlan(
   handoff: Handoff,
   proposal: Proposal,
   input: unknown,
-  selectedIds: readonly string[]
+  selectedIds: readonly string[],
+  prepareContexts = false
 ): AssignmentPlan {
   let failure: AssignmentRegistrationError["failure"] = "ledger";
   try {
@@ -67,8 +77,32 @@ export function registerAssignmentPlan(
       failure = "provenance";
       const context = resolveProposalContext(ledger, handoff, proposal);
       failure = "proposal";
-      const assignments = executionAssignmentsSchema.parse(input);
+      let assignments = executionAssignmentsSchema.parse(input);
       assertAssignments(context, assignments, selectedIds);
+      if (
+        prepareContexts &&
+        selectedIds.length !== context.decomposition.workItems.length
+      )
+        throw new Error(
+          "Autonomous Assignment Planning requires the whole decomposition."
+        );
+      if (prepareContexts)
+        assignments = assignments.map((assignment) => {
+          const item = context.decomposition.workItems.find(
+            ({ id }) => id === assignment.workItemId
+          )!;
+          const contextRequest =
+            assignment.contextRequest ??
+            deriveAssignmentContextRequest(
+              assignment,
+              item,
+              context.context.decisions,
+              context.effectiveScopes.readScopes
+            );
+          if (!contextRequest)
+            throw new Error("No authorized initial Context for Assignment.");
+          return { ...assignment, contextRequest };
+        });
       failure = "ledger";
       const subject = {
         decompositionBinding: context.decomposition.binding,
@@ -125,12 +159,33 @@ export function resolvePreparedAssignmentPlan(
 
 export function getPreparedAssignmentPlan(handoff: Handoff, id: string) {
   return withGovernanceLedger((ledger) => {
-    const { plan, specialistSources, decomposition } =
-      resolvePreparedAssignmentPlan(ledger, handoff, id);
+    const context = resolvePreparedAssignmentPlan(ledger, handoff, id);
+    const { plan, specialistSources, decomposition } = context;
+    const executionContexts = Object.fromEntries(
+      plan.assignments.flatMap((assignment) => {
+        const item = decomposition.workItems.find(
+          ({ id }) => id === assignment.workItemId
+        )!;
+        const request =
+          assignment.contextRequest ??
+          deriveAssignmentContextRequest(
+            assignment,
+            item,
+            context.context.decisions,
+            context.effectiveScopes.readScopes
+          );
+        return request ? [[assignment.id, request] as const] : [];
+      })
+    );
     return structuredClone({
       plan,
       specialistSources,
       workItems: decomposition.workItems,
+      executionContexts,
+      timeoutMs: Math.min(
+        context.delegation.grant.budget.maxTimeoutMs,
+        context.policy.budget.maxTimeoutMs
+      ),
     });
   });
 }

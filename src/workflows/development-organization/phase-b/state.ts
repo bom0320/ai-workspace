@@ -32,7 +32,6 @@ export const phaseBState = new StateSchema({
   ceoEvaluation: ceoEvaluationSchema.optional(),
   resultReview: resultReviewSchema.optional(),
   finalResult: z.custom<WorkItemIntegrationOutput>().optional(),
-  selectedWorkItemIds: z.array(z.string()).optional(),
 });
 
 export type PhaseBState = typeof phaseBState.State;

@@ -9,13 +9,11 @@ import {
   AssignmentExecutionError,
   type AssignmentExecutionRequest,
   type getAssignmentExecutionResults,
+  type getPreparedAssignmentPlan,
 } from "@/application/governance/index.js";
 import type { PhaseBHandoff } from "../../../../../contracts/phase-handoff.js";
 import { aggregateStatus } from "../shared/execution-status.js";
-import type {
-  AssignmentExecutionOptions,
-  PendingReason,
-} from "../work-item/coordinate-work-item-executions.js";
+import type { PendingReason } from "../work-item/coordinate-work-item-executions.js";
 import type { createConcurrencyLimit } from "../shared/concurrency-limit.js";
 
 export async function coordinateAssignmentExecutions({
@@ -24,7 +22,8 @@ export async function coordinateAssignmentExecutions({
   item,
   assignments,
   recorded,
-  contexts,
+  executionContexts,
+  timeoutMs,
   limit,
 }: {
   handoff: PhaseBHandoff;
@@ -32,14 +31,15 @@ export async function coordinateAssignmentExecutions({
   item: WorkItem;
   assignments: ExecutionAssignment[];
   recorded: ReturnType<typeof getAssignmentExecutionResults>;
-  contexts: AssignmentExecutionOptions["contexts"];
+  executionContexts: ReturnType<
+    typeof getPreparedAssignmentPlan
+  >["executionContexts"];
+  timeoutMs: number;
   limit: ReturnType<typeof createConcurrencyLimit>;
 }) {
   const resumable = new Map(
     recorded.flatMap((result) =>
-      result.status === "task-prepared" &&
-      result.planFormat === "structured" &&
-      Object.hasOwn(contexts, result.assignmentId)
+      result.status === "task-prepared" && result.planFormat === "structured"
         ? [[result.assignmentId, result] as const]
         : []
     )
@@ -77,33 +77,40 @@ export async function coordinateAssignmentExecutions({
     .filter(({ id }) => !terminal.has(id))
     .map((assignment) => {
       const { id: assignmentId } = assignment;
-      const context = Object.hasOwn(contexts, assignmentId)
-        ? contexts[assignmentId]
+      const context = Object.hasOwn(executionContexts, assignmentId)
+        ? executionContexts[assignmentId]
         : undefined;
       const prepared = resumable.get(assignmentId);
-      const request: AssignmentExecutionRequest | undefined =
-        context &&
-        (prepared
-          ? {
-              planId,
-              assignmentId,
-              access: "write",
-              taskContractBinding: prepared.taskContractBinding,
-              readPaths: [],
-              timeoutMs: context.writeTimeoutMs ?? context.timeoutMs,
-            }
-          : {
-              planId,
-              assignmentId,
-              access: "read",
-              readScopes: context.readScopes,
-              ...(context.initialReadPaths && {
-                initialReadPaths: context.initialReadPaths,
-              }),
-              timeoutMs: context.timeoutMs,
-            });
-      return { assignment, workItem: item, context, prepared, request };
+      const request: AssignmentExecutionRequest | undefined = prepared
+        ? {
+            planId,
+            assignmentId,
+            access: "write",
+            taskContractBinding: prepared.taskContractBinding,
+            readPaths: [],
+            timeoutMs,
+          }
+        : context && {
+            planId,
+            assignmentId,
+            access: "read",
+            ...context,
+            timeoutMs,
+          };
+      return { assignment, workItem: item, prepared, request };
     });
+  for (const { assignment, request } of candidates) {
+    if (request) continue;
+    terminal.add(assignment.id);
+    results.push({
+      assignmentId: assignment.id,
+      workItemId: assignment.workItemId,
+      status: "denied",
+      failure: "validation",
+      reason:
+        "No authorized initial Context could be derived from this Assignment Plan.",
+    });
+  }
   const running = new Map<string, Promise<CollectedResult>>();
   const attempted = new Set<string>();
   const pendingReason = ({
@@ -111,7 +118,7 @@ export async function coordinateAssignmentExecutions({
     workItem,
     request,
   }: (typeof candidates)[number]): PendingReason | undefined => {
-    if (!request) return "context-required";
+    if (!request) return "dependency-authority";
     const failed = (status: string) =>
       status === "failed" || status === "denied";
     if (
@@ -146,12 +153,13 @@ export async function coordinateAssignmentExecutions({
     while (true) {
       const next = candidates.find(
         (candidate) =>
-          !attempted.has(candidate.assignment.id) && !pendingReason(candidate)
+          !terminal.has(candidate.assignment.id) &&
+          !attempted.has(candidate.assignment.id) &&
+          !pendingReason(candidate)
       );
       if (!next?.request) break;
       const {
         assignment: { id: assignmentId, workItemId },
-        context,
         request,
       } = next;
       attempted.add(assignmentId);
@@ -160,9 +168,7 @@ export async function coordinateAssignmentExecutions({
         limit(() =>
           executeAssignment({
             handoff,
-            ...(context?.writeTimeoutMs !== undefined && {
-              writeTimeoutMs: context.writeTimeoutMs,
-            }),
+            writeTimeoutMs: timeoutMs,
             request,
           })
         ).then(
@@ -185,7 +191,7 @@ export async function coordinateAssignmentExecutions({
 
   const pendingAssignments = candidates.flatMap((candidate) => {
     const { assignment, workItem, prepared } = candidate;
-    if (attempted.has(assignment.id)) return [];
+    if (terminal.has(assignment.id) || attempted.has(assignment.id)) return [];
     if (prepared) results.push(prepared);
     return [
       {

@@ -754,3 +754,9 @@ it("opens B while C is still executing and integrates only after the last execut
     "integrate:plan",
   ]);
 });
+
+it("requires Result Review to enable CEO Evaluation", () => {
+  expect(() => createPhaseBGraph({ ceoEvaluation: true })).toThrow(
+    "CEO Evaluation requires Result Review."
+  );
+});

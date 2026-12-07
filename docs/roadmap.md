@@ -234,7 +234,7 @@ Step 8의 입력은 Step 7.2의 `ApprovedDecision`이다. 기존 Governance 조�
 | 4 | 10 | Work Execution Contract | Work Item은 목표·산출물·의존성만 정의. 직접 Work Item 실행을 차단하며 Read·Write 실행은 Assignment 권한을 통해 연결 | Implemented |
 | 5 | 10 | Multi-Specialist Capability & Governed Execution | Specialist가 배정된 개발 업무와 결과를 소유하고 기존 Codex Worktree Runtime을 재사용 | Implemented |
 | 6 | 11 | Verification & Review | Step 4.1 Result Review를 옵션으로 연결. 산출물·Evidence·기존 완료 기준과 미완료를 검토 | Result Review Implemented |
-| 7 | 11 | CEO Progress Evaluation | Continue / Rework / Reassign / Escalate / Complete 및 재계획 검토 | Planned |
+| 7 | 11 | CEO Evaluation | Step 4.2에서 Continue / Rework / Reassign / Escalate / Complete 판단. 실제 후속 실행은 Step 4.3 | Implemented |
 | 8 | 12 | Human Change Review & Delivery | Human 변경 검토와 Apply / Commit / Push 경계 | Planned |
 | 9 | 12 | CEO Executive Report | 수행 결과·판단 근거·검증·미해결 사항 보고 | Planned |
 | 10 | 13 | Phase B E2E & Evaluation | Type A — Single Work, Type B — Independent Works, Type C — Dependent Works 및 혼합 계획 검증. CEO 판단 품질과 Runtime 안정성 분리 평가 | Planned |
@@ -267,8 +267,13 @@ schema는 해당 단계에서 정한다. 새 abstraction이나 조직 역할을 
 
 전체 실행·통합 결과를 한 번 검토하고 Plan·입력 Digest에 연결된 `resultReview`를 Phase B State에 반환한다.
 최종 통합 기록과 공유 가능한 Patch, Ledger 사실 및 Workflow가 보고한 실패·대기 원인을 검토 근거에 포함한다.
-[구현 및 공유 제한](workflow-architecture.md#phase-b-result-review). Step 4.2 CEO Evaluation과
-재작업·재배정·Delivery 결정은 후속 범위다.
+[구현 및 공유 제한](workflow-architecture.md#phase-b-result-review).
+
+### Step 4.2 CEO Evaluation
+
+옵션 설정 시 기존 Result Review와 확인된 실행 출처를 사용해 조직의 후속 행동 하나를 판단한다.
+[판단과 권한 경계](workflow-architecture.md#phase-b-ceo-evaluation). 실제 재계획·재배정·재실행,
+Human 요청과 Delivery는 후속 단계에서 다룬다.
 
 ### Development Organization 실행 경로 일원화
 

@@ -61,6 +61,7 @@ export const resultReviewObservationSchema = z.strictObject({
 export const resultReviewSchema = resultReviewAssessmentSchema.extend({
   planId: digest.optional(),
   inputDigest: digest.optional(),
+  shareScopeDigest: digest.optional(),
   failure: z
     .enum([
       "invalid-input",

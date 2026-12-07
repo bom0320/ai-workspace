@@ -1,3 +1,4 @@
+import { governanceDigest } from "@/services/governance-records/index.js";
 import {
   prepareResultReviewContext,
   ResultReviewArtifactError,
@@ -27,7 +28,10 @@ export async function runResultReview(
   const failure = (
     reason: NonNullable<ResultReview["failure"]>,
     summary: string,
-    binding?: Pick<ResultReview, "inputDigest" | "sources" | "observations">
+    binding?: Pick<
+      ResultReview,
+      "inputDigest" | "sources" | "observations" | "shareScopeDigest"
+    >
   ): ResultReview => ({
     status: "undetermined",
     summary,
@@ -58,6 +62,9 @@ export async function runResultReview(
   const { context, inputDigest, sharingAuthorized } = prepared;
   const binding = {
     inputDigest,
+    shareScopeDigest: governanceDigest(
+      [...new Set(parsed.data.sharePaths ?? [])].sort()
+    ),
     observations: context.observations,
     sources: context.evidence.map(({ content, ...reference }) => reference),
   };

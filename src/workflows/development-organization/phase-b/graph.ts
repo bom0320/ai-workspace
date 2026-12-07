@@ -1,3 +1,5 @@
+import type { CeoEvaluationAgent } from "@/application/management/evaluation/ceo-evaluation/index.js";
+import { createRunCeoEvaluationNode } from "./features/evaluation/nodes/run-ceo-evaluation.js";
 import {
   reviewSharePathsSchema,
   type ResultReviewAgent,
@@ -32,6 +34,16 @@ const phaseBGraphOptionsSchema = z.strictObject({
     .optional(),
   selectWorkItemIds: z
     .custom<SelectWorkItemIds>((value) => typeof value === "function")
+    .optional(),
+  ceoEvaluation: z
+    .union([
+      z.literal(true),
+      z.strictObject({
+        agent: z
+          .custom<CeoEvaluationAgent>((value) => typeof value === "function")
+          .optional(),
+      }),
+    ])
     .optional(),
   resultReview: z
     .union([
@@ -79,6 +91,7 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
     assignmentIntegration,
     workItemIntegration,
     resultReview,
+    ceoEvaluation,
   } = parsed.data;
 
   if (assignmentPlanning && !selectWorkItemIds)
@@ -95,6 +108,9 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
   if (resultReview && !assignmentExecution)
     throw new Error("Result Review requires Assignment Execution.");
 
+  if (ceoEvaluation && !resultReview)
+    throw new Error("CEO Evaluation requires Result Review.");
+
   const afterResults = resultReview ? "run-result-review" : END;
   return new StateGraph({ state: phaseBState, input: phaseBInput })
     .addNode(
@@ -110,6 +126,13 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
     .addNode("integrate-assignments", integrateAssignments)
     .addNode("integrate-work-items", integrateWorkItems)
     .addNode("run-result-review", createRunResultReviewNode(resultReview))
+    .addNode(
+      "run-ceo-evaluation",
+      createRunCeoEvaluationNode(
+        ceoEvaluation,
+        typeof resultReview === "object" ? resultReview.sharePaths : undefined
+      )
+    )
     .addEdge(START, "run-work-decomposition")
     .addConditionalEdges(
       "run-work-decomposition",
@@ -165,7 +188,12 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
       ["integrate-work-items", "run-result-review", END]
     )
     .addEdge("integrate-work-items", afterResults)
-    .addEdge("run-result-review", END)
+    .addConditionalEdges(
+      "run-result-review",
+      () => (ceoEvaluation ? "run-ceo-evaluation" : END),
+      ["run-ceo-evaluation", END]
+    )
+    .addEdge("run-ceo-evaluation", END)
     .compile()
     .withConfig({ recursionLimit: Number.MAX_SAFE_INTEGER });
 }

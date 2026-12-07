@@ -1,3 +1,7 @@
+import {
+  runCeoEvaluation,
+  type CeoEvaluationAgent,
+} from "@/application/management/evaluation/ceo-evaluation/index.js";
 import { recordFinalResult } from "@/application/governance/records/final-results/final-result-records.js";
 import { resolveRecordedAssignmentPlan } from "@/application/governance/records/assignment-plans/assignment-plan-records.js";
 import {
@@ -1657,6 +1661,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       assignmentExecution,
       assignmentIntegration,
       resultReview,
+      ceoEvaluation,
+      onlySelectedWorkItems = false,
       specialistCount = 1,
       selectedIds = ["first"],
       secondDependsOnFirst = false,
@@ -1675,6 +1681,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       assignmentAgent?: PhaseBGraphOptions["assignmentPlanning"];
       assignmentIntegration?: boolean;
       resultReview?: PhaseBGraphOptions["resultReview"];
+      ceoEvaluation?: PhaseBGraphOptions["ceoEvaluation"];
+      onlySelectedWorkItems?: boolean;
     } = {}
   ) {
     mkdirSync(join(root, "docs"), { recursive: true });
@@ -1784,6 +1792,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         : `Revised ${target}`,
       dependsOn: id === "second" && secondDependsOnFirst ? ["first"] : [],
     }));
+    if (onlySelectedWorkItems)
+      workItems = workItems.filter(({ id }) => selectedIds.includes(id));
     const agent: NonNullable<
       NonNullable<PhaseBGraphOptions["workDecomposition"]>["agent"]
     > = async ({ decisions }) => ({
@@ -1806,6 +1816,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     let workItemResults;
     let finalResult;
     let reviewOutput;
+    let ceoOutput;
     if (withDelegation) {
       if (handoff?.status !== "completed")
         throw new Error(JSON.stringify(handoff));
@@ -1820,6 +1831,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         assignmentIntegration,
         workItemIntegration: assignmentIntegration,
         resultReview,
+        ceoEvaluation,
       }).invoke({ handoff });
       expect(state.handoffResult?.status).toBe("accepted");
       if (state.workDecompositionResult?.status !== "proposed")
@@ -1830,6 +1842,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       workItemResults = state.workItemResults;
       finalResult = state.finalResult;
       reviewOutput = state.resultReview;
+      ceoOutput = state.ceoEvaluation;
     } else {
       // Seed a historical decomposition to test handoff and reservation rejection.
       registerWorkDecomposition({
@@ -1844,6 +1857,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       workItemResults,
       finalResult,
       resultReview: reviewOutput,
+      ceoEvaluation: ceoOutput,
       handoff,
       decision,
       workItems,
@@ -1868,6 +1882,14 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         evidence: [{ sourceId: source.id }],
       };
     }),
+    uncertainties: [],
+  });
+
+  const proposeCompletion: CeoEvaluationAgent = async () => ({
+    action: "complete",
+    rationale: "The reviewed goal and requirements are satisfied.",
+    targets: [],
+    references: [{ kind: "finding", requirementId: "goal" }],
     uncertainties: [],
   });
 
@@ -1981,6 +2003,13 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           uncertainties: ["Required results are missing."],
         };
       });
+      const ceoAgent = vi.fn<CeoEvaluationAgent>(async (context) => {
+        expect(context.finalStatus).toBe("write-integrated");
+        expect(context.canComplete).toBe(false);
+        expect(JSON.stringify(context)).not.toContain(root);
+        expect(JSON.stringify(context)).not.toContain("diff --git");
+        return proposeCompletion(context);
+      });
       try {
         const output = await planExecutionItems(true, 5, [], paths.first, {
           codexMode: true,
@@ -1992,6 +2021,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           secondDependsOnFirst:
             mode === "dependency-pending" || (derived && !within),
           assignmentIntegration: true,
+          ...(mode === "completed" && { ceoEvaluation: { agent: ceoAgent } }),
           ...(["completed", "dependency-pending", "scope-failure"].includes(
             mode
           ) && {
@@ -2227,6 +2257,48 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         )
           throw new Error(JSON.stringify({ handoff, assignmentPlanResult }));
         const { plan } = assignmentPlanResult;
+        if (mode === "completed") {
+          expect(ceoAgent).toHaveBeenCalledOnce();
+          expect(output.ceoEvaluation).toMatchObject({
+            status: "blocked",
+            failure: "invalid-evaluation",
+          });
+          const unused = vi.fn<CeoEvaluationAgent>();
+          await expect(
+            runCeoEvaluation(
+              {
+                handoff,
+                planId: plan.id,
+                resultReview: output.resultReview!,
+                sharePaths: [...targets, "extra.ts"],
+              },
+              unused
+            )
+          ).resolves.toMatchObject({
+            status: "blocked",
+            failure: "sharing-authority",
+          });
+          await expect(
+            runCeoEvaluation(
+              {
+                handoff,
+                planId: plan.id,
+                resultReview: {
+                  ...output.resultReview!,
+                  sources: output.resultReview!.sources.map((source) =>
+                    source.level === "final"
+                      ? { ...source, digest: "0".repeat(64) }
+                      : source
+                  ),
+                },
+                sharePaths: targets,
+              },
+              unused
+            )
+          ).resolves.toMatchObject({ status: "blocked", failure: "source" });
+          expect(unused).not.toHaveBeenCalled();
+        } else expect(output.ceoEvaluation).toBeUndefined();
+
         if (
           ["completed", "dependency-pending", "scope-failure"].includes(mode)
         ) {
@@ -2522,6 +2594,20 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             failure: "artifact",
           });
           expect(unusedAgent).not.toHaveBeenCalled();
+          const unusedCeo = vi.fn<CeoEvaluationAgent>();
+          await expect(
+            runCeoEvaluation(
+              {
+                handoff,
+                planId: plan.id,
+                resultReview: output.resultReview!,
+                sharePaths: targets,
+              },
+              unusedCeo
+            )
+          ).resolves.toMatchObject({ status: "blocked", failure: "artifact" });
+          expect(unusedCeo).not.toHaveBeenCalled();
+
           withGovernanceLedger((ledger, save) => {
             const { entry } = resolveRecordedAssignmentPlan(
               ledger,
@@ -2849,10 +2935,13 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         handoff,
         finalResult,
         resultReview,
+        ceoEvaluation,
       } = await planExecutionItems(true, 2, [], "README.md", {
         codexMode: true,
         assignmentIntegration: integrates,
         ...(mode === "read-integrated" && {
+          onlySelectedWorkItems: true,
+          ceoEvaluation: { agent: proposeCompletion },
           resultReview: {
             sharePaths: ["README.md"],
             agent: satisfyWithSuppliedEvidence,
@@ -2930,6 +3019,12 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         expect(resultReview).toMatchObject({
           status: "satisfied",
           inputDigest: expect.any(String),
+        });
+      if (mode === "read-integrated")
+        expect(ceoEvaluation).toMatchObject({
+          status: "evaluated",
+          action: "complete",
+          reviewDigest: governanceRecords.governanceDigest(resultReview),
         });
       expect(specialistCalls).toHaveLength(shares ? 2 : 1);
       if (shares) {
@@ -3076,6 +3171,24 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             inputDigest: expect.any(String),
           });
           expect(unused).not.toHaveBeenCalled();
+          if (resultReview) {
+            const unusedCeo = vi.fn<CeoEvaluationAgent>();
+            await expect(
+              runCeoEvaluation(
+                {
+                  handoff,
+                  planId: assignmentPlanResult.plan.id,
+                  resultReview,
+                  sharePaths: ["README.md"],
+                },
+                unusedCeo
+              )
+            ).resolves.toMatchObject({
+              status: "blocked",
+              failure: "sharing-authority",
+            });
+            expect(unusedCeo).not.toHaveBeenCalled();
+          }
         } finally {
           clock.mockRestore();
         }
@@ -3130,6 +3243,22 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             inputDigest: expect.any(String),
           });
           expect(unused).not.toHaveBeenCalled();
+          const unusedCeo = vi.fn<CeoEvaluationAgent>();
+          await expect(
+            runCeoEvaluation(
+              {
+                handoff,
+                planId: assignmentPlanResult.plan.id,
+                resultReview: resultReview!,
+                sharePaths: ["README.md"],
+              },
+              unusedCeo
+            )
+          ).resolves.toMatchObject({
+            status: "blocked",
+            failure: "sharing-authority",
+          });
+          expect(unusedCeo).not.toHaveBeenCalled();
         }
       }
       expect(before()).toBe("Original content\n");

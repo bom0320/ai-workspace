@@ -166,7 +166,8 @@ PhaseBHandoff
   → execute-assignment-plan
   → integrate-assignments
   → integrate-work-items
-  → run-result-review (옵션) → END
+  → run-result-review (옵션)
+  → run-ceo-evaluation (옵션) → END
 ```
 
 기본 Graph는 Work Decomposition까지 실행한다. 분해 제안이 성공하고 선택 함수가 설정되면 Work Item을
@@ -227,6 +228,29 @@ Ledger 사실과 Workflow 보고를 구분해 실행 실패·의존성 대기·�
 불일치는 Ledger를 우선한다. 충돌 경로는 원본 출처와 공유 범위를 확인하며 자유 텍스트 오류는 제외한다.
 Reference 검증은 출처와 대상의 일치만 확인한다. 후속 행동은
 CEO Evaluation에서 결정한다.
+
+#### Phase B CEO Evaluation
+
+`ceoEvaluation: true` 또는 `ceoEvaluation: { agent }`는 `resultReview` 설정을 요구한다.
+Review 다음 Node에서 한 번 호출하고 결과를 `ceoEvaluation` State에 남긴 뒤 종료한다.
+
+```text
+run-result-review → run-ceo-evaluation
+  → Plan·FinalResult·Review 참조 및 현재 공유 권한 검증
+  → Context-only CEO 판단 → Action·대상·근거 검증 → ceoEvaluation → END
+```
+
+CEO에게는 승인된 목표와 방향, 등록된 업무와 실행 상태, 기존 ResultReview, 최종 통합 상태,
+공유 권한과 남은 실행 예산을 공급한다. Review에서 기록한 공유 범위 Digest를 동일 설정과 대조하고,
+현재 유효한 실행 위임·정책 및 출처별 읽기 범위를 재검증한다. Patch, Worker 출력, Ledger와 저장소
+절대 경로는 Context에 포함하지 않는다. Review는 같은 Workflow 내부 결과로 소비한다.
+`reviewDigest`는 사용한 Review 식별자이며 원본 Review의 독립적인 서명이 아니다.
+
+하나의 판단으로 `continue`, `rework`, `reassign`, `escalate`, `complete` 중 하나를 제안한다.
+Harness는 Review 근거와 대상의 소속·선행 관계, 계속 진행 가능 상태와 완료 조건을 확인한다.
+`complete`는 등록된 전체 분해 업무가 선택되어 필수 실행과 요구사항이 완료되고, 검증된
+최종 통합과 공유 가능한 근거가 있을 때만 허용한다. 승인 범위 밖의 문제만 Human 개입 후보로
+삼으며 실행 권한 부여, 재실행, Human 요청 생성 및 Delivery는 후속 단계에 속한다.
 
 #### CEO Work Decomposition
 

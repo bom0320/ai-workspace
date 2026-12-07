@@ -33,7 +33,7 @@ Application의 책임은 조직의 역할과 실행 경계에 따라 나뉜다.
 | `task-execution/` | 소비된 Write Claim으로 Worktree 실행, Scope·Verification·Artifact 처리 |
 | `integration/` | 검증된 Assignment 및 Work Item 산출물을 각각 WorkItemResult와 FinalResult로 통합 |
 
-Phase A와 Phase B의 Graph는 각 기능의 순서와 상태를 소유한다. 예전 Work Item 직접 실행 진입점은 제거했고, 기존 Work Item Source·Reservation의 Ledger 검증과 실행 예산·중복 차단은 유지한다. CEO Evaluation은 후속 기능이다.
+Phase A와 Phase B의 Graph는 각 기능의 순서와 상태를 소유한다. 예전 Work Item 직접 실행 진입점은 제거했고, 기존 Work Item Source·Reservation의 Ledger 검증과 실행 예산·중복 차단은 유지한다. CEO Evaluation은 옵션으로 조직의 다음 행동을 판단한다. 실제 후속 행동은 별도 단계에서 실행한다.
 
 
 Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 독립 Graph API로 제공된다.
@@ -145,6 +145,14 @@ State에 보존한다. 성공한 최종 통합은 의존 순서의 Work Item Dig
 분리하며 Agent 공유에는 현재 정책·위임과 명시적 공유 파일을 요구한다. 검토가 Repository 접근이나
 수정, 새 Verification 실행, 후속 행동 결정을 발생시키지는 않는다.
 [Result Review 계약과 실행 순서](workflow-architecture.md#phase-b-result-review)
+
+#### Phase B CEO Evaluation
+
+Management의 `evaluation/ceo-evaluation/`은 기존 검토 결과에 기반해 후속 행동 하나를 판단한다.
+Governance는 원본 Plan과 FinalResult, Review 참조 및 현재 공유 권한을 읽기 전용으로 확인한다.
+Graph는 판단을 Plan과 실제 Review Digest에 연결해 State에 저장한다. Reservation·Claim과 실행 예산은
+이 단계에서 변경하지 않는다.
+[CEO Evaluation 계약과 실행 순서](workflow-architecture.md#phase-b-ceo-evaluation)
 
 #### 승인 Snapshot과 선행 변경을 반영한 실행 기준
 
@@ -1244,7 +1252,7 @@ Planning의 현재 종료 처리는 단순하다. `buildTaskContract`는 데이�
 
 ### 7.6 Current Source Layout
 
-테스트는 구현 파일과 함께 배치한다. CEO Evaluation은 후속 기능이다.
+테스트는 구현 파일과 함께 배치한다. CEO Evaluation은 옵션으로 조직의 다음 행동을 판단한다. 실제 후속 행동은 별도 단계에서 실행한다.
 
 ```text
 src/

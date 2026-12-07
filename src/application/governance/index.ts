@@ -91,3 +91,7 @@ export type {
   FinalResult,
   WorkItemResultReference,
 } from "./records/final-results/model/final-result-record.js";
+export {
+  prepareCeoEvaluationContext,
+  CeoEvaluationContextError,
+} from "./records/ceo-evaluation/prepare-ceo-evaluation-context.js";

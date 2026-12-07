@@ -168,6 +168,13 @@ Assignment Coordinator가 공유 동시성 한도 아래 개별 Assignment를 �
 검증된 최종 Patch를 검토에 사용할 수 있다.
 [Result Review 입력과 검토 경계](docs/workflow-architecture.md#phase-b-result-review)
 
+### CEO Evaluation
+
+Result Review가 활성화된 Phase B Graph에서 `ceoEvaluation: true`를 설정하면 승인된 목표 안에서의
+후속 행동을 한 번 판단하고 `ceoEvaluation` State에 기록한다. CEO는 기존 Review 근거를 사용하며
+후속 업무를 실행할 권한은 별도 단계에서 발급한다.
+[CEO Evaluation의 판단 및 검증 경계](docs/workflow-architecture.md#phase-b-ceo-evaluation)
+
 ## TaskContract 예시
 
 ```json

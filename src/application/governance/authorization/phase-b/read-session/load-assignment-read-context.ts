@@ -35,11 +35,8 @@ export function loadAssignmentReadContext(
   const filesSnapshot = executionBaseCommit
     ? { ...snapshot, commitSha: executionBaseCommit }
     : snapshot;
-  const {
-    assignmentPredecessorResults,
-    workItemPredecessorResults,
-    transitiveWritePredecessorResults,
-  } = resolveAssignmentPredecessors(resolved);
+  const { assignmentPredecessorResults, workItemPredecessorResults } =
+    resolveAssignmentPredecessors(resolved);
   if (scopes.some(({ path }) => !isInspectablePath(path)))
     throw new AssignmentExecutionError("authority");
   const entries = listRepositoryFilesAtCommit(
@@ -97,9 +94,6 @@ export function loadAssignmentReadContext(
         assignmentDeliverable: assignment.deliverable,
         repositoryCommitSha: filesSnapshot.commitSha,
         assignmentPredecessorResults,
-        ...(transitiveWritePredecessorResults && {
-          transitiveWritePredecessorResults,
-        }),
         ...(workItemPredecessorResults.length && {
           workItemPredecessorResults,
         }),

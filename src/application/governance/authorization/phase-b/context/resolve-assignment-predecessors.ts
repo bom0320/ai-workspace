@@ -2,6 +2,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fingerprintExecutionArtifacts } from "@/services/artifacts/index.js";
 import type {
+  AssignmentDependencyResult,
   AssignmentPredecessorResult,
   WriteAssignmentPredecessorResult,
 } from "@/application/specialist/analysis/index.js";
@@ -49,7 +50,6 @@ function collectPredecessors(
     return {
       assignmentPredecessorResults: [],
       workItemPredecessorResults: [],
-      transitiveWritePredecessorResults: undefined,
       predecessorDigest: undefined,
       writePredecessorRecords: [],
     };
@@ -232,7 +232,7 @@ function collectPredecessors(
     if (!result) throw new AssignmentExecutionError("dependency");
     return result;
   };
-  const assignmentPredecessorResults = request
+  const directAssignmentResults = request
     ? assignmentIds.map(requiredResult)
     : [];
   const referencesFor = (results: readonly AssignmentPredecessorResult[]) =>
@@ -257,9 +257,9 @@ function collectPredecessors(
         };
       })
     : [];
-  const direct = new Set(
+  const directInvocationIds = new Set(
     [
-      ...assignmentPredecessorResults,
+      ...directAssignmentResults,
       ...workItemPredecessorResults.flatMap(
         ({ assignmentResults }) => assignmentResults
       ),
@@ -269,23 +269,40 @@ function collectPredecessors(
     (result): result is WriteAssignmentPredecessorResult =>
       result.status === "write-completed"
   );
-  const transitiveWritePredecessorResults = allWriteResults.filter(
-    ({ invocationId }) => !direct.has(invocationId)
+  const transitiveWriteResults = allWriteResults.filter(
+    ({ invocationId }) => !directInvocationIds.has(invocationId)
   );
+  const assignmentPredecessorResults: AssignmentDependencyResult[] = [
+    ...directAssignmentResults.map((result) => ({
+      ...result,
+      dependencyKind: "direct" as const,
+    })),
+    ...transitiveWriteResults.map((result) => ({
+      ...result,
+      dependencyKind: "transitive" as const,
+    })),
+  ];
   const collaboration = {
     assignmentPredecessorResults,
     workItemPredecessorResults,
-    ...(transitiveWritePredecessorResults.length && {
-      transitiveWritePredecessorResults,
-    }),
   };
+  const versionOnePayload =
+    recordedExecution?.predecessorResultVersion === 1
+      ? {
+          assignmentPredecessorResults: directAssignmentResults,
+          workItemPredecessorResults,
+          ...(transitiveWriteResults.length && {
+            transitiveWritePredecessorResults: transitiveWriteResults,
+          }),
+        }
+      : undefined;
   const readProjection = (results: AssignmentPredecessorResult[]) =>
     results.flatMap(({ status, ...result }) =>
       status === "read-completed" ? [result] : []
     );
   const historicalPayload = historical
     ? {
-        predecessorResults: readProjection(assignmentPredecessorResults),
+        predecessorResults: readProjection(directAssignmentResults),
         workItemPredecessorResults: workItemPredecessorResults.map(
           ({ workItemId, assignmentResults, digest }) => ({
             workItemId,
@@ -316,7 +333,9 @@ function collectPredecessors(
       assignmentPredecessorResults.length ||
       workItemPredecessorResults.length ||
       allWriteResults.length
-        ? governanceDigest(historicalPayload ?? collaboration)
+        ? governanceDigest(
+            historicalPayload ?? versionOnePayload ?? collaboration
+          )
         : undefined,
     writePredecessorRecords: [...writePredecessorRecords.values()],
   };

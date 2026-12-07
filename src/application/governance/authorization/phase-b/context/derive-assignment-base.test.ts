@@ -14,6 +14,7 @@ import {
   preserveExecutionChanges,
   writeExecutionResult,
 } from "@/services/artifacts/index.js";
+import { governanceDigest } from "@/services/governance-records/index.js";
 import type { AssignmentWriteRecord } from "../model/assignment-execution.js";
 import { resolveAssignmentPredecessors } from "./resolve-assignment-predecessors.js";
 import { deriveAssignmentBase } from "./derive-assignment-base.js";
@@ -175,7 +176,8 @@ it("includes a shared Write ancestor once when two Read dependencies converge", 
       snapshot,
       assignments: [
         assignment("ancestor", [], "write"),
-        assignment("left", ["ancestor"]),
+        assignment("left", ["bridge"]),
+        assignment("bridge", ["ancestor"]),
         assignment("right", ["ancestor"]),
       ],
     },
@@ -184,22 +186,67 @@ it("includes a shared Write ancestor once when two Read dependencies converge", 
         ancestor,
         read("ancestor", { task: {}, digest: "prepared" }, "prepared"),
         read("left", { decision, digest: "left" }),
+        read("bridge", { decision, digest: "bridge" }),
         read("right", { decision, digest: "right" }),
       ],
     },
   } as unknown as Parameters<typeof resolveAssignmentPredecessors>[0];
   const result = resolveAssignmentPredecessors(context);
-  expect(
-    result.assignmentPredecessorResults.map(({ assignmentId }) => assignmentId)
-  ).toEqual(["left", "right"]);
+  expect(result.assignmentPredecessorResults).toMatchObject([
+    {
+      assignmentId: "left",
+      status: "read-completed",
+      dependencyKind: "direct",
+    },
+    {
+      assignmentId: "right",
+      status: "read-completed",
+      dependencyKind: "direct",
+    },
+    {
+      assignmentId: "ancestor",
+      status: "write-completed",
+      dependencyKind: "transitive",
+    },
+  ]);
   expect(result.writePredecessorRecords.map(({ id }) => id)).toEqual([
     "ancestor",
   ]);
-  expect(
-    result.transitiveWritePredecessorResults?.map(
-      ({ assignmentId }) => assignmentId
-    )
-  ).toEqual(["ancestor"]);
+  const [left, right, inheritedWrite] = result.assignmentPredecessorResults.map(
+    ({ dependencyKind, ...execution }) => execution
+  );
+  const versionOne = resolveAssignmentPredecessors(context, {
+    predecessorResultVersion: 1,
+  } as NonNullable<Parameters<typeof resolveAssignmentPredecessors>[1]>);
+  expect(versionOne.predecessorDigest).toBe(
+    governanceDigest({
+      assignmentPredecessorResults: [left, right],
+      workItemPredecessorResults: [],
+      transitiveWritePredecessorResults: [inheritedWrite],
+    })
+  );
+  expect(versionOne.assignmentPredecessorResults).toEqual(
+    result.assignmentPredecessorResults
+  );
+  expect(result.predecessorDigest).toBe(
+    governanceDigest({
+      assignmentPredecessorResults: result.assignmentPredecessorResults,
+      workItemPredecessorResults: [],
+    })
+  );
+
+  const directWrite = resolveAssignmentPredecessors({
+    ...context,
+    assignment: {
+      ...context.assignment,
+      dependsOn: ["left", "right", "ancestor"],
+    },
+  });
+  expect(directWrite.assignmentPredecessorResults).toMatchObject([
+    { assignmentId: "left", dependencyKind: "direct" },
+    { assignmentId: "right", dependencyKind: "direct" },
+    { assignmentId: "ancestor", dependencyKind: "direct" },
+  ]);
   const mixedContext = {
     ...context,
     assignment: { ...context.assignment, workItemId: "next", dependsOn: [] },
@@ -211,9 +258,25 @@ it("includes a shared Write ancestor once when two Read dependencies converge", 
   expect(mixed.workItemPredecessorResults[0]?.assignmentResults).toMatchObject([
     { assignmentId: "ancestor", status: "write-completed" },
     { assignmentId: "left", status: "read-completed" },
+    { assignmentId: "bridge", status: "read-completed" },
     { assignmentId: "right", status: "read-completed" },
   ]);
-  expect(mixed.transitiveWritePredecessorResults).toBeUndefined();
+  expect(mixed.assignmentPredecessorResults).toEqual([]);
+  expect(
+    mixed.workItemPredecessorResults[0]?.assignmentResults.every(
+      (execution) => !("dependencyKind" in execution)
+    )
+  ).toBe(true);
+  const bothRelations = resolveAssignmentPredecessors({
+    ...mixedContext,
+    assignment: { ...mixedContext.assignment, dependsOn: ["ancestor"] },
+  });
+  expect(bothRelations.assignmentPredecessorResults).toMatchObject([
+    { assignmentId: "ancestor", dependencyKind: "direct" },
+  ]);
+  expect(bothRelations.workItemPredecessorResults).toEqual(
+    mixed.workItemPredecessorResults
+  );
   expect(mixed.writePredecessorRecords.map(({ id }) => id)).toEqual([
     "ancestor",
   ]);

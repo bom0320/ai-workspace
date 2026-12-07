@@ -431,9 +431,10 @@ Governance는 수신자의 승인 Read Scope가 선행 및 조상 요청 Scope�
 분석 Context, Planner 및 Worker가 같은 기준을 사용한다. Phase A Evidence는 파일 내용이 원본과 일치할 때만
 기존 위치 정보를 유지한다. 파생 Git 객체는 내부 `refs/ai-workspace/execution-bases/`에 보존한다.
 
-직접 의존 Assignment의 성공 결과는 `assignmentPredecessorResults`로 전달한다. 직접 의존 Work Item의
-`assignmentResults`에는 소속된 모든 Read·Write 성공 결과를 담는다. 간접 Write 결과는 직접 결과와
-겹치지 않게 전달하고, 공유 조상의 Patch는 실행 기준을 구성할 때 한 번만 재생한다.
+직접 Assignment의 Read·Write 결과와 직접 결과에 포함되지 않은 간접 Write 결과는
+`assignmentPredecessorResults`로 전달하며 `dependencyKind`로 관계를 구분한다.
+직접 의존 Work Item의 `assignmentResults`에는 소속된 모든 Read·Write 성공 결과를 담는다.
+공유 조상의 Patch는 실행 기준을 구성할 때 한 번만 재생한다.
 
 Assignment Integration은 동일 업무 내 의존 순서로 Patch를 적용하고, 외부 선행 기준 대비 Work Item 자체
 변경만 Artifact로 보존한다. Work Item Integration은 C0에서 업무들의 Patch를 의존 순서에 따라 한 번씩

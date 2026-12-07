@@ -187,9 +187,9 @@ Phase B 읽기 실행의 결과 참조는 `assignmentExecutionResult`에 기록�
 
 
 후속 Specialist와 Planner는 Governance가 검증한 선행 실행 결과를 참고 자료로 받는다.
-직접 의존 Assignment는 `assignmentPredecessorResults`에, 직접 의존 Work Item은 해당 업무의
-Read·Write 결과를 모두 포함한 `workItemPredecessorResults[].assignmentResults`에 담는다.
-직접 결과에 없는 간접 Write 결과는 `transitiveWritePredecessorResults`에 한 번만 담는다.
+`assignmentPredecessorResults`는 직접 Read·Write 결과와 추가로 필요한 간접 Write 결과를
+담으며, `dependencyKind`로 두 관계를 구분한다. 직접 의존 Work Item의 Read·Write 결과는
+해당 업무의 `workItemPredecessorResults[].assignmentResults`에 담는다.
 후속 실행은 선행 업무의 검증된 실행 기록을 사용하며 Integration 완료를 기다리지 않는다.
 
 ```text

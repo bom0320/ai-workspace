@@ -61,7 +61,7 @@ export const authorizedAssignmentReadExecutionSchema = z.strictObject({
   readScopes,
   initialReadPaths: assignmentReadRequestSchema.shape.initialReadPaths,
   predecessorDigest: digest.optional(),
-  predecessorResultVersion: z.literal(1).optional(),
+  predecessorResultVersion: z.literal([1, 2]).optional(),
   workItemPredecessorVersion: z.literal(1).optional(),
   authority: specialistAuthoritySchema.extend({
     repositoryAccess: z.literal("read"),

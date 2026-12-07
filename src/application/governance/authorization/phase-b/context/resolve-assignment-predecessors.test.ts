@@ -1,5 +1,7 @@
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { expect, it } from "vitest";
+import { authorizedAssignmentReadExecutionSchema } from "../model/assignment-execution.js";
+import { bindAssignmentReadExecution } from "../permit/bind-assignment-execution.js";
 import { resolveAssignmentPredecessors } from "./resolve-assignment-predecessors.js";
 
 it("blocks the whole decision when the predecessor's scope exceeds the recipient's", () => {
@@ -52,9 +54,10 @@ it("uses execution records for new Work Item dependencies and preserves the lega
   const snapshot = { repositoryRoot: "/repo", commitSha: "approved" };
   const readScopes = [{ kind: "file" as const, path: "README.md" }];
   const request = {
-    access: "read",
+    access: "read" as const,
+    timeoutMs: 5000,
     assignmentId: "later",
-    planId: "plan",
+    planId: "a".repeat(64),
     readScopes,
   };
   const preceding = {
@@ -69,11 +72,14 @@ it("uses execution records for new Work Item dependencies and preserves the lega
     },
   };
   const context = {
+    snapshot,
+    specialist: { id: "specialist" },
+    policyBinding: "b".repeat(64),
     workItem: { id: "after", dependsOn: ["before"] },
     assignment: { id: "later", dependsOn: [] },
     request,
     plan: {
-      id: "plan",
+      id: request.planId,
       snapshot,
       selectedWorkItemIds: ["before", "after"],
       assignments: [
@@ -85,7 +91,11 @@ it("uses execution records for new Work Item dependencies and preserves the lega
         },
       ],
     },
-    delegation: { id: "delegation" },
+    delegation: {
+      id: "delegation",
+      status: "active",
+      grant: { expiresAt: "2030-01-01T00:00:00.000Z" },
+    },
     decomposition: { workItems: [{ id: "before", dependsOn: [] }] },
     entry: { assignmentExecutions: [preceding] },
   };
@@ -131,11 +141,11 @@ it("uses execution records for new Work Item dependencies and preserves the lega
     snapshot,
     predecessorDigest: "recorded",
   } as Parameters<typeof resolveAssignmentPredecessors>[1];
-  const historicalV1 = resolve(context, {
+  const historicalExecutionReferences = resolve(context, {
     ...recordedExecution!,
     workItemPredecessorVersion: 1,
   });
-  expect(historicalV1.predecessorDigest).toBe(
+  expect(historicalExecutionReferences.predecessorDigest).toBe(
     governanceDigest({
       predecessorResults: [],
       workItemPredecessorResults: [
@@ -148,6 +158,60 @@ it("uses execution records for new Work Item dependencies and preserves the lega
       ],
     })
   );
+  const bind = (input: object) =>
+    bindAssignmentReadExecution(
+      input as Parameters<typeof bindAssignmentReadExecution>[0],
+      request,
+      "recipient"
+    );
+  const issued = bind(context);
+  expect(issued.execution).toMatchObject({
+    predecessorResultVersion: 2,
+    predecessorDigest: current.predecessorDigest,
+  });
+  const priorFormats = [
+    {
+      predecessorResultVersion: undefined,
+      predecessorDigest: historicalExecutionReferences.predecessorDigest,
+    },
+    {
+      predecessorResultVersion: 1,
+      predecessorDigest: current.predecessorDigest,
+    },
+    {
+      predecessorResultVersion: 2,
+      predecessorDigest: current.predecessorDigest,
+    },
+  ] as const;
+  for (const format of priorFormats) {
+    const execution = authorizedAssignmentReadExecutionSchema.parse({
+      ...issued.execution,
+      ...format,
+    });
+    const binding = governanceDigest({ request, execution });
+    const rebound = bind({
+      ...context,
+      entry: {
+        assignmentExecutions: [
+          preceding,
+          {
+            id: "recipient",
+            request,
+            delegationId: "delegation",
+            execution,
+            binding,
+          },
+        ],
+      },
+    });
+    expect(rebound).toEqual({ execution, binding });
+  }
+  expect(
+    authorizedAssignmentReadExecutionSchema.safeParse({
+      ...issued.execution,
+      predecessorResultVersion: 3,
+    }).success
+  ).toBe(false);
   const restored = resolve(
     {
       ...context,
@@ -158,7 +222,7 @@ it("uses execution records for new Work Item dependencies and preserves the lega
             delegationId: "delegation",
             digest: "legacy-integration-digest",
             result: {
-              planId: "plan",
+              planId: "a".repeat(64),
               workItemId: "before",
               status: "read-integrated",
             },

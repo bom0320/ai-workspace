@@ -2005,9 +2005,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                         taskContractBinding: expect.any(String),
                       },
                     ]);
-                    expect(
-                      context.transitiveWritePredecessorResults
-                    ).toBeUndefined();
+                    expect(context.assignmentPredecessorResults).toEqual([]);
+                    expect(context).not.toHaveProperty(
+                      "transitiveWritePredecessorResults"
+                    );
                   }
                   response = {
                     recommendation: "Retain the existing section",
@@ -2057,6 +2058,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                       {
                         assignmentId: "edit-first",
                         status: "write-completed",
+                        ...(within && { dependencyKind: "direct" }),
                         task: { allowedPaths: [paths.first] },
                         evidence: {
                           changedPaths: [paths.first],
@@ -2065,9 +2067,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                         workerOutput: "withheld-unscoped",
                       },
                     ]);
-                    expect(
-                      context.assignmentDetail.transitiveWritePredecessorResults
-                    ).toBeUndefined();
+                    expect(context.assignmentDetail).not.toHaveProperty(
+                      "transitiveWritePredecessorResults"
+                    );
                   }
                   if (mode === "read-to-write" && path === paths.first)
                     expect(
@@ -2075,6 +2077,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                     ).toMatchObject([
                       {
                         assignmentId: "review",
+                        dependencyKind: "direct",
                         resultDigest: expect.any(String),
                         decision: {
                           recommendation: "Retain the existing section",
@@ -2149,6 +2152,17 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         expect(records).toHaveLength(
           mode === "dependency-pending" ? 3 : mode === "write-to-read" ? 4 : 5
         );
+        const predecessorAuthorizations = records.filter(
+          ({ execution }) => "predecessorDigest" in execution
+        );
+        expect(predecessorAuthorizations).toHaveLength(
+          derived || mode === "read-to-write" ? 1 : 0
+        );
+        for (const { execution } of predecessorAuthorizations)
+          expect(execution).toMatchObject({
+            predecessorResultVersion: 2,
+            predecessorDigest: expect.any(String),
+          });
         expect(records.every(({ claimedAt }) => claimedAt)).toBe(true);
         expect(peakCalls).toBe(2);
         expect(
@@ -2703,7 +2717,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           ]);
         else
           expect(context.assignmentPredecessorResults).toMatchObject([
-            reference,
+            { ...reference, dependencyKind: "direct" },
           ]);
       }
       expect(specialistCalls[0]).toContain("read-only");

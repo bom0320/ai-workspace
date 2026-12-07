@@ -25,9 +25,8 @@ export type CollaborativeSpecialistContext = SpecialistContext & {
     deliverable: string;
   };
   assignmentDeliverable: string;
-  assignmentPredecessorResults: AssignmentPredecessorResult[];
+  assignmentPredecessorResults: AssignmentDependencyResult[];
   workItemPredecessorResults?: WorkItemPredecessorResult[];
-  transitiveWritePredecessorResults?: WriteAssignmentPredecessorResult[];
 };
 
 export type WorkItemPredecessorResult = {
@@ -38,6 +37,10 @@ export type WorkItemPredecessorResult = {
 
 export type AssignmentPredecessorResult =
   ReadAssignmentPredecessorResult | WriteAssignmentPredecessorResult;
+
+export type AssignmentDependencyResult =
+  | (AssignmentPredecessorResult & { dependencyKind: "direct" })
+  | (WriteAssignmentPredecessorResult & { dependencyKind: "transitive" });
 
 export type ReadAssignmentPredecessorResult = {
   status: "read-completed";

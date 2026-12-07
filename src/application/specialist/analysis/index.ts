@@ -8,6 +8,7 @@ export { agentDecisionSchema } from "./protocol/decision.js";
 export { analyzeAssignment } from "./agent/analyze-specialist.js";
 export { validateDecisionEvidence } from "./flow/validation/validate-evidence.js";
 export type {
+  AssignmentDependencyResult,
   AssignmentPredecessorResult,
   CollaborativeSpecialistContext,
   ReadAssignmentPredecessorResult,

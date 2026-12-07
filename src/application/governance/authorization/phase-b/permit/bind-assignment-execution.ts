@@ -46,7 +46,8 @@ export function bindAssignmentReadExecution(
       predecessorDigest,
       ...((!recordedExecution ||
         recordedExecution.predecessorResultVersion) && {
-        predecessorResultVersion: 1,
+        predecessorResultVersion:
+          recordedExecution?.predecessorResultVersion ?? 2,
       }),
     }),
     id,

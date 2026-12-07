@@ -1,3 +1,9 @@
+import { getStaffingSystemPolicy } from "@/application/governance/index.js";
+import {
+  assessAnalysis,
+  type AssessmentAgent,
+} from "@/application/management/decision-support/analysis-review/index.js";
+import { assertCurrentAnalysis } from "@/application/governance/records/analysis/analysis-provenance.js";
 import type {
   PhaseANodeInput,
   PhaseANodeOutput,
@@ -10,27 +16,71 @@ import {
   refinementBasis,
 } from "../refinement-state.js";
 
-export function prepareRefinementNode(
-  state: PhaseANodeInput<"prepare-refinement">
-): PhaseANodeOutput<"prepare-refinement"> {
+export async function prepareRefinementNode(
+  state: PhaseANodeInput<"prepare-refinement">,
+  delegatedOnly: boolean,
+  agent?: AssessmentAgent
+): Promise<PhaseANodeOutput<"prepare-refinement">> {
+  const denied = (reason: string): PhaseANodeOutput<"prepare-refinement"> => ({
+    analysisRefinement: { status: "denied", reason },
+  });
   try {
     if (
       state.analysisAssessment?.status !== "refinement-required" ||
       state.approvalResult?.status !== "approved"
     )
       throw new Error("Missing verified Assessment or initial Scope.");
-    const basis = refinementBasis(state);
-    const result = prepareAnalysisRefinement(
-      state.approvalResult.scope.id,
-      basis.context,
-      basis.invocationIds,
-      basis.assessment
-    );
-    if (result.status === "proposal-required")
-      return refinementApproval(
-        result.proposal,
-        approveRefinementProposal(result.proposal, basis)
+    const { id: scopeId, snapshot } = state.approvalResult.scope;
+    let basis = refinementBasis(state);
+    const prepare = () =>
+      prepareAnalysisRefinement(
+        scopeId,
+        basis.context,
+        basis.invocationIds,
+        basis.assessment
       );
+    let result = prepare();
+    let revised = false;
+    if (result.status === "proposal-required") {
+      const approval = approveRefinementProposal(result.proposal, basis);
+      if (!delegatedOnly || approval.status !== "approval-required")
+        return refinementApproval(result.proposal, approval);
+
+      // The proposal passed current policy and provenance validation but
+      // requires direct approval. Give the existing assessor one correction.
+      const policy = getStaffingSystemPolicy(snapshot.repositoryRoot, true);
+      if (policy.status !== "ready" || !policy.assignmentConstraints)
+        return denied("Refinement requires a current Human Delegation.");
+      const limits = assertCurrentAnalysis(
+        scopeId,
+        basis.context,
+        basis.invocationIds
+      );
+      const assessment = await assessAnalysis(basis.context, limits, agent, {
+        delegatedRefinement: policy.assignmentConstraints,
+        previousRefinement: basis.assessment,
+        refinementFeedback:
+          "Previous refinement exceeded the delegation. Address the existing gap using covered analysis or report that it is blocked.",
+      });
+      if (assessment.status !== "refinement-required")
+        return denied(
+          "The unresolved analysis gap could not be addressed within the current Human Delegation."
+        );
+      basis = { ...basis, assessment };
+      revised = true;
+      result = prepare();
+      if (result.status === "proposal-required") {
+        const approval = approveRefinementProposal(result.proposal, basis);
+        if (approval.status === "approval-required")
+          return denied(
+            "Refinement exceeds the current Human Delegation. Direct approval is disabled."
+          );
+        return {
+          ...refinementApproval(result.proposal, approval),
+          analysisAssessment: assessment,
+        };
+      }
+    }
     const assignments = result.round.requests.map(({ assignmentId }) => {
       const match = state.analysisRepresentatives?.find(
         ({ assignment }) => assignment.assignmentId === assignmentId
@@ -38,7 +88,10 @@ export function prepareRefinementNode(
       if (!match) throw new Error("Missing approved Assignment.");
       return match.assignment;
     });
-    return beginBatch(result.round, assignments);
+    return {
+      ...beginBatch(result.round, assignments),
+      ...(revised && { analysisAssessment: basis.assessment }),
+    };
   } catch {
     return {
       analysisRefinement: {

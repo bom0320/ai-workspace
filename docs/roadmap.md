@@ -263,6 +263,12 @@ schema는 해당 단계에서 정한다. 새 abstraction이나 조직 역할을 
 실행 중 의존 후보 확인, 권한 검증, Context 및 ExecutionBase 구성의 호출 관계는
 [Phase B Execution 내부 구조](workflow-architecture.md#phase-b-execution-내부-구조)를 참조한다.
 
+### Human Governance & Autonomy — Phase A
+
+기본 실행은 현재 HumanDelegation 안에서 Staffing과 Refinement를 진행한다. 위임 밖 제안은 제한된
+수정 기회 뒤 승인 범위를 충족하지 못하면 종료한다. 직접 Staffing·Refinement 승인은 호출자가
+`analysisApproval: "allow-direct"`를 명시한 경우에만 사용한다. 최종 방향 및 실행 위임의 공동 Human 승인은 유지한다.
+
 ### Step 4.1 Result Review
 
 전체 실행·통합 결과를 한 번 검토하고 Plan·입력 Digest에 연결된 `resultReview`를 Phase B State에 반환한다.

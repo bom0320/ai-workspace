@@ -64,6 +64,7 @@ import type {
 } from "@/application/management/allocation/analysis-assignment/index.js";
 function createPhaseAGraph(options: Parameters<typeof createGraph>[0] = {}) {
   return createGraph({
+    analysisApproval: "allow-direct",
     assessmentAgent: async ({ decisions }) => ({
       status: "sufficient",
       reason: "Verified analysis supports this direction.",
@@ -93,6 +94,7 @@ type StaffingCheckpointOptions = Omit<
 > &
   StaffingConfirmationOptions & {
     repositoryPath: string;
+    analysisApproval?: "delegated-only" | "allow-direct";
   };
 
 type StaffingCheckpointResult =
@@ -428,6 +430,94 @@ describe("Real Staffing and Governance composition", () => {
     expect(options.confirmApproval).not.toHaveBeenCalled();
     expect(issuanceCount()).toBe(1);
   });
+  it.each(["missing", "expired", "revoked", "policy-version"] as const)(
+    "blocks default autonomous Staffing before calling the CEO (%s delegation)",
+    async (mode) => {
+      configure();
+      if (mode !== "missing") delegate();
+      if (mode === "expired")
+        vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 86400000);
+      if (mode === "revoked")
+        configureHumanDelegation(
+          root,
+          null,
+          accept(configureHumanDelegation(root, null))
+        );
+      if (mode === "policy-version") {
+        system.maxAgentInvocations++;
+        configure();
+      }
+      const agent = vi.fn();
+      const confirmApproval = vi.fn();
+      try {
+        const state = await createGraph({ agent, confirmApproval }).invoke(
+          {
+            goal: options.goal,
+            repositoryPath: root,
+          },
+          { configurable: { thread_id: "autonomous-no-delegation" } }
+        );
+        expect(state.policyLookup).toMatchObject({
+          status: "denied",
+          reason: expect.stringContaining("Delegation"),
+        });
+        expect(agent).not.toHaveBeenCalled();
+        expect(confirmApproval).not.toHaveBeenCalled();
+        expect(issuanceCount()).toBe(0);
+      } finally {
+        if (mode === "expired") vi.mocked(Date.now).mockRestore();
+      }
+    }
+  );
+
+  it.each(["revised", "exhausted", "policy-invalid"] as const)(
+    "enforces the autonomous Staffing proposal envelope (%s)",
+    async (mode) => {
+      system.maxAgentInvocations = 3;
+      configure();
+      delegate(1);
+      const covered = { ...draft, budget: { maxAgentInvocations: 1 } };
+      const proposal = {
+        ...draft,
+        budget: { maxAgentInvocations: mode === "policy-invalid" ? 4 : 2 },
+      };
+      const agent = vi
+        .fn<CEOStaffingAgent>()
+        .mockResolvedValueOnce({ type: "propose", draft: proposal })
+        .mockImplementation(async (context) => {
+          expect(context.goal).toEqual(options.goal);
+          expect(context.assignmentFeedback).toContain("delegated");
+          expect(context.previousDraft).toEqual(proposal);
+          return {
+            type: "propose",
+            draft: mode === "revised" ? covered : proposal,
+          };
+        });
+      const confirmApproval = vi.fn();
+      const result = await inspectStaffingCheckpoint({
+        ...options,
+        analysisApproval: "delegated-only",
+        maxRounds: 2,
+        agent,
+        confirmApproval,
+      });
+      expect(confirmApproval).not.toHaveBeenCalled();
+      expect(agent).toHaveBeenCalledTimes(mode === "policy-invalid" ? 1 : 2);
+      if (mode === "revised")
+        expect(result).toMatchObject({
+          status: "approved",
+          approval: { source: { type: "human-delegation" } },
+        });
+      else
+        expect(result).toMatchObject({
+          status: "failed",
+          failure:
+            mode === "exhausted" ? "delegation-scope" : "policy-validation",
+        });
+      expect(issuanceCount()).toBe(mode === "revised" ? 1 : 0);
+    }
+  );
+
   it("inspects Context before finalizing and approving without restarting the run", async () => {
     configure();
     delegate();
@@ -1038,7 +1128,12 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     );
     const graph = createPhaseAGraph({
       ...options,
-      ...(normalWorkflow ? { directionApproval: undefined } : {}),
+      ...(normalWorkflow
+        ? {
+            directionApproval: undefined,
+            analysisApproval: "delegated-only" as const,
+          }
+        : {}),
       confirmDirection,
       executionDelegationProposalAgent,
     });
@@ -1142,6 +1237,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "pending",
     "budget",
     "partial",
+    "revision-covered",
+    "revision-blocked",
   ] as const)("runs governed Analysis Refinement for %s", async (mode) => {
     mkdirSync(join(root, "docs"));
     writeFileSync(join(root, "docs", "note.txt"), "Additional context\n");
@@ -1162,7 +1259,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     );
     draft.budget.maxAgentInvocations = maxInvocations;
     configure();
-    if (mode === "human" || mode === "pending") delegate();
+    if (mode === "human" || mode === "pending" || mode.startsWith("revision-"))
+      delegate();
     else
       delegate(
         Math.max(2, maxInvocations),
@@ -1194,6 +1292,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         : mode === "addition" ||
             mode === "human" ||
             mode === "pending" ||
+            mode.startsWith("revision-") ||
             mode === "partial"
           ? {
               kind: "specialist-addition",
@@ -1235,9 +1334,33 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               ]
             : [change],
       });
+    if (mode === "revision-covered")
+      assessmentAgent.mockImplementationOnce(async (input) => {
+        expect(input.refinementFeedback).toContain("exceeded");
+        expect(input.previousRefinement?.status).toBe("refinement-required");
+        expect(input.delegatedRefinement?.allowedSpecialistIds).toEqual([
+          "frontend",
+        ]);
+        return {
+          status: "refinement-required",
+          reason: "Use the approved specialist",
+          sources,
+          changes: [
+            {
+              kind: "re-evaluation",
+              specialistId: "frontend",
+              reason: "Recheck the original evidence",
+            },
+          ],
+        };
+      });
     const confirmApproval = vi.fn(accept);
     const graph = createPhaseAGraph({
       ...options,
+      analysisApproval:
+        mode === "human" || mode === "pending"
+          ? "allow-direct"
+          : "delegated-only",
       assessmentAgent,
       confirmApproval: mode === "pending" ? undefined : confirmApproval,
       confirmDirection: (request) =>
@@ -1248,6 +1371,14 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       { goal: options.goal, repositoryPath: root },
       config
     );
+    if (mode === "revision-blocked") {
+      expect(state.analysisRefinement).toMatchObject({ status: "denied" });
+      expect(state.synthesisResult).toBeUndefined();
+      expect(assessmentAgent).toHaveBeenCalledTimes(2);
+      expect(confirmApproval).not.toHaveBeenCalled();
+      expect(reservations()).toHaveLength(1);
+      return;
+    }
     if (mode === "partial") {
       const records = reservations();
       expect(records).toHaveLength(3);
@@ -1272,7 +1403,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       return;
     }
     expect(confirmApproval).toHaveBeenCalledTimes(mode === "human" ? 1 : 0);
-    expect(assessmentAgent).toHaveBeenCalledTimes(2);
+    expect(assessmentAgent).toHaveBeenCalledTimes(
+      mode === "revision-covered" ? 3 : 2
+    );
     expect(options.agent).toHaveBeenCalledTimes(1);
     const records = reservations();
     expect(records).toHaveLength(2);
@@ -1281,8 +1414,12 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         ({ claimedAt, decisionDigest }) => claimedAt && decisionDigest
       )
     ).toBe(true);
-    expect(records[1].scopeId === records[0].scopeId).toBe(mode === "reuse");
-    expect(issuanceCount()).toBe(mode === "reuse" ? 1 : 2);
+    expect(records[1].scopeId === records[0].scopeId).toBe(
+      mode === "reuse" || mode === "revision-covered"
+    );
+    expect(issuanceCount()).toBe(
+      mode === "reuse" || mode === "revision-covered" ? 1 : 2
+    );
     const review = state.directionReview!;
     expect(review).toBeDefined();
     expect(review.analysisInvocationIds).toEqual(
@@ -1361,8 +1498,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "direction-only",
     "invalid-confirmation",
     "policy-changed",
+    "approve",
     "revision",
   ] as const)("enforces normal Phase A completion for %s", async (mode) => {
+    const confirmAnalysis = vi.fn();
+    options.confirmApproval = confirmAnalysis;
     const version = configureExecutionPolicy();
     const confirm = vi.fn(
       mode === "invalid-confirmation"
@@ -1426,12 +1566,14 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     expect(final.phaseACompletion?.status).toBe(
       mode === "direction-only"
         ? "incomplete"
-        : mode === "revision"
+        : mode === "revision" || mode === "approve"
           ? "completed"
           : mode === "policy-changed"
             ? "blocked"
             : "denied"
     );
+    expect(confirmAnalysis).not.toHaveBeenCalled();
+    if (mode === "approve") expect(confirm).toHaveBeenCalledOnce();
     if (mode === "direction-only") expect(confirm).not.toHaveBeenCalled();
   });
 

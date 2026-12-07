@@ -1,10 +1,10 @@
 import { requireCurrentSystemRecord } from "../../../policy/staffing/validate-staffing-policy.js";
 import type { InspectedFile } from "@/contracts/repository/inspected-file.js";
 import { readCurrentStaffingDelegation } from "../delegation/validate-delegation-configuration.js";
-import { isContextPathAllowed } from "@/services/repository-inspection/index.js";
 import { realpathSync } from "node:fs";
 import {
   validateStaffingProposal,
+  coversStaffingDelegation,
   type StaffingProposal,
 } from "@/application/management/allocation/analysis-assignment/index.js";
 import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
@@ -43,19 +43,7 @@ export function evaluateDelegationCoverage(
 ): "delegated" | "direct" {
   const input = readCurrentStaffingDelegation(repository, now);
   if (!input) return "direct";
-  const automaticContext = { allowedScopes: input.delegatedContextScopes };
-  const withinDelegatedScope =
-    proposal.budget.maxAgentInvocations <= input.maxAgentInvocations &&
-    (proposal.refinement ||
-      (proposal.budget.maxTotalAnalysisInvocations ??
-        proposal.budget.maxAgentInvocations) <=
-        (input.maxTotalAnalysisInvocations ?? input.maxAgentInvocations)) &&
-    proposal.assignments.every(
-      (assignment) =>
-        input.allowedSpecialistIds.includes(assignment.specialistId) &&
-        assignment.contextPaths.every((path) =>
-          isContextPathAllowed(path, automaticContext)
-        )
-    );
-  return withinDelegatedScope ? "delegated" : "direct";
+  return coversStaffingDelegation(proposal, input, !!proposal.refinement)
+    ? "delegated"
+    : "direct";
 }

@@ -55,8 +55,9 @@ Governance가 검증한 필수 Assignment 실행 결과로 해제한다. Integra
 
 `createPhaseAGraph()`는 기본적으로 방향과 실행 위임의 동시 승인까지 진행한다. 방향 단독 승인이 필요한 경우
 `directionApproval: "direction-only"`를 선택한다. 이 방식은 같은 분석·승인 경계를 거치며 완료된 Phase B Handoff를 발급하지 않는다.
-Staffing·Refinement 승인이 필요할 때는 동일한 Human 확인 콜백을 사용한다. 콜백이 없으면 승인 필요 상태에서
-종료하고, 거절이나 정책 검증 실패 후에는 실행을 진행하지 않는다. 방향 검토는 동일한 Graph 인스턴스와
+Phase A의 기본 `analysisApproval: "delegated-only"`는 현재 유효한 Human 위임을 요구한다.
+Staffing과 Refinement는 위임 범위 안에서 진행하고, 범위 안에서 해결할 수 없으면 중단한다.
+`analysisApproval: "allow-direct"`를 명시한 호출만 Staffing·Refinement의 직접 승인 콜백을 사용할 수 있다. 방향 검토는 동일한 Graph 인스턴스와
 `configurable.thread_id`에서 Interrupt / Resume를 사용한다. Resume action의 Review ID·Binding과 실제 Human Receipt를 검증한다.
 
 현재 GoalSpec / TaskContract와 Decision model / protocol 또는 Graph State의 존재를 durable execution으로 설명하지 않는다. Graph State는 실행 데이터이며 Governance Ledger를 대체하지 않는다. 범용 기능과 실행 모델 변경은 Project Direction의 Design Decision Filter로 평가한다.

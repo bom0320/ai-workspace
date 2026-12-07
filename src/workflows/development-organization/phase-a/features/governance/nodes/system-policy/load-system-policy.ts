@@ -5,7 +5,8 @@ import type {
 import { getStaffingSystemPolicy } from "@/application/governance/index.js";
 
 export function loadSystemPolicy(
-  state: PhaseANodeInput<"load-system-policy">
+  state: PhaseANodeInput<"load-system-policy">,
+  delegatedOnly: boolean
 ): PhaseANodeOutput<"load-system-policy"> {
   // 1. Check Repository Path
   if (!state.repositoryPath?.trim()) {
@@ -37,7 +38,9 @@ export function loadSystemPolicy(
 
   // 2. Load Human-approved System Policy
   // Always consult Governance; caller-supplied State cannot establish trust.
-  const policyLookup = getStaffingSystemPolicy(state.repositoryPath);
+  const policyLookup = delegatedOnly
+    ? getStaffingSystemPolicy(state.repositoryPath, true)
+    : getStaffingSystemPolicy(state.repositoryPath);
 
   // 3. Return Policy Lookup Result
   // Replace the whole result so a denial cannot retain stale successful policy data.

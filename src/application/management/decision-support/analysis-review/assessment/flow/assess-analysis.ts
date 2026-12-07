@@ -3,6 +3,7 @@ import { assessWithCodex } from "../ceo/assess-with-codex.js";
 import {
   assessmentAgentInputSchema,
   type AssessmentAgent,
+  type AssessmentAgentInput,
 } from "../protocol/assessment.js";
 import {
   assessmentResultSchema,
@@ -16,10 +17,18 @@ import {
 export async function assessAnalysis(
   input: AssessmentInput,
   limits: AssessmentLimits,
-  agent: AssessmentAgent = assessWithCodex
+  agent: AssessmentAgent = assessWithCodex,
+  delegation?: Pick<
+    AssessmentAgentInput,
+    "delegatedRefinement" | "refinementFeedback" | "previousRefinement"
+  >
 ): Promise<AssessmentResult> {
   try {
-    const basis = assessmentAgentInputSchema.parse({ ...input, limits });
+    const basis = assessmentAgentInputSchema.parse({
+      ...input,
+      limits,
+      ...delegation,
+    });
     const result = assessmentResultSchema.parse(
       await agent(structuredClone(basis))
     );

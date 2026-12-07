@@ -37,6 +37,7 @@ import {
 export type PhaseAGraphOptions = StaffingExecutionOptions &
   StaffingConfirmationOptions &
   DirectionConfirmationOptions & {
+    analysisApproval?: "delegated-only" | "allow-direct";
     directionApproval?: "joint" | "direction-only";
     synthesis?: RunSynthesisOptions;
     executionDelegationProposalAgent?: ExecutionDelegationProposalAgent;
@@ -44,21 +45,28 @@ export type PhaseAGraphOptions = StaffingExecutionOptions &
   };
 
 export function createPhaseAGraph(options: PhaseAGraphOptions = {}) {
+  const delegatedOnly = options.analysisApproval !== "allow-direct";
   const requireHandoff = options.directionApproval !== "direction-only";
 
   // 1. Register Workflow Nodes
   const graph = new StateGraph(phaseAState)
-    .addNode("load-system-policy", loadSystemPolicy)
-    .addNode("run-staffing", createRunStaffingNode(options))
-    .addNode("evaluate-staffing-approval", evaluateStaffingApproval)
+    .addNode("load-system-policy", (state) =>
+      loadSystemPolicy(state, delegatedOnly)
+    )
+    .addNode("run-staffing", createRunStaffingNode(options, delegatedOnly))
+    .addNode("evaluate-staffing-approval", (state) =>
+      evaluateStaffingApproval(state, delegatedOnly)
+    )
     .addNode("preflight-specialist-decisions", preflightSpecialistDecisionsNode)
     .addNode("execute-next-specialist", executeNextSpecialist)
     .addNode("compare-specialist-decisions", compareSpecialistDecisions)
     .addNode(
       "assess-analysis",
-      createAssessAnalysisNode(options.assessmentAgent)
+      createAssessAnalysisNode(options.assessmentAgent, delegatedOnly)
     )
-    .addNode("prepare-refinement", prepareRefinementNode)
+    .addNode("prepare-refinement", (state) =>
+      prepareRefinementNode(state, delegatedOnly, options.assessmentAgent)
+    )
     .addNode(
       "run-ceo-synthesis",
       createRunCEOSynthesisNode(options.synthesis, {
@@ -104,7 +112,7 @@ export function createPhaseAGraph(options: PhaseAGraphOptions = {}) {
   graph.addConditionalEdges(
     "prepare-refinement",
     (state) =>
-      state.analysisRefinement?.status === "approval-required"
+      !delegatedOnly && state.analysisRefinement?.status === "approval-required"
         ? "confirm-refinement"
         : state.analysisRefinement?.status === "ready"
           ? "execute-next-specialist"
@@ -122,7 +130,7 @@ export function createPhaseAGraph(options: PhaseAGraphOptions = {}) {
   graph.addConditionalEdges(
     "evaluate-staffing-approval",
     (state) =>
-      state.approvalResult?.status === "approval-required"
+      !delegatedOnly && state.approvalResult?.status === "approval-required"
         ? "confirm-staffing-approval"
         : routeAfterStaffingApproval(state),
     ["confirm-staffing-approval", "preflight-specialist-decisions", END]

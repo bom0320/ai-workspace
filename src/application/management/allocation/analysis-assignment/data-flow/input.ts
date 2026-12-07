@@ -8,6 +8,7 @@ export type RunStaffingOptions = {
   systemPolicy: StaffingSystemPolicy;
   assignmentConstraints?: StaffingAssignmentConstraints;
   maxRounds: number;
+  checkDelegation?: () => boolean;
   timeoutMs?: number;
   agent?: CEOStaffingAgent;
 };

@@ -171,7 +171,7 @@ export function prepareProposalInput(options: RunStaffingOptions) {
     throw new ProposalPolicyError(
       "Supply operating conditions only through systemPolicy."
     );
-  const { agent, ...input } = options;
+  const { agent, checkDelegation, ...input } = options;
   const captured = structuredClone(input);
   const systemPolicy = staffingSystemPolicySchema.parse(captured.systemPolicy);
   validateContextAccessPolicy(systemPolicy.contextAccessPolicy);
@@ -189,6 +189,33 @@ export function prepareProposalInput(options: RunStaffingOptions) {
     maxRounds: captured.maxRounds,
     timeoutMs: captured.timeoutMs,
     agent,
+    checkDelegation,
   };
   return { runOptions, systemPolicy };
+}
+
+// System Policy validation remains independent. Only a valid Proposal outside
+// this narrower envelope may be revised in the autonomous staffing loop.
+export function coversStaffingDelegation(
+  proposal: Pick<StaffingDraft, "budget" | "assignments">,
+  constraints: NonNullable<RunStaffingOptions["assignmentConstraints"]>,
+  refinement = false
+): boolean {
+  return (
+    proposal.budget.maxAgentInvocations <= constraints.maxAgentInvocations &&
+    (refinement ||
+      (proposal.budget.maxTotalAnalysisInvocations ??
+        proposal.budget.maxAgentInvocations) <=
+        (constraints.maxTotalAnalysisInvocations ??
+          constraints.maxAgentInvocations)) &&
+    proposal.assignments.every(
+      ({ specialistId, contextPaths }) =>
+        constraints.allowedSpecialistIds.includes(specialistId) &&
+        contextPaths.every((path) =>
+          isContextPathAllowed(path, {
+            allowedScopes: constraints.delegatedContextScopes,
+          })
+        )
+    )
+  );
 }

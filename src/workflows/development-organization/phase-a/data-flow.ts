@@ -94,6 +94,7 @@ export const phaseADataFlow = {
       "approvalResult",
     ],
     output: [
+      "analysisAssessment",
       "analysisRefinement",
       "preparedSpecialistRequests",
       "synthesisAssignments",

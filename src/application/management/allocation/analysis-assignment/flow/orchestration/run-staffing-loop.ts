@@ -17,9 +17,13 @@ import {
   type DiscoverStaffingContextOptions,
 } from "../inspection/discover-context.js";
 
+import { assertContextBudget } from "../inspection/context-policy.js";
 import type { StaffingContextState } from "../../model/state.js";
 export type StaffingLoopOptions = DiscoverStaffingContextOptions &
-  Pick<RunStaffingOptions, "maxRounds" | "timeoutMs" | "agent">;
+  Pick<
+    RunStaffingOptions,
+    "maxRounds" | "timeoutMs" | "agent" | "checkDelegation"
+  >;
 
 type StaffingLoopResult =
   | Exclude<StaffingRunResult, { status: "proposed" }>
@@ -40,7 +44,10 @@ const callLimitsSchema = z
 type Failure = Extract<StaffingRunResult, { status: "failed" }>["failure"];
 
 export async function runStaffingLoop(
-  options: StaffingLoopOptions
+  options: StaffingLoopOptions,
+  checkProposal?: (
+    candidate: Extract<StaffingLoopResult, { status: "proposed" }>
+  ) => Extract<StaffingRunResult, { status: "failed" }> | undefined
 ): Promise<StaffingLoopResult> {
   let rounds = 0;
   const fail = (
@@ -70,11 +77,19 @@ export async function runStaffingLoop(
     );
   }
   let state = discovery.state;
-  const agent: CEOStaffingAgent =
-    options.agent ??
-    ((context) => runCodexCEO(context, { timeoutMs: limits.data.timeoutMs }));
-
+  const deadline = options.checkDelegation
+    ? Date.now() + (limits.data.timeoutMs ?? 15 * 60_000)
+    : undefined;
+  let assignmentFeedback: string | undefined;
+  let previousDraft: StaffingDraft | undefined;
   while (rounds < limits.data.maxRounds) {
+    if (options.checkDelegation && !options.checkDelegation())
+      return fail(
+        "delegation-unavailable",
+        "The Staffing delegation is no longer current."
+      );
+    if (deadline !== undefined && deadline <= Date.now())
+      return fail("timeout", "CEO Staffing exhausted its time limit.");
     try {
       assertRepositoryMatchesSnapshot(state.snapshot);
     } catch {
@@ -86,7 +101,11 @@ export async function runStaffingLoop(
 
     let context;
     try {
-      context = createStaffingContext(state);
+      context = {
+        ...createStaffingContext(state),
+        ...(assignmentFeedback && { assignmentFeedback, previousDraft }),
+      };
+      if (assignmentFeedback) assertContextBudget(context);
     } catch {
       return fail(
         "discovery",
@@ -96,8 +115,32 @@ export async function runStaffingLoop(
 
     let output: unknown;
     rounds += 1;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      output = await agent(context);
+      const timeoutMs =
+        deadline === undefined
+          ? limits.data.timeoutMs
+          : Math.max(1, deadline - Date.now());
+      const agent: CEOStaffingAgent =
+        options.agent ?? ((input) => runCodexCEO(input, { timeoutMs }));
+      output =
+        deadline === undefined
+          ? await agent(context)
+          : await Promise.race([
+              agent(context),
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(
+                  () =>
+                    reject(
+                      new CodexCEOError(
+                        "timeout",
+                        "CEO Staffing exhausted its time limit."
+                      )
+                    ),
+                  timeoutMs
+                );
+              }),
+            ]);
     } catch (error) {
       if (error instanceof CodexCEOError)
         return fail(error.failure, error.message);
@@ -107,6 +150,8 @@ export async function runStaffingLoop(
           "CEO response failed the staffing decision schema."
         );
       return fail("agent-process", "CEO staffing agent failed.");
+    } finally {
+      clearTimeout(timer);
     }
 
     // Required even for the final propose/escalate response. Also checked before
@@ -126,8 +171,29 @@ export async function runStaffingLoop(
         "CEO response failed the staffing decision schema."
       );
     const decision = parsed.data;
-    if (decision.type === "propose")
-      return { status: "proposed", draft: decision.draft, rounds, state };
+    if (decision.type === "propose") {
+      if (options.checkDelegation && !options.checkDelegation())
+        return fail(
+          "delegation-unavailable",
+          "The Staffing delegation is no longer current."
+        );
+      const candidate = {
+        status: "proposed" as const,
+        draft: decision.draft,
+        rounds,
+        state,
+      };
+      const rejection = checkProposal?.(candidate);
+      if (!rejection) return candidate;
+      if (
+        rejection.failure !== "delegation-scope" ||
+        rounds === limits.data.maxRounds
+      )
+        return rejection;
+      assignmentFeedback = rejection.reason;
+      previousDraft = decision.draft;
+      continue;
+    }
     if (decision.type === "escalate")
       return {
         status: "escalated",

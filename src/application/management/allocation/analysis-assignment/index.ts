@@ -38,3 +38,4 @@ export {
 } from "./data-flow/output.js";
 export { validateStaffingProposal } from "./flow/validation/validate-staffing-proposal.js";
 export { buildStaffingProposal } from "./flow/transformation/build-staffing-proposal.js";
+export { coversStaffingDelegation } from "./flow/validation/validate-proposal.js";

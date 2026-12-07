@@ -34,6 +34,8 @@ export const staffingRunResultSchema = z.discriminatedUnion("status", [
         "snapshot-drift",
         "round-limit",
         "policy-validation",
+        "delegation-scope",
+        "delegation-unavailable",
       ]),
       reason: z.string().min(1),
       rounds: z.number().int().nonnegative(),

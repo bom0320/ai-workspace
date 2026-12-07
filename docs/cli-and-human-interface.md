@@ -12,9 +12,11 @@
 `pnpm dev governance <command>`로 실행한다. 인자 없는 실행은 사용법을 안내한다.
 과거 `decision`, `staffing`, `plan`, `execute` 명령과 위치 인자 기반 실행은 종료 코드 1로 거부한다.
 
-Phase A / Phase B는 Workflow API로 실행한다. Phase A 호출자가 Human Staffing·Refinement 및
-Direction 승인 콜백을 제공하며, 실제 receipt는 State 밖에서 처리한다. 방향 검토의 Interrupt / Resume
-사용법은 [Workflow Architecture](workflow-architecture.md#step-72--human-direction-governance)를 따른다.
+Phase A / Phase B는 Workflow API로 실행한다. 기본 Phase A는 사전 승인된 System Policy와
+현재 HumanDelegation으로 Staffing·Refinement를 진행한다. 호출자가 `analysisApproval: "allow-direct"`를
+명시한 경우에만 Staffing·Refinement의 Human 확인 콜백을 사용할 수 있다. 방향 및 실행 위임 공동 승인에는
+기존 Human Direction 확인을 사용한다. CLI의 Governance 정책 설정 및 위임 등록 명령은 기존 방식으로 동작한다.
+[방향 검토 Interrupt / Resume](workflow-architecture.md#step-72--human-direction-governance)
 
 ## 3. 현재 Human Interaction Flow
 

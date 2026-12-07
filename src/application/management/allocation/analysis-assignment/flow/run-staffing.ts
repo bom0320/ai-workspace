@@ -13,6 +13,7 @@ import {
   prepareProposalInput,
   validateProposal,
   ProposalPolicyError,
+  coversStaffingDelegation,
 } from "./validation/validate-proposal.js";
 
 import type { RunStaffingOptions } from "../data-flow/input.js";
@@ -33,8 +34,42 @@ export async function runStaffing(
     };
   }
 
-  const result = await runStaffingLoop(runOptions);
+  let accepted: StaffingRunResult | undefined;
+  const result = await runStaffingLoop(
+    runOptions,
+    options.checkDelegation
+      ? (candidate) => {
+          const finalized = finalizeProposal(candidate, systemPolicy);
+          if (finalized.status === "failed") return finalized;
+          if (
+            !runOptions.assignmentConstraints ||
+            !coversStaffingDelegation(
+              candidate.draft,
+              runOptions.assignmentConstraints
+            )
+          )
+            return {
+              status: "failed",
+              failure: "delegation-scope",
+              rounds: candidate.rounds,
+              reason:
+                "Proposal exceeds the current delegated Specialist, Context or analysis budget. Propose a covered alternative that preserves the Human Goal and Constraints, or escalate if none is possible.",
+            };
+          accepted = finalized;
+        }
+      : undefined
+  );
   if (result.status !== "proposed") return result;
+  return accepted ?? finalizeProposal(result, systemPolicy);
+}
+
+function finalizeProposal(
+  result: Extract<
+    Awaited<ReturnType<typeof runStaffingLoop>>,
+    { status: "proposed" }
+  >,
+  systemPolicy: StaffingSystemPolicy
+): StaffingRunResult {
   const { state, rounds } = result;
   const drift = (): StaffingRunResult => ({
     status: "failed",

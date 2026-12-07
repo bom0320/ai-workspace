@@ -16,7 +16,8 @@ import {
 // Return a detached configuration under a short authenticated read transaction.
 // The caller must not keep the ledger locked while an Agent or Human responds.
 export function getStaffingSystemPolicy(
-  repositoryPath: string
+  repositoryPath: string,
+  requireDelegation = false
 ): StaffingSystemPolicyResult {
   try {
     const root = resolveGovernanceRepository(repositoryPath);
@@ -26,6 +27,12 @@ export function getStaffingSystemPolicy(
       if (!system) throw new Error("Missing System Policy.");
       const configuration = requireCurrentSystemRecord(system, root);
       const assignmentConstraints = readAssignmentConstraints(entry);
+      if (requireDelegation && !assignmentConstraints)
+        return {
+          status: "denied",
+          reason:
+            "Autonomous analysis requires a current Human Delegation matching the System Policy.",
+        };
       return {
         status: "ready",
         configuration: validateSystemConfiguration(configuration),

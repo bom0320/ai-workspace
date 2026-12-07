@@ -140,17 +140,30 @@ Override도 변경 대상의 검증과 필요한 승인을 충족해야 하며, 
 **현재:** Phase A는 하나의 실행 경로를 사용한다.
 
 ```text
-System Policy → Staffing → Approval → Specialist Preflight
+System Policy + HumanDelegation → Staffing → 위임 승인 → Specialist Preflight
 → Authorization / Claim / Analysis 반복 → Comparison
-→ Assessment / 필요한 경우 Human Refinement Approval과 추가 분석
+→ Assessment / 필요한 경우 위임 범위 내 Refinement와 추가 분석
 → CEO Synthesis → Human Direction Review → 최종 승인 결과
 ```
 
 `createPhaseAGraph()`는 기본적으로 방향과 실행 위임의 동시 승인까지 진행한다. 방향 단독 승인이 필요한 경우
 `directionApproval: "direction-only"`를 선택한다. 이 방식은 같은 분석·승인 경계를 거치며 완료된 Phase B Handoff를 발급하지 않는다.
-Staffing·Refinement 승인이 필요할 때는 동일한 Human 확인 콜백을 사용한다. 콜백이 없으면 승인 필요 상태에서
-종료하고, 거절이나 정책 검증 실패 후에는 실행을 진행하지 않는다. 방향 검토는 동일한 Graph 인스턴스와
+Phase A의 기본 `analysisApproval: "delegated-only"`는 현재 유효한 Human 위임을 요구한다.
+Staffing과 Refinement는 위임 범위 안에서 진행하고, 범위 안에서 해결할 수 없으면 중단한다.
+`analysisApproval: "allow-direct"`를 명시한 호출만 Staffing·Refinement의 직접 승인 콜백을 사용할 수 있다. 방향 검토는 동일한 Graph 인스턴스와
 `configurable.thread_id`에서 Interrupt / Resume를 사용한다. Resume action의 Review ID·Binding과 실제 Human Receipt를 검증한다.
+
+#### Phase A 자율 분석 승인
+
+System Policy는 CEO의 Repository 조사 상한을 정하고, HumanDelegation은 Specialist 배정의 자동 승인 상한을 정한다.
+기본 Graph는 먼저 현재 위임을 확인한다. System Policy를 통과한 Staffing 제안이 위임만 벗어난 경우
+같은 Staffing Loop에서 수정할 수 있으며 기존 호출 수, Snapshot, Context 및 시간 상한을 적용한다.
+최종 Scope 발급과 이후 실행은 최신 Governance 기록에서 권한을 다시 확인한다.
+
+Refinement는 기존 Scope와 잔여 예산을 우선 재사용한다. 새 Scope가 필요하면 위임 범위에서 발급하고,
+범위를 벗어나면 기존 Assessment에 한 번만 대안을 요청한다. 대안도 허용되지 않거나 분석이 여전히
+불충분하면 중단한다. 최초 Scope의 누적 분석 예산과 Refinement 횟수 한도를 유지한다.
+정상 자율 실행에서 직접 Human 승인은 최종 방향 및 실행 위임 공동 승인에 남는다.
 
 ### Phase B — Detailed Design & Execution
 
@@ -373,7 +386,7 @@ Workflow는 이 계약들을 사용해 State와 Phase Handoff를 구성한다. G
 
 ### Phase A Data Flow
 
-직접 Staffing 확인과 Refinement 확인 Node를 전체 실행 Graph에 항상 등록한다. 승인 필요 여부가 실행을 결정한다. Phase A의 Node는 `PhaseANodeInput`과 `PhaseANodeOutput`을 사용한다. [`phaseADataFlow`](../src/workflows/development-organization/phase-a/data-flow.ts)는 정책 조회가 지우는 이전 결과, Specialist 반복 실행의 진행 정보, Refinement가 이어받는 분석 근거, Synthesis Revision 및 방향 승인 완료 결과를 포함한다. `confirm-staffing-approval`과 `confirm-refinement`의 입출력도 선언에 포함된다. 실행 순서는 [Phase A Graph](../src/workflows/development-organization/phase-a/graph.ts)에서 정의한다.
+직접 Staffing·Refinement 확인 Node는 `analysisApproval: "allow-direct"`이고 승인 요청이 생성된 경우에만 실행한다. Phase A의 Node는 `PhaseANodeInput`과 `PhaseANodeOutput`을 사용한다. [`phaseADataFlow`](../src/workflows/development-organization/phase-a/data-flow.ts)는 정책 조회가 지우는 이전 결과, Specialist 반복 실행의 진행 정보, Refinement가 이어받는 분석 근거, Synthesis Revision 및 방향 승인 완료 결과를 포함한다. `confirm-staffing-approval`과 `confirm-refinement`의 입출력도 선언에 포함된다. 실행 순서는 [Phase A Graph](../src/workflows/development-organization/phase-a/graph.ts)에서 정의한다.
 
 각 Application 기능은 `data-flow/`에서 업무 계약을 소유한다. Analysis는 Assessment와 Refinement를, Assignment Planning은 Management가, Assignment Task Detailing은 Specialist가 소유한다. 계약이 기존 도메인 모델이나 AI Protocol을 참조하는 경우 같은 스키마를 재사용한다.
 

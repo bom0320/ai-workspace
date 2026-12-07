@@ -95,6 +95,7 @@ vi.mock(
 
 function createPhaseAGraph(options: Parameters<typeof createGraph>[0] = {}) {
   return createGraph({
+    analysisApproval: "allow-direct",
     assessmentAgent: async ({ decisions }) => ({
       status: "sufficient",
       reason: "Verified analysis supports this direction.",

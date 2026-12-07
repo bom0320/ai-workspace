@@ -1,3 +1,4 @@
+import { getStaffingSystemPolicy } from "@/application/governance/index.js";
 import type {
   PhaseANodeInput,
   PhaseANodeOutput,
@@ -39,7 +40,10 @@ export function assessmentBasis(
   };
 }
 
-export function createAssessAnalysisNode(agent?: AssessmentAgent) {
+export function createAssessAnalysisNode(
+  agent?: AssessmentAgent,
+  delegatedOnly = false
+) {
   return async (
     state: PhaseANodeInput<"assess-analysis">
   ): Promise<PhaseANodeOutput<"assess-analysis">> => {
@@ -54,8 +58,26 @@ export function createAssessAnalysisNode(agent?: AssessmentAgent) {
           ({ invocationId }) => invocationId
         )
       );
+      const policy = delegatedOnly
+        ? getStaffingSystemPolicy(
+            state.approvalResult.scope.snapshot.repositoryRoot,
+            true
+          )
+        : undefined;
+      if (policy?.status === "denied")
+        return {
+          analysisAssessment: { status: "blocked", reason: policy.reason },
+          analysisRefinement: undefined,
+        };
       return {
-        analysisAssessment: await assessAnalysis(basis, limits, agent),
+        analysisAssessment: await assessAnalysis(
+          basis,
+          limits,
+          agent,
+          policy?.status === "ready"
+            ? { delegatedRefinement: policy.assignmentConstraints }
+            : undefined
+        ),
         analysisRefinement: undefined,
       };
     } catch {

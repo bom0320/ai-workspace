@@ -80,7 +80,7 @@ export async function runStaffingLoop(
   const deadline = options.checkDelegation
     ? Date.now() + (limits.data.timeoutMs ?? 15 * 60_000)
     : undefined;
-  let assignmentFeedback: string | undefined;
+  let revisionReason: string | undefined;
   let previousDraft: StaffingDraft | undefined;
   while (rounds < limits.data.maxRounds) {
     if (options.checkDelegation && !options.checkDelegation())
@@ -103,9 +103,9 @@ export async function runStaffingLoop(
     try {
       context = {
         ...createStaffingContext(state),
-        ...(assignmentFeedback && { assignmentFeedback, previousDraft }),
+        ...(revisionReason && { revisionReason, previousDraft }),
       };
-      if (assignmentFeedback) assertContextBudget(context);
+      if (revisionReason) assertContextBudget(context);
     } catch {
       return fail(
         "discovery",
@@ -190,7 +190,7 @@ export async function runStaffingLoop(
         rounds === limits.data.maxRounds
       )
         return rejection;
-      assignmentFeedback = rejection.reason;
+      revisionReason = rejection.reason;
       previousDraft = decision.draft;
       continue;
     }

@@ -265,8 +265,8 @@ schema는 해당 단계에서 정한다. 새 abstraction이나 조직 역할을 
 
 ### Human Governance & Autonomy — Phase A
 
-기본 실행은 현재 HumanDelegation 안에서 Staffing과 Refinement를 진행한다. 위임 밖 제안은 제한된
-수정 기회 뒤 승인 범위를 충족하지 못하면 종료한다. 직접 Staffing·Refinement 승인은 호출자가
+기본 실행은 현재 HumanDelegation 안에서 Staffing과 Analysis Refinement를 진행한다. 위임 밖 제안은
+제한된 Revision 기회 뒤 승인 범위를 충족하지 못하면 종료한다. 직접 Staffing·Refinement 승인은 호출자가
 `analysisApproval: "allow-direct"`를 명시한 경우에만 사용한다. 최종 방향 및 실행 위임의 공동 Human 승인은 유지한다.
 
 ### Step 4.1 Result Review

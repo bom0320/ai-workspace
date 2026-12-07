@@ -20,7 +20,7 @@ export async function assessAnalysis(
   agent: AssessmentAgent = assessWithCodex,
   delegation?: Pick<
     AssessmentAgentInput,
-    "delegatedRefinement" | "refinementFeedback" | "previousRefinement"
+    "delegatedRefinement" | "revisionReason" | "previousAssessment"
   >
 ): Promise<AssessmentResult> {
   try {

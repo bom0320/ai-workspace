@@ -471,26 +471,26 @@ describe("Real Staffing and Governance composition", () => {
   );
 
   it.each(["revised", "exhausted", "policy-invalid"] as const)(
-    "enforces the autonomous Staffing proposal envelope (%s)",
+    "applies autonomous Staffing Revision rules (%s)",
     async (mode) => {
       system.maxAgentInvocations = 3;
       configure();
       delegate(1);
       const covered = { ...draft, budget: { maxAgentInvocations: 1 } };
-      const proposal = {
+      const initialDraft = {
         ...draft,
         budget: { maxAgentInvocations: mode === "policy-invalid" ? 4 : 2 },
       };
       const agent = vi
         .fn<CEOStaffingAgent>()
-        .mockResolvedValueOnce({ type: "propose", draft: proposal })
+        .mockResolvedValueOnce({ type: "propose", draft: initialDraft })
         .mockImplementation(async (context) => {
           expect(context.goal).toEqual(options.goal);
-          expect(context.assignmentFeedback).toContain("delegated");
-          expect(context.previousDraft).toEqual(proposal);
+          expect(context.revisionReason).toContain("delegated");
+          expect(context.previousDraft).toEqual(initialDraft);
           return {
             type: "propose",
-            draft: mode === "revised" ? covered : proposal,
+            draft: mode === "revised" ? covered : initialDraft,
           };
         });
       const confirmApproval = vi.fn();
@@ -1336,8 +1336,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       });
     if (mode === "revision-covered")
       assessmentAgent.mockImplementationOnce(async (input) => {
-        expect(input.refinementFeedback).toContain("exceeded");
-        expect(input.previousRefinement?.status).toBe("refinement-required");
+        expect(input.revisionReason).toContain("exceeded");
+        expect(input.previousAssessment?.status).toBe("refinement-required");
         expect(input.delegatedRefinement?.allowedSpecialistIds).toEqual([
           "frontend",
         ]);

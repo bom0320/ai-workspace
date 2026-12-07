@@ -9,8 +9,8 @@ import { assessmentResultSchema } from "../../data-flow/assessment/output.js";
 export const assessmentAgentInputSchema = assessmentInputSchema.extend({
   limits: assessmentLimitsSchema,
   delegatedRefinement: staffingAssignmentConstraintsSchema.optional(),
-  refinementFeedback: z.string().optional(),
-  previousRefinement: assessmentResultSchema.optional(),
+  revisionReason: z.string().optional(),
+  previousAssessment: assessmentResultSchema.optional(),
 });
 export type AssessmentAgentInput = z.infer<typeof assessmentAgentInputSchema>;
 export type AssessmentAgent = (input: AssessmentAgentInput) => Promise<unknown>;

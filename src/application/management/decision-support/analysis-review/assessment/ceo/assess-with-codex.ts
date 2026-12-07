@@ -17,9 +17,9 @@ export async function assessWithCodex(
             "Prefer re-evaluation with the existing assignments and Context. For new Scope, obey delegatedRefinement Specialist, path and budget constraints. If the gap cannot be addressed, return blocked.",
           ]
         : []),
-      ...(input.refinementFeedback
+      ...(input.revisionReason
         ? [
-            "Address the unmet analysis gap recorded in previousRefinement. Propose a covered refinement or return blocked. Do not mark the existing analysis sufficient merely because refinement is constrained.",
+            "Revise the Refinement Proposal from previousAssessment using revisionReason. Address the same analysis gap within the delegated constraints or return blocked. Do not mark the existing analysis sufficient merely because refinement is constrained.",
           ]
         : []),
       "AnalysisAssessmentContext:",

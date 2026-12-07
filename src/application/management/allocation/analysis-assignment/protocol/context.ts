@@ -43,7 +43,7 @@ export const staffingContextSchema = z
     inspectedFiles: z.array(inspectedFileSchema.strict()),
     availableSpecialists: z.array(specialistCandidateSchema),
     assignmentConstraints: staffingAssignmentConstraintsSchema.optional(),
-    assignmentFeedback: z.string().optional(),
+    revisionReason: z.string().optional(),
     previousDraft: staffingDraftSchema.optional(),
     maxTotalAnalysisInvocations: z.number().int().positive().optional(),
     limits: staffingInspectionLimitsSchema,

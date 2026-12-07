@@ -156,14 +156,21 @@ Staffing과 Refinement는 위임 범위 안에서 진행하고, 범위 안에서
 #### Phase A 자율 분석 승인
 
 System Policy는 CEO의 Repository 조사 상한을 정하고, HumanDelegation은 Specialist 배정의 자동 승인 상한을 정한다.
-기본 Graph는 먼저 현재 위임을 확인한다. System Policy를 통과한 Staffing 제안이 위임만 벗어난 경우
-같은 Staffing Loop에서 수정할 수 있으며 기존 호출 수, Snapshot, Context 및 시간 상한을 적용한다.
+기본 Graph는 먼저 현재 위임을 확인한다. System Policy를 통과한 Staffing Draft가 위임만 벗어나면
+기존 `runStaffingLoop()`에서 Staffing Revision을 수행한다. CEO는 `previousDraft`와 `revisionReason`을
+받고, 수정된 Draft는 기존 호출 수, Snapshot, Context 및 시간 상한 안에서 다시 검증된다.
 최종 Scope 발급과 이후 실행은 최신 Governance 기록에서 권한을 다시 확인한다.
 
 Refinement는 기존 Scope와 잔여 예산을 우선 재사용한다. 새 Scope가 필요하면 위임 범위에서 발급하고,
-범위를 벗어나면 기존 Assessment에 한 번만 대안을 요청한다. 대안도 허용되지 않거나 분석이 여전히
+Refinement Proposal이 위임 범위를 벗어나면 기존 Assessment를 통해 제안의 Revision을 한 번 요청한다.
+수정된 제안도 허용되지 않거나 분석이 여전히
 불충분하면 중단한다. 최초 Scope의 누적 분석 예산과 Refinement 횟수 한도를 유지한다.
 정상 자율 실행에서 직접 Human 승인은 최종 방향 및 실행 위임 공동 승인에 남는다.
+
+Revision은 아직 승인되지 않은 제안이나 계획의 수정이다. Staffing Revision은 배정안을,
+Synthesis Revision은 검토 중인 해결 방향을 수정한다. Analysis Refinement는 기존 분석을 보완하며,
+필요한 추가 분석을 제안하는 과정에서 제안의 Revision이 발생할 수 있다. Execution Rework는 이미
+수행된 업무의 문제를 해결하고, Retry는 일시적 실패 이후 같은 작업을 다시 시도한다.
 
 ### Phase B — Detailed Design & Execution
 

@@ -40,14 +40,14 @@ export async function prepareRefinementNode(
         basis.assessment
       );
     let result = prepare();
-    let revised = false;
+    let revisedProposal = false;
     if (result.status === "proposal-required") {
       const approval = approveRefinementProposal(result.proposal, basis);
       if (!delegatedOnly || approval.status !== "approval-required")
         return refinementApproval(result.proposal, approval);
 
       // The proposal passed current policy and provenance validation but
-      // requires direct approval. Give the existing assessor one correction.
+      // requires direct approval. Allow one Revision of the Refinement Proposal.
       const policy = getStaffingSystemPolicy(snapshot.repositoryRoot, true);
       if (policy.status !== "ready" || !policy.assignmentConstraints)
         return denied("Refinement requires a current Human Delegation.");
@@ -58,16 +58,16 @@ export async function prepareRefinementNode(
       );
       const assessment = await assessAnalysis(basis.context, limits, agent, {
         delegatedRefinement: policy.assignmentConstraints,
-        previousRefinement: basis.assessment,
-        refinementFeedback:
-          "Previous refinement exceeded the delegation. Address the existing gap using covered analysis or report that it is blocked.",
+        previousAssessment: basis.assessment,
+        revisionReason:
+          "The previous Refinement Proposal exceeded the delegation. Address the existing gap using covered analysis or report that it is blocked.",
       });
       if (assessment.status !== "refinement-required")
         return denied(
           "The unresolved analysis gap could not be addressed within the current Human Delegation."
         );
       basis = { ...basis, assessment };
-      revised = true;
+      revisedProposal = true;
       result = prepare();
       if (result.status === "proposal-required") {
         const approval = approveRefinementProposal(result.proposal, basis);
@@ -90,7 +90,7 @@ export async function prepareRefinementNode(
     });
     return {
       ...beginBatch(result.round, assignments),
-      ...(revised && { analysisAssessment: basis.assessment }),
+      ...(revisedProposal && { analysisAssessment: basis.assessment }),
     };
   } catch {
     return {

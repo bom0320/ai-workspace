@@ -31,19 +31,13 @@ function intersectScopes(
   );
 }
 
-export function prepareAssignmentContext(
-  ledger: GovernanceLedger,
-  handoff: Handoff
-) {
-  const handoffContext = resolveExecutionHandoff(ledger, handoff);
-  const { entry, analysisSources, snapshot, delegation, policy } =
-    handoffContext;
-  if (Date.parse(delegation.grant.expiresAt) <= Date.now())
-    throw new Error(
-      "Assignment Plan requires an unexpired Execution Delegation."
-    );
-  assertRepositoryMatchesSnapshot(snapshot);
-
+export function resolveAssignmentStaffing({
+  entry,
+  analysisSources,
+}: Pick<
+  ReturnType<typeof resolveExecutionHandoff>,
+  "entry" | "analysisSources"
+>) {
   const approvedSources = analysisSources.map(({ scope, assignment }) => {
     const issuance = entry.issuances.find(
       (record) =>
@@ -86,6 +80,23 @@ export function prepareAssignmentContext(
       throw new Error("Approved Specialist identity is ambiguous.");
     definitions.set(definition.id, digest);
   }
+  return { sources, staffingBinding };
+}
+
+export function prepareAssignmentContext(
+  ledger: GovernanceLedger,
+  handoff: Handoff
+) {
+  const handoffContext = resolveExecutionHandoff(ledger, handoff);
+  const { snapshot, delegation, policy } = handoffContext;
+  if (Date.parse(delegation.grant.expiresAt) <= Date.now())
+    throw new Error(
+      "Assignment Plan requires an unexpired Execution Delegation."
+    );
+  assertRepositoryMatchesSnapshot(snapshot);
+
+  const { sources, staffingBinding } =
+    resolveAssignmentStaffing(handoffContext);
   const granted = executionScopes(delegation.grant);
   const permitted = executionScopes(policy);
   const effectiveScopes = {

@@ -94,7 +94,7 @@ const inputDigest = "b".repeat(64);
 beforeEach(() => {
   vi.mocked(prepareResultReviewContext)
     .mockReset()
-    .mockReturnValue({ context, inputDigest });
+    .mockReturnValue({ context, inputDigest, sharingAuthorized: true });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -146,6 +146,7 @@ it("requires substantive evidence for satisfaction and prevents satisfaction for
   vi.mocked(prepareResultReviewContext).mockReturnValue({
     context: { ...context, limitations: ["Required integration failed."] },
     inputDigest,
+    sharingAuthorized: true,
   });
   await expect(
     runResultReview(input, async () => satisfied("change"))
@@ -164,6 +165,7 @@ it("skips the agent when evidence is unavailable or an artifact is tampered", as
       limitations: ["Code is outside the sharing scope."],
     },
     inputDigest,
+    sharingAuthorized: true,
   });
   await expect(runResultReview(input, agent)).resolves.toMatchObject({
     status: "undetermined",

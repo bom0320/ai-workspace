@@ -23,6 +23,41 @@ export const resultReviewAssessmentSchema = z.strictObject({
   uncertainties: z.array(text).max(128),
 });
 
+export const resultReviewObservationSchema = z.strictObject({
+  origin: z.enum(["ledger", "workflow"]),
+  status: text,
+  level: z.literal("final").optional(),
+  workItemId: text.optional(),
+  assignmentId: text.optional(),
+  failure: text.optional(),
+  reason: text.optional(),
+  sourceId: text.optional(),
+  discrepancies: z.array(text).optional(),
+  missingWorkItemIds: z.array(text).optional(),
+  conflict: z
+    .object({
+      source: z.object({
+        workItemId: text,
+        assignmentId: text.optional(),
+        digest,
+      }),
+      paths: z.array(text),
+      earlierChanges: z.array(
+        z.object({
+          path: text,
+          sources: z.array(
+            z.object({
+              workItemId: text,
+              assignmentId: text.optional(),
+              digest,
+            })
+          ),
+        })
+      ),
+    })
+    .optional(),
+});
+
 export const resultReviewSchema = resultReviewAssessmentSchema.extend({
   planId: digest.optional(),
   inputDigest: digest.optional(),
@@ -32,12 +67,14 @@ export const resultReviewSchema = resultReviewAssessmentSchema.extend({
       "source",
       "artifact",
       "insufficient-evidence",
+      "sharing-authority",
       "context-limit",
       "agent",
       "timeout",
       "invalid-result",
     ])
     .optional(),
+  observations: z.array(resultReviewObservationSchema).optional(),
   sources: z.array(
     z.strictObject({
       id: text,
@@ -48,6 +85,7 @@ export const resultReviewSchema = resultReviewAssessmentSchema.extend({
         "change",
         "integration",
       ]),
+      level: z.literal("final").optional(),
       workItemId: text.optional(),
       assignmentId: text.optional(),
       invocationId: text.optional(),

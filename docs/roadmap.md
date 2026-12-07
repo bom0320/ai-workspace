@@ -266,6 +266,7 @@ schema는 해당 단계에서 정한다. 새 abstraction이나 조직 역할을 
 ### Step 4.1 Result Review
 
 전체 실행·통합 결과를 한 번 검토하고 Plan·입력 Digest에 연결된 `resultReview`를 Phase B State에 반환한다.
+최종 통합 기록과 공유 가능한 Patch, Ledger 사실 및 Workflow가 보고한 실패·대기 원인을 검토 근거에 포함한다.
 [구현 및 공유 제한](workflow-architecture.md#phase-b-result-review). Step 4.2 CEO Evaluation과
 재작업·재배정·Delivery 결정은 후속 범위다.
 

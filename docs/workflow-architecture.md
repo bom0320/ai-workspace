@@ -205,12 +205,15 @@ FinalResult → Verification & Review → CEO Progress Evaluation
 Application은 Handoff, Plan ID, 선택적 실행 실패·거부 상태와 통합 결과, 명시적 공유 파일 목록을
 받는다. Governance는 등록 Plan과 승인 방향, Ledger의 실행·통합 기록을 대조한다. 실행에 이르지 못한
 Graph 상태는 참고 상태로만 남긴다. Work Item 기록에서 원본 분석과 준비 TaskContract, 실행 및 Patch
-출처를 복원한다. FinalResult는 별도 Ledger 기록이 없으므로 Snapshot과 전체 Work Item 참조를
-검증된 기록에 대조하고 보고서 및 Patch Fingerprint를 확인한다. Agent가 읽는 코드 변경은 Ledger에
-귀속된 Work Item 또는 Assignment의 Patch에서 공급한다.
+출처를 복원한다. 성공한 FinalResult는 기존 승인·위임·Plan·Snapshot, 의존 순서의 Work Item 기록 및
+Artifact에 결합해 Ledger에 저장한다. 실제 Patch 경로를 보고서의 변경 경로와 대조한다. Review는
+이 기록에서 최종 Patch와 Verification을 복원한다. 예전 Ledger에는 FinalResult 기록이 없어도 읽을
+수 있으며, 당시 결과를 새 기록으로 소급 등록하지 않는다.
 
 `sharePaths`는 검토에 공유해도 되는 정확한 저장소 상대 파일 경로다. 승인된 실행 범위와 원본 기록을
-먼저 검증하며, 기존 위임으로부터 공유 목록을 자동으로 채우지 않는다. 분석·계획 자유 텍스트는 원본
+먼저 검증하며, 기존 위임으로부터 공유 목록을 자동으로 채우지 않는다. 기록 조회는 현재 Snapshot이나
+활성 위임을 요구하지 않는다. Agent 공유는 현재 정책과 미만료 위임, 원본 실행 범위 및 명시한
+파일 목록을 모두 확인한다. 만료 또는 철회된 경우 로컬 출처만 확인하고 `sharing-authority`로 종료한다. 분석·계획 자유 텍스트는 원본
 읽기 범위 전체가 명시적으로 공유 가능한 경우만 제공한다. 디렉터리 단위 Read에서 생성된 자유
 텍스트는 정확한 파일 목록만으로 공유 범위를 확정할 수 없어 보류한다. Worker 출력, 전체 Ledger,
 Artifact 절대 경로는 전달하지 않는다. Context는 128 KiB, 개별 Patch는 64 KiB, Agent는 120초로 제한한다.
@@ -219,7 +222,10 @@ Artifact 절대 경로는 전달하지 않는다. Context는 128 KiB, 개별 Pat
 Acceptance Criteria다. 결과는 `satisfied`, `unsatisfied`, `undetermined` 중 하나이며, Harness가
 생성한 Plan·입력 Digest 및 근거 식별자에 연결된다. 기술적 성공만으로 충족을 판정하지 않는다.
 근거가 없거나 출처 검증이 실패하면 Agent를 호출하지 않으며, 실행 실패·미완료나 누락된 근거가
-있으면 전체 충족을 확정할 수 없다. Reference 검증은 출처와 대상의 일치만 확인한다. 후속 행동은
+있거나 기록된 최종 통합 근거가 빠지면 전체 충족을 확정할 수 없다. Harness의 `observations`에는
+Ledger 사실과 Workflow 보고를 구분해 실행 실패·의존성 대기·패치 충돌·누락 업무를 보존한다.
+불일치는 Ledger를 우선한다. 충돌 경로는 원본 출처와 공유 범위를 확인하며 자유 텍스트 오류는 제외한다.
+Reference 검증은 출처와 대상의 일치만 확인한다. 후속 행동은
 CEO Evaluation에서 결정한다.
 
 #### CEO Work Decomposition

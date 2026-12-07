@@ -1,3 +1,5 @@
+import { finalResultRecordSchema } from "../final-results/model/final-result-record.js";
+import { hasValidFinalResultRecord } from "../final-results/model/final-result-provenance.js";
 import { workItemIntegrationRecordSchema } from "../work-items/model/work-item-integration.js";
 import { validateTaskExecutionContract } from "../../authorization/validate-task-execution-contract.js";
 import { implementationPlanMatchesPaths } from "@/contracts/specialist/implementation-plan.js";
@@ -70,6 +72,7 @@ export const governanceLedgerSchema = z
             .array(executionDecompositionSchema)
             .optional(),
           assignmentPlans: z.array(assignmentPlanSchema).optional(),
+          finalResults: z.array(finalResultRecordSchema).optional(),
           workItemIntegrations: z
             .array(workItemIntegrationRecordSchema)
             .optional(),
@@ -382,6 +385,19 @@ export const governanceLedgerSchema = z
         assignmentKeys.add(key);
         workItemPlans.set(workKey, request.planId);
         executionCounts.set(record.delegationId, count);
+      }
+      const finalResultKeys = new Set<string>();
+      for (const record of entry.finalResults ?? []) {
+        const key = JSON.stringify([record.delegationId, record.result.planId]);
+        if (
+          finalResultKeys.has(key) ||
+          !hasValidFinalResultRecord(entry, record)
+        )
+          context.addIssue({
+            code: "custom",
+            message: "Invalid or duplicate Final Result binding.",
+          });
+        finalResultKeys.add(key);
       }
       const integrationKeys = new Set<string>();
       for (const { digest, ...record } of entry.workItemIntegrations ?? []) {

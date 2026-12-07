@@ -47,6 +47,7 @@ export {
 export {
   AssignmentExecutionError,
   assignmentExecutionRequestSchema,
+  assignmentExecutionFailureStageSchema,
   authorizedAssignmentExecutionSchema,
   type AssignmentExecutionRequest,
   type AuthorizedAssignmentExecution,
@@ -85,3 +86,8 @@ export {
   prepareResultReviewContext,
   ResultReviewArtifactError,
 } from "./records/result-review/prepare-result-review-context.js";
+export { finalResultSchema } from "./records/final-results/model/final-result-record.js";
+export type {
+  FinalResult,
+  WorkItemResultReference,
+} from "./records/final-results/model/final-result-record.js";

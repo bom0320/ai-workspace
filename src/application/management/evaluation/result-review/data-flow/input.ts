@@ -2,41 +2,58 @@ import { z } from "zod";
 import {
   approvedDecisionSchema,
   executionDelegationSchema,
+  finalResultSchema,
+  assignmentExecutionFailureStageSchema,
 } from "@/application/governance/index.js";
-import { repositorySnapshotSchema } from "@/contracts/repository/snapshot.js";
 import { isInspectablePath } from "@/services/repository-inspection/index.js";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const id = z.string().min(1);
-const integrationStatus = z.enum(["read-integrated", "write-integrated"]);
-const workItemReference = z.object({
+const pendingReason = z.enum([
+  "context-required",
+  "execution-in-progress",
+  "assignment-failed",
+  "assignment-denied",
+  "dependency-pending",
+  "dependency-failed",
+  "dependency-scope",
+  "dependency-artifact",
+  "dependency-authority",
+]);
+const conflictSource = z.object({
   workItemId: id,
-  status: integrationStatus,
+  assignmentId: id.optional(),
   digest,
 });
-const integratedResult = {
-  planId: digest,
-  snapshot: repositorySnapshotSchema,
-  workItemResults: z.array(workItemReference).min(1),
-};
-
-// Project only the parts the review can corroborate; persisted Work Item
-// sources and execution records are recovered separately through Governance.
-const finalReviewSource = z.discriminatedUnion("status", [
+const reportedConflict = z.object({
+  source: conflictSource,
+  expectedPaths: z.array(id),
+  earlierChanges: z.array(
+    z.object({ path: id, sources: z.array(conflictSource) })
+  ),
+});
+const integrationFailure = z.enum([
+  "source",
+  "artifact",
+  "workspace",
+  "patch",
+  "scope",
+  "verification",
+  "preservation",
+  "cleanup",
+]);
+const finalReviewSource = z.union([
+  finalResultSchema,
   z.object({
     planId: digest,
-    status: z.enum(["pending", "failed"]),
+    status: z.literal("pending"),
+    missingWorkItemIds: z.array(id),
   }),
-  z.object({ ...integratedResult, status: z.literal("read-integrated") }),
   z.object({
-    ...integratedResult,
-    status: z.literal("write-integrated"),
-    artifacts: z.object({
-      directory: id,
-      patchDigest: digest,
-      resultDigest: digest,
-    }),
-    changedPaths: z.array(id).min(1),
+    planId: digest,
+    status: z.literal("failed"),
+    failure: integrationFailure,
+    conflict: reportedConflict.optional(),
   }),
 ]);
 
@@ -56,14 +73,28 @@ export const resultReviewInputSchema = z.strictObject({
       z.object({
         assignmentId: id,
         status: z.enum(["failed", "denied", "pending"]),
+        failure: z
+          .union([assignmentExecutionFailureStageSchema, z.literal("runtime")])
+          .optional(),
+        reason: z.string().optional(),
       })
     )
+    .optional(),
+  pendingAssignments: z
+    .array(
+      z.object({ assignmentId: id, workItemId: id, reason: pendingReason })
+    )
+    .optional(),
+  pendingWorkItems: z
+    .array(z.object({ workItemId: id, reason: pendingReason }))
     .optional(),
   workItemResults: z
     .array(
       z.object({
         planId: digest,
         workItemId: id,
+        failure: integrationFailure.optional(),
+        conflict: reportedConflict.optional(),
         status: z.enum([
           "read-integrated",
           "write-integrated",

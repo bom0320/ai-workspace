@@ -1,3 +1,5 @@
+import { resolveApprovedDecision } from "../../approval/direction-review/flow/approved-decision.js";
+import { assignmentDelegationBinding } from "../../authorization/phase-b/model/assignment-execution.js";
 import { validateAnalysisReferences } from "@/application/management/decision-support/synthesis/index.js";
 import type { GovernanceLedger } from "../ledger/ledger.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
@@ -11,6 +13,7 @@ import type { AssignmentPlan } from "./assignment-plan.js";
 import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 import {
   prepareAssignmentContext,
+  resolveAssignmentStaffing,
   resolveProposalContext,
   type Handoff,
   type Proposal,
@@ -130,4 +133,50 @@ export function getPreparedAssignmentPlan(handoff: Handoff, id: string) {
       workItems: decomposition.workItems,
     });
   });
+}
+
+// Resolve authenticated history without checking current execution eligibility.
+export function resolveRecordedAssignmentPlan(
+  ledger: GovernanceLedger,
+  handoff: Handoff,
+  id: string
+) {
+  const approved = resolveApprovedDecision(ledger, handoff.decision.id);
+  const { entry, decision, snapshot } = approved;
+  const delegation = entry.executionDelegations?.find(
+    (item) => item.id === handoff.executionDelegation.id
+  );
+  const approvalBinding = governanceDigest(decision);
+  const plan = entry.assignmentPlans?.find((record) => record.id === id);
+  const decomposition = entry.executionDecompositions?.find(
+    ({ binding }) => binding === plan?.decompositionBinding
+  );
+  const { sources, staffingBinding } = resolveAssignmentStaffing(approved);
+  if (
+    !delegation ||
+    delegation.approvedDecisionId !== decision.id ||
+    delegation.approvalSource === "post-direction" ||
+    approvalBinding !== governanceDigest(handoff.decision) ||
+    assignmentDelegationBinding(delegation) !==
+      assignmentDelegationBinding(handoff.executionDelegation) ||
+    !plan ||
+    !decomposition ||
+    decomposition.approvedDecisionId !== decision.id ||
+    decomposition.approvalBinding !== approvalBinding ||
+    plan.staffingBinding !== staffingBinding ||
+    governanceDigest(plan.snapshot) !== governanceDigest(snapshot) ||
+    plan.assignments.some(
+      ({ specialistId }) =>
+        !sources.some(({ definition }) => definition.id === specialistId)
+    )
+  )
+    throw new Error("Recorded Assignment Plan provenance changed.");
+  return {
+    ...approved,
+    synthesisProposal: approved.review.proposal,
+    delegation,
+    plan,
+    decomposition,
+    approvalBinding,
+  };
 }

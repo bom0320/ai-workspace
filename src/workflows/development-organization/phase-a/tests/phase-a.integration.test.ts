@@ -1,3 +1,5 @@
+import { recordFinalResult } from "@/application/governance/records/final-results/final-result-records.js";
+import { resolveRecordedAssignmentPlan } from "@/application/governance/records/assignment-plans/assignment-plan-records.js";
 import {
   runResultReview,
   type ResultReviewAgent,
@@ -1930,7 +1932,48 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         ).toBe(true);
         expect(JSON.stringify(context)).toContain("Corrected");
         expect(JSON.stringify(context)).not.toContain(root);
-        if (mode === "completed") return satisfyWithSuppliedEvidence(context);
+        if (mode === "completed") {
+          expect(
+            context.evidence.find(
+              ({ level, kind }) => level === "final" && kind === "change"
+            )
+          ).toMatchObject({
+            content: {
+              patch: expect.stringContaining("+Corrected"),
+              verification: { passed: true },
+            },
+          });
+          return satisfyWithSuppliedEvidence(context);
+        }
+        if (mode === "dependency-pending")
+          expect(context.observations).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                origin: "workflow",
+                assignmentId: "edit-second",
+                reason: "dependency-scope",
+              }),
+              expect.objectContaining({
+                level: "final",
+                missingWorkItemIds: ["second"],
+              }),
+            ])
+          );
+        if (mode === "scope-failure")
+          expect(context.observations).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                origin: "ledger",
+                assignmentId: "edit-second",
+                status: "failed",
+              }),
+              expect.objectContaining({
+                origin: "workflow",
+                level: "final",
+                status: "failed",
+              }),
+            ])
+          );
         return {
           status: "undetermined",
           summary: "The whole result is incomplete.",
@@ -2399,6 +2442,33 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             sharePaths: targets,
           };
           const unusedAgent = vi.fn<ResultReviewAgent>();
+          expect(recordFinalResult(handoff, finalResult)).toEqual(finalResult);
+          expect(
+            withGovernanceLedger((ledger) =>
+              Object.values(ledger.repositories).flatMap(
+                (entry) => entry.finalResults ?? []
+              )
+            )
+          ).toHaveLength(1);
+          const restricted = vi.fn<ResultReviewAgent>(async (context) => {
+            expect(
+              context.evidence.some(
+                ({ level, kind }) => level === "final" && kind === "change"
+              )
+            ).toBe(false);
+            return {
+              status: "undetermined",
+              summary: "Final patch is unavailable.",
+              findings: [],
+              uncertainties: [],
+            };
+          });
+          await expect(
+            runResultReview({ ...input, sharePaths: [paths.first] }, restricted)
+          ).resolves.toMatchObject({
+            status: "undetermined",
+          });
+          expect(restricted).toHaveBeenCalledOnce();
           await expect(
             runResultReview({ ...input, sharePaths: [] }, unusedAgent)
           ).resolves.toMatchObject({
@@ -2412,12 +2482,35 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               digest: "0".repeat(64),
             })),
           };
+          expect(() => recordFinalResult(handoff, forged)).toThrow();
           await expect(
             runResultReview({ ...input, finalResult: forged }, unusedAgent)
           ).resolves.toMatchObject({
             status: "undetermined",
             failure: "source",
           });
+          const patchPath = join(
+            finalResult.artifacts.directory,
+            "changes.patch"
+          );
+          writeFileSync(
+            patchPath,
+            readFileSync(patchPath, "utf8").replaceAll(
+              paths.first,
+              "docs/forged.md"
+            )
+          );
+          expect(() =>
+            recordFinalResult(handoff, {
+              ...finalResult,
+              artifacts: {
+                ...finalResult.artifacts,
+                ...fingerprintExecutionArtifacts(
+                  finalResult.artifacts.directory
+                ),
+              },
+            })
+          ).toThrow("Final patch paths");
           writeFileSync(
             join(finalResult.artifacts.directory, "changes.patch"),
             "tampered"
@@ -2429,6 +2522,31 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             failure: "artifact",
           });
           expect(unusedAgent).not.toHaveBeenCalled();
+          withGovernanceLedger((ledger, save) => {
+            const { entry } = resolveRecordedAssignmentPlan(
+              ledger,
+              handoff,
+              plan.id
+            );
+            delete entry.finalResults;
+            save();
+          });
+          await expect(
+            runResultReview(input, async (context) => {
+              expect(context.limitations).toContain(
+                "A recorded Final Result is unavailable for review."
+              );
+              expect(
+                context.evidence.some(
+                  ({ kind, level }) => kind === "change" && level === "final"
+                )
+              ).toBe(false);
+              return satisfyWithSuppliedEvidence(context);
+            })
+          ).resolves.toMatchObject({
+            status: "undetermined",
+            failure: "insufficient-evidence",
+          });
         }
       } finally {
         for (const workspace of workerWorktrees)
@@ -2931,6 +3049,33 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               ref!.workItemId
             )?.digest
           ).toBe(ref!.digest);
+          expect(
+            withGovernanceLedger(
+              (ledger) =>
+                resolveRecordedAssignmentPlan(
+                  ledger,
+                  handoff,
+                  assignmentPlanResult.plan.id
+                ).plan.id
+            )
+          ).toBe(assignmentPlanResult.plan.id);
+          const unused = vi.fn<ResultReviewAgent>();
+          await expect(
+            runResultReview(
+              {
+                handoff,
+                planId: assignmentPlanResult.plan.id,
+                finalResult,
+                sharePaths: ["README.md"],
+              },
+              unused
+            )
+          ).resolves.toMatchObject({
+            status: "undetermined",
+            failure: "sharing-authority",
+            inputDigest: expect.any(String),
+          });
+          expect(unused).not.toHaveBeenCalled();
         } finally {
           clock.mockRestore();
         }
@@ -2962,6 +3107,29 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           ).toThrow("Invalid Work Item integration binding");
         } finally {
           writeFileSync(ledgerPath, ledgerBytes);
+        }
+        if (mode === "read-integrated") {
+          configureExecutionPolicy(null);
+          expect(
+            governance.getExecutionDelegation(handoff.decision.id)?.status
+          ).toBe("revoked");
+          const unused = vi.fn<ResultReviewAgent>();
+          await expect(
+            runResultReview(
+              {
+                handoff,
+                planId: assignmentPlanResult.plan.id,
+                finalResult,
+                sharePaths: ["README.md"],
+              },
+              unused
+            )
+          ).resolves.toMatchObject({
+            status: "undetermined",
+            failure: "sharing-authority",
+            inputDigest: expect.any(String),
+          });
+          expect(unused).not.toHaveBeenCalled();
         }
       }
       expect(before()).toBe("Original content\n");

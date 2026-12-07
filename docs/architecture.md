@@ -140,7 +140,10 @@ Governance에서 승인한 분석과 선택 범위를 사용해 전문가, 목�
 Management의 `evaluation/result-review/`는 전체 결과에 대한 의미적 검토를 담당한다.
 Governance의 `records/result-review/`는 기존 기록과 Artifact의 출처를 확인하고 명시적으로 공유 가능한
 검토 Context를 준비한다. Workflow는 검토를 옵션으로 실행하고 Plan 및 입력 Digest에 연결된 결과를
-State에 보존한다. 검토가 Repository 접근이나 수정, 새 Verification 실행, 후속 행동 결정을 발생시키지는 않는다.
+State에 보존한다. 성공한 최종 통합은 의존 순서의 Work Item Digest, 승인 및 Snapshot을 포함하는
+`FinalResultRecord`로 기존 Ledger에 선택적으로 기록한다. 과거 Plan의 출처 확인은 현재 실행 권한과
+분리하며 Agent 공유에는 현재 정책·위임과 명시적 공유 파일을 요구한다. 검토가 Repository 접근이나
+수정, 새 Verification 실행, 후속 행동 결정을 발생시키지는 않는다.
 [Result Review 계약과 실행 순서](workflow-architecture.md#phase-b-result-review)
 
 #### 승인 Snapshot과 선행 변경을 반영한 실행 기준

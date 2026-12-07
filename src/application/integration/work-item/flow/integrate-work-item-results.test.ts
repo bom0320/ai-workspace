@@ -24,6 +24,13 @@ vi.mock("@/application/governance/index.js", () => ({
   getRecordedWorkItemIntegrations: vi.fn(),
 }));
 
+vi.mock(
+  "@/application/governance/records/final-results/final-result-records.js",
+  () => ({
+    recordFinalResult: vi.fn((_handoff, result) => result),
+  })
+);
+
 type Recorded = ReturnType<
   typeof getRecordedWorkItemIntegrations
 >["integrations"][number];

@@ -9,6 +9,7 @@ export type ResultReviewContext = {
   }[];
   evidence: (ResultReview["sources"][number] & { content: unknown })[];
   limitations: string[];
+  observations?: ResultReview["observations"];
 };
 
 export type ResultReviewAgent = (

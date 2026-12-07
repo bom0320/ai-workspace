@@ -9,7 +9,7 @@ const integrationPatchSourceSchema = z.strictObject({
   assignmentId: id.optional(),
   digest: digest,
 });
-const pathOverlapSchema = z.strictObject({
+export const pathOverlapSchema = z.strictObject({
   path: id,
   sources: z.array(integrationPatchSourceSchema).min(2),
 });
@@ -18,7 +18,7 @@ export type IntegrationPatchSource = z.infer<
 >;
 export type IntegrationPathOverlap = z.infer<typeof pathOverlapSchema>;
 
-const artifacts = z.strictObject({
+export const integrationArtifactSchema = z.strictObject({
   directory: id,
   patchDigest: digest,
   resultDigest: digest,
@@ -40,7 +40,7 @@ const base = {
           ...reference,
           status: z.literal("write-completed"),
           taskContractBinding: digest,
-          artifacts,
+          artifacts: integrationArtifactSchema,
         }),
       ])
     )
@@ -51,7 +51,7 @@ export const workItemResultSchema = z.discriminatedUnion("status", [
   z.strictObject({
     ...base,
     status: z.literal("write-integrated"),
-    artifacts,
+    artifacts: integrationArtifactSchema,
     executionBase: executionBaseSchema.optional(),
     changedPaths: z.array(id).min(1),
     pathOverlaps: z.array(pathOverlapSchema).optional(),

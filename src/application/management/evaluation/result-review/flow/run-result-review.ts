@@ -27,7 +27,7 @@ export async function runResultReview(
   const failure = (
     reason: NonNullable<ResultReview["failure"]>,
     summary: string,
-    binding?: Pick<ResultReview, "inputDigest" | "sources">
+    binding?: Pick<ResultReview, "inputDigest" | "sources" | "observations">
   ): ResultReview => ({
     status: "undetermined",
     summary,
@@ -55,11 +55,18 @@ export async function runResultReview(
           "The review subject could not be established from Governance records."
         );
   }
-  const { context, inputDigest } = prepared;
+  const { context, inputDigest, sharingAuthorized } = prepared;
   const binding = {
     inputDigest,
+    observations: context.observations,
     sources: context.evidence.map(({ content, ...reference }) => reference),
   };
+  if (!sharingAuthorized)
+    return failure(
+      "sharing-authority",
+      "Recorded history is available, but current authority does not permit sharing it with the reviewer.",
+      binding
+    );
   if (
     Buffer.byteLength(JSON.stringify(context), "utf8") > 128 * 1024 ||
     context.requirements.length > 512
@@ -118,11 +125,14 @@ export async function runResultReview(
     const limited =
       assessment.status === "satisfied" && context.limitations.length > 0;
     if (limited)
-      return failure(
-        "insufficient-evidence",
-        "The available evidence does not establish complete satisfaction.",
-        binding
-      );
+      return {
+        ...failure(
+          "insufficient-evidence",
+          "The available evidence does not establish complete satisfaction.",
+          binding
+        ),
+        uncertainties: context.limitations.slice(0, 128),
+      };
     return resultReviewSchema.parse({
       ...assessment,
       planId: parsed.data.planId,

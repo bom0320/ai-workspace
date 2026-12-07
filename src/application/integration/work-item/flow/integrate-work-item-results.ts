@@ -1,4 +1,5 @@
-import { orderByDependencies } from "../../shared/dependency-order.js";
+import { recordFinalResult } from "@/application/governance/records/final-results/final-result-records.js";
+import { orderByDependencies } from "@/contracts/shared/order-by-dependencies.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { getRecordedWorkItemIntegrations } from "@/application/governance/index.js";
 import {
@@ -94,7 +95,11 @@ export async function integrateWorkItemResults({
       });
     }
     const subject = { planId, snapshot, workItemResults };
-    if (!patches.length) return { ...subject, status: "read-integrated" };
+    if (!patches.length)
+      return recordFinalResult(handoff, {
+        ...subject,
+        status: "read-integrated",
+      });
     const integrated = await integratePatches(
       snapshot,
       patches,
@@ -108,7 +113,11 @@ export async function integrateWorkItemResults({
           throw new Error("Work Item provenance changed.");
       }
     );
-    return { ...subject, status: "write-integrated", ...integrated };
+    return recordFinalResult(handoff, {
+      ...subject,
+      status: "write-integrated",
+      ...integrated,
+    });
   } catch (error) {
     return {
       planId,

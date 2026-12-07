@@ -28,11 +28,26 @@ export function createRunResultReviewNode(
       assignmentExecutionResult && "results" in assignmentExecutionResult
         ? assignmentExecutionResult.results
         : [];
-    const executionStatuses = execution.flatMap(({ assignmentId, status }) =>
-      status === "failed" || status === "denied"
-        ? [{ assignmentId, status }]
+    const executionStatuses = execution.flatMap((output) =>
+      output.status === "failed" || output.status === "denied"
+        ? [
+            {
+              assignmentId: output.assignmentId,
+              status: output.status,
+              failure: output.failure,
+              reason: "reason" in output ? output.reason : undefined,
+            },
+          ]
         : []
     );
+    const pending =
+      assignmentExecutionResult &&
+      "pendingAssignments" in assignmentExecutionResult
+        ? {
+            pendingAssignments: assignmentExecutionResult.pendingAssignments,
+            pendingWorkItems: assignmentExecutionResult.pendingWorkItems,
+          }
+        : {};
     return {
       resultReview: await runResultReview(
         {
@@ -40,6 +55,7 @@ export function createRunResultReviewNode(
           planId: assignmentPlanResult.plan.id,
           sharePaths,
           executionStatuses,
+          ...pending,
           workItemResults,
           finalResult,
         },

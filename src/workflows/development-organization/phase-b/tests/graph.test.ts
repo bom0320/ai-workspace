@@ -35,6 +35,12 @@ vi.mock("@/application/governance/index.js", async () => ({
   executionDelegationSchema: (
     await import("@/application/governance/approval/execution-delegation/model/execution-delegation.js")
   ).executionDelegationSchema,
+  finalResultSchema: (
+    await import("@/application/governance/records/final-results/model/final-result-record.js")
+  ).finalResultSchema,
+  assignmentExecutionFailureStageSchema: (
+    await import("@/application/governance/authorization/phase-b/model/assignment-execution.js")
+  ).assignmentExecutionFailureStageSchema,
   getApprovedDecision: vi.fn(),
   getPreparedAssignmentPlan: vi.fn(),
   hasShareableAssignmentPredecessors: vi.fn(() => false),

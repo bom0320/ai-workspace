@@ -164,7 +164,8 @@ Assignment Coordinator가 공유 동시성 한도 아래 개별 Assignment를 �
 
 `createPhaseBGraph({ …, resultReview: { sharePaths: ["README.md"] } })`로 전체 실행 결과에 대한 검토를
 활성화한다. 실행과 설정된 통합이 끝나면 Review를 한 번 수행하고 `resultReview`에 충족·미충족·판단 불가와
-근거를 기록한다. `sharePaths`는 이미 기록된 증거 중 공유할 수 있는 파일을 명시한다.
+근거를 기록한다. 최종 통합 성공은 Ledger에 기록되며, 현재 승인 범위와 `sharePaths`에 속한
+검증된 최종 Patch를 검토에 사용할 수 있다.
 [Result Review 입력과 검토 경계](docs/workflow-architecture.md#phase-b-result-review)
 
 ## TaskContract 예시

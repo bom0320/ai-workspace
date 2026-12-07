@@ -1,4 +1,4 @@
-import { orderByDependencies } from "../../shared/dependency-order.js";
+import { orderByDependencies } from "@/contracts/shared/order-by-dependencies.js";
 import { rmSync } from "node:fs";
 import {
   getAssignmentExecutionResults,

@@ -11,10 +11,7 @@ export type StaffingExecutionOptions = Partial<
 >;
 
 // Execution dependencies stay outside serializable State.
-export function createRunStaffingNode(
-  options: StaffingExecutionOptions = {},
-  delegatedOnly = false
-) {
+export function createRunStaffingNode(options: StaffingExecutionOptions = {}) {
   const { maxRounds = 4, timeoutMs, agent } = options;
   return async (
     state: PhaseANodeInput<"run-staffing">
@@ -27,19 +24,17 @@ export function createRunStaffingNode(
     // The Application preserves Human constraints and owns Proposal finalization.
     const policy = state.policyLookup;
     const staffingResult = await runStaffing({
-      ...(delegatedOnly && {
-        checkDelegation: () => {
-          const latest = getStaffingSystemPolicy(
-            policy.configuration.repositoryRoot,
-            true
-          );
-          return (
-            !!policy.assignmentConstraints &&
-            latest.status === "ready" &&
-            governanceDigest(latest) === governanceDigest(policy)
-          );
-        },
-      }),
+      checkDelegation: () => {
+        const latest = getStaffingSystemPolicy(
+          policy.configuration.repositoryRoot,
+          true
+        );
+        return (
+          !!policy.assignmentConstraints &&
+          latest.status === "ready" &&
+          governanceDigest(latest) === governanceDigest(policy)
+        );
+      },
       goal: state.goal,
       systemPolicy: state.policyLookup.configuration,
       ...(state.policyLookup.assignmentConstraints && {

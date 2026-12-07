@@ -11,7 +11,7 @@ import { approvedOperatingScopeSchema } from "../../../authorization/phase-a/mod
 export function issueStaffingScope(
   proposal: StaffingProposal,
   systemVersion: number,
-  source: ApprovalRecord["source"],
+  source: Extract<ApprovalRecord["source"], { type: "human-delegation" }>,
   analysis?: StaffingSystemPolicy["analysis"]
 ) {
   const approval = approvalRecordSchema.parse({

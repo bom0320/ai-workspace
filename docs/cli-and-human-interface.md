@@ -12,10 +12,9 @@
 `pnpm dev governance <command>`로 실행한다. 인자 없는 실행은 사용법을 안내한다.
 과거 `decision`, `staffing`, `plan`, `execute` 명령과 위치 인자 기반 실행은 종료 코드 1로 거부한다.
 
-Phase A / Phase B는 Workflow API로 실행한다. 기본 Phase A는 사전 승인된 System Policy와
-현재 HumanDelegation으로 Staffing·Refinement를 진행한다. 호출자가 `analysisApproval: "allow-direct"`를
-명시한 경우에만 Staffing·Refinement의 Human 확인 콜백을 사용할 수 있다. 방향 및 실행 위임 공동 승인에는
-기존 Human Direction 확인을 사용한다. CLI의 Governance 정책 설정 및 위임 등록 명령은 기존 방식으로 동작한다.
+Phase A / Phase B는 Workflow API로 실행한다. Phase A는 사전 승인된 System Policy와
+현재 HumanDelegation으로 Staffing과 Analysis Refinement를 진행한다. 방향 및 실행 위임 공동 승인에는
+Human Direction 확인을 사용한다. CLI에서 정책 설정, 위임 등록·변경 및 철회에도 Human 확인이 필요하다.
 [방향 검토 Interrupt / Resume](workflow-architecture.md#step-72--human-direction-governance)
 
 ## 3. 현재 Human Interaction Flow
@@ -103,11 +102,9 @@ System Policy 설정에는 contextAccessPolicy가 필수이며 allowedContextPat
 
 최초 위임·교체·철회도 실제 /dev/tty에서 표시된 `Approve <random challenge>`와 Enter로 확인한다.
 stdin의 단순 Approve·JSON의 approved 필드로 대신할 수 없다. terminal이 없거나 거절·EOF이면 실패한다.
-위임 내 제안은 추가 입력 없이 승인되며, 위임 범위 밖은 Goal·원본 Constraints 전체·배치 업무·Context·
-호출 예산과 자동 승인 불가 사유를 보여준다. 배치 변경은 거절 후 새 검증 Proposal로 제출해야 한다.
-System Policy 위반은 Human 확인으로 우회하지 않는다. 만료·철회·Superseded·정책 버전 불일치나
-무결성/Schema 실패인 위임은 Direct Approval로 전환하지 않고 거부한다. 위임이 없거나 유효한 위임의
-범위를 벗어난 Proposal인 경우에만 직접 확인을 요청한다.
+`governance approve`는 현재 정책과 위임에 맞는 Staffing Proposal만 등록하고 Scope를 발급한다.
+현재 유효한 위임의 범위를 초과하면 `delegation-scope-exceeded`를 반환한다. 위임 누락·만료·철회,
+정책 위반, Snapshot 또는 기록 검증 실패는 발급을 차단한다. 이 명령은 Human 확인을 요청하지 않는다.
 
 승인 결과는 ApprovalRecord와 Scope를 출력하고 `~/.ai-workspace-governance/`에 서명된 기록을 보존한다.
 자세한 신뢰 경계·한계는 [Architecture의 Step 3](architecture.md#v4-step-3--staffing-approval--human-delegation--구현)을 따른다.

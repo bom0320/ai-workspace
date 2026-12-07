@@ -19,7 +19,6 @@ import { withGovernanceLedger } from "@/application/governance/records/ledger/go
 import * as governanceRecords from "@/services/governance-records/index.js";
 import * as filesystem from "node:fs";
 import * as staffingApplication from "@/application/management/allocation/analysis-assignment/index.js";
-import type { StaffingConfirmationOptions } from "../features/governance/nodes/staffing-approval/confirm-staffing-approval.js";
 import { Command } from "@langchain/langgraph";
 import {
   createPhaseBGraph,
@@ -64,7 +63,6 @@ import type {
 } from "@/application/management/allocation/analysis-assignment/index.js";
 function createPhaseAGraph(options: Parameters<typeof createGraph>[0] = {}) {
   return createGraph({
-    analysisApproval: "allow-direct",
     assessmentAgent: async ({ decisions }) => ({
       status: "sufficient",
       reason: "Verified analysis supports this direction.",
@@ -83,28 +81,22 @@ function createAnalysisCheckpoint(options: Parameters<typeof createGraph>[0]) {
   });
 }
 
-type ApprovalRequest = Extract<
-  StaffingApprovalResult,
-  { status: "approval-required" }
->;
-
 type StaffingCheckpointOptions = Omit<
   RunStaffingOptions,
   "systemPolicy" | "assignmentConstraints"
-> &
-  StaffingConfirmationOptions & {
-    repositoryPath: string;
-    analysisApproval?: "delegated-only" | "allow-direct";
-  };
+> & {
+  repositoryPath: string;
+};
 
 type StaffingCheckpointResult =
   | Exclude<StaffingRunResult, { status: "proposed" }>
-  | Extract<StaffingApprovalResult, { status: "approved" | "denied" }>
-  | { status: "approval-required"; request: ApprovalRequest }
-  | { status: "rejected"; reason: string }
+  | Extract<
+      StaffingApprovalResult,
+      { status: "approved" | "denied" | "delegation-scope-exceeded" }
+    >
   | {
       status: "failed";
-      failure: "system-policy" | "confirmation";
+      failure: "system-policy";
       reason: string;
       rounds: number;
     };
@@ -151,8 +143,6 @@ async function inspectStaffingCheckpoint(
   }
   if (!approvalResult)
     throw new Error("Phase A returned no Staffing Approval outcome.");
-  if (approvalResult.status === "approval-required")
-    return { status: "approval-required", request: approvalResult };
   return approvalResult;
 }
 
@@ -419,7 +409,6 @@ describe("Real Staffing and Governance composition", () => {
   it("executes one Staffing run and issues a delegated Scope without Human input", async () => {
     configure();
     delegate();
-    options.confirmApproval = vi.fn();
     const result = await inspectStaffingCheckpoint(options);
     expect(result.status).toBe("approved");
     if (result.status !== "approved") throw new Error(JSON.stringify(result));
@@ -427,7 +416,6 @@ describe("Real Staffing and Governance composition", () => {
     expect(result.scope.goal).toEqual(options.goal);
     expect(getApprovedStaffingScope(result.scope.id).status).toBe("approved");
     expect(options.agent).toHaveBeenCalledTimes(1);
-    expect(options.confirmApproval).not.toHaveBeenCalled();
     expect(issuanceCount()).toBe(1);
   });
   it.each(["missing", "expired", "revoked", "policy-version"] as const)(
@@ -448,9 +436,8 @@ describe("Real Staffing and Governance composition", () => {
         configure();
       }
       const agent = vi.fn();
-      const confirmApproval = vi.fn();
       try {
-        const state = await createGraph({ agent, confirmApproval }).invoke(
+        const state = await createGraph({ agent }).invoke(
           {
             goal: options.goal,
             repositoryPath: root,
@@ -462,7 +449,6 @@ describe("Real Staffing and Governance composition", () => {
           reason: expect.stringContaining("Delegation"),
         });
         expect(agent).not.toHaveBeenCalled();
-        expect(confirmApproval).not.toHaveBeenCalled();
         expect(issuanceCount()).toBe(0);
       } finally {
         if (mode === "expired") vi.mocked(Date.now).mockRestore();
@@ -493,15 +479,12 @@ describe("Real Staffing and Governance composition", () => {
             draft: mode === "revised" ? covered : initialDraft,
           };
         });
-      const confirmApproval = vi.fn();
       const result = await inspectStaffingCheckpoint({
         ...options,
-        analysisApproval: "delegated-only",
+
         maxRounds: 2,
         agent,
-        confirmApproval,
       });
-      expect(confirmApproval).not.toHaveBeenCalled();
       expect(agent).toHaveBeenCalledTimes(mode === "policy-invalid" ? 1 : 2);
       if (mode === "revised")
         expect(result).toMatchObject({
@@ -538,61 +521,12 @@ describe("Real Staffing and Governance composition", () => {
     expect(options.agent).toHaveBeenCalledTimes(2);
     expect(issuanceCount()).toBe(1);
   });
-  it.each(["none", "outside"])(
-    "uses direct confirmation with %s delegation coverage, without holding a lock or rerunning Staffing",
-    async (coverage) => {
-      configure();
-      if (coverage === "outside") delegate(1);
-      let reviewedId: string | undefined;
-      options.confirmApproval = vi.fn((request) => {
-        // A second Ledger operation proves no lock is held while Human responds.
-        expect(getStaffingSystemPolicy(root).status).toBe("ready");
-        if (request.subject && "id" in request.subject)
-          reviewedId = request.subject.id;
-        return accept(request);
-      });
-      const result = await inspectStaffingCheckpoint(options);
-      expect(result.status).toBe("approved");
-      if (result.status !== "approved") throw new Error(JSON.stringify(result));
-      expect(result.approval.source.type).toBe("direct-human");
-      expect(result.scope.proposalId).toBe(reviewedId);
-      expect(options.agent).toHaveBeenCalledTimes(1);
-      expect(options.confirmApproval).toHaveBeenCalledTimes(1);
-    }
-  );
-  it.each(["reject", "forged"])(
-    "does not issue Scope on %s confirmation",
-    async (kind) => {
-      configure();
-      options.confirmApproval = () =>
-        kind === "reject" ? null : { token: "forged" };
-      expect((await inspectStaffingCheckpoint(options)).status).toBe(
-        kind === "reject" ? "rejected" : "denied"
-      );
-      expect(issuanceCount()).toBe(0);
-    }
-  );
-  it("denies invalid Delegation instead of asking for direct approval", async () => {
-    configure();
-    delegate();
-    expect(
-      configureHumanDelegation(
-        root,
-        null,
-        accept(configureHumanDelegation(root, null))
-      ).status
-    ).toBe("configured");
-    options.confirmApproval = vi.fn();
-    expect((await inspectStaffingCheckpoint(options)).status).toBe("denied");
-    expect(options.confirmApproval).not.toHaveBeenCalled();
-    expect(issuanceCount()).toBe(0);
-  });
   it.each(["dirty", "head", "policy", "compatible-policy"])(
-    "rechecks %s changes during Human confirmation",
+    "blocks %s changes made during CEO Staffing",
     async (change) => {
       configure();
-      options.confirmApproval = (request) => {
-        const receipt = accept(request);
+      delegate();
+      options.agent = vi.fn(async () => {
         if (change === "policy" || change === "compatible-policy") {
           if (change === "policy") system.maxAgentInvocations = 1;
           configure();
@@ -603,37 +537,19 @@ describe("Real Staffing and Governance composition", () => {
             git("commit", "--quiet", "-m", "drift");
           }
         }
-        return receipt;
-      };
-      expect((await inspectStaffingCheckpoint(options)).status).toBe("denied");
+        return { type: "propose" as const, draft };
+      });
+      expect(await inspectStaffingCheckpoint(options)).toMatchObject({
+        status: "failed",
+        failure:
+          change === "dirty" || change === "head"
+            ? "snapshot-drift"
+            : "delegation-unavailable",
+      });
       expect(options.agent).toHaveBeenCalledTimes(1);
       expect(issuanceCount()).toBe(0);
     }
   );
-  it("uses current Approval policy without requiring the Staffing-start version to match", async () => {
-    configure();
-    options.agent = vi.fn(async () => {
-      expect(configure()).toEqual({ status: "configured", version: 2 });
-      return { type: "propose" as const, draft };
-    });
-    options.confirmApproval = (request) => accept(request);
-    const result = await inspectStaffingCheckpoint(options);
-    expect(result.status).toBe("approved");
-    if (result.status === "approved")
-      expect(result.approval.systemPolicyVersion).toBe(2);
-  });
-  it("rejects a newly incompatible System Policy at Approval", async () => {
-    configure();
-    options.agent = vi.fn(async () => {
-      system.maxAgentInvocations = 1;
-      configure();
-      return { type: "propose" as const, draft };
-    });
-    options.confirmApproval = vi.fn();
-    expect((await inspectStaffingCheckpoint(options)).status).toBe("denied");
-    expect(options.confirmApproval).not.toHaveBeenCalled();
-    expect(issuanceCount()).toBe(0);
-  });
 });
 
 describe("Reserved Invocation → existing v2 Decision integration", () => {
@@ -936,7 +852,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     }
   );
 
-  it.each(["delegated", "direct", "policy"] as const)(
+  it.each(["delegated", "outside-delegation", "policy"] as const)(
     "applies %s approval to an explicit total Analysis Budget",
     async (mode) => {
       system.analysis = {
@@ -960,22 +876,17 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         expect(issuanceCount()).toBe(0);
         return;
       }
-      if (mode === "direct" && result.status !== "approval-required")
-        throw new Error(JSON.stringify(result));
-      const approved =
-        result.status === "approval-required"
-          ? governance.approveStaffingProposal(
-              result.request.subject,
-              accept(result.request)
-            )
-          : result;
-      expect(approved).toMatchObject({
+      if (mode !== "delegated") {
+        expect(result).toMatchObject({
+          status: "failed",
+          failure: "delegation-scope",
+        });
+        expect(issuanceCount()).toBe(0);
+        return;
+      }
+      expect(result).toMatchObject({
         status: "approved",
-        approval: {
-          source: {
-            type: mode === "direct" ? "direct-human" : "human-delegation",
-          },
-        },
+        approval: { source: { type: "human-delegation" } },
         scope: {
           budget: { maxAgentInvocations: 2, maxTotalAnalysisInvocations: 5 },
           analysis: { maxRefinementRounds: 3 },
@@ -1131,7 +1042,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       ...(normalWorkflow
         ? {
             directionApproval: undefined,
-            analysisApproval: "delegated-only" as const,
           }
         : {}),
       confirmDirection,
@@ -1233,8 +1143,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "reuse",
     "extension",
     "addition",
-    "human",
-    "pending",
+    "revision-still-outside",
     "budget",
     "partial",
     "revision-covered",
@@ -1259,8 +1168,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     );
     draft.budget.maxAgentInvocations = maxInvocations;
     configure();
-    if (mode === "human" || mode === "pending" || mode.startsWith("revision-"))
-      delegate();
+    if (mode.startsWith("revision-")) delegate();
     else
       delegate(
         Math.max(2, maxInvocations),
@@ -1290,8 +1198,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             reason: "Check missing repository evidence",
           }
         : mode === "addition" ||
-            mode === "human" ||
-            mode === "pending" ||
             mode.startsWith("revision-") ||
             mode === "partial"
           ? {
@@ -1354,15 +1260,16 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           ],
         };
       });
-    const confirmApproval = vi.fn(accept);
+    if (mode === "revision-still-outside")
+      assessmentAgent.mockResolvedValueOnce({
+        status: "refinement-required",
+        reason: "The gap requires another specialist",
+        sources,
+        changes: [change],
+      });
     const graph = createPhaseAGraph({
       ...options,
-      analysisApproval:
-        mode === "human" || mode === "pending"
-          ? "allow-direct"
-          : "delegated-only",
       assessmentAgent,
-      confirmApproval: mode === "pending" ? undefined : confirmApproval,
       confirmDirection: (request) =>
         confirmHumanAction(request.binding, JSON.stringify(request)),
     });
@@ -1371,11 +1278,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       { goal: options.goal, repositoryPath: root },
       config
     );
-    if (mode === "revision-blocked") {
+    if (mode === "revision-blocked" || mode === "revision-still-outside") {
       expect(state.analysisRefinement).toMatchObject({ status: "denied" });
       expect(state.synthesisResult).toBeUndefined();
       expect(assessmentAgent).toHaveBeenCalledTimes(2);
-      expect(confirmApproval).not.toHaveBeenCalled();
       expect(reservations()).toHaveLength(1);
       return;
     }
@@ -1393,16 +1299,12 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       expect(state.synthesisResult).toBeUndefined();
       return;
     }
-    if (mode === "pending" || mode === "budget") {
-      expect(state.analysisRefinement?.status).toBe(
-        mode === "budget" ? "denied" : "approval-required"
-      );
-      expect(confirmApproval).not.toHaveBeenCalled();
+    if (mode === "budget") {
+      expect(state.analysisRefinement?.status).toBe("denied");
       expect(state.synthesisResult).toBeUndefined();
       expect(reservations()).toHaveLength(1);
       return;
     }
-    expect(confirmApproval).toHaveBeenCalledTimes(mode === "human" ? 1 : 0);
     expect(assessmentAgent).toHaveBeenCalledTimes(
       mode === "revision-covered" ? 3 : 2
     );
@@ -1423,7 +1325,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     const review = state.directionReview!;
     expect(review).toBeDefined();
     expect(review.analysisInvocationIds).toEqual(
-      mode === "addition" || mode === "human"
+      mode === "addition"
         ? records.map(({ invocationId }) => invocationId)
         : [records[1].invocationId]
     );
@@ -1501,8 +1403,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "approve",
     "revision",
   ] as const)("enforces normal Phase A completion for %s", async (mode) => {
-    const confirmAnalysis = vi.fn();
-    options.confirmApproval = confirmAnalysis;
     const version = configureExecutionPolicy();
     const confirm = vi.fn(
       mode === "invalid-confirmation"
@@ -1572,8 +1472,26 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             ? "blocked"
             : "denied"
     );
-    expect(confirmAnalysis).not.toHaveBeenCalled();
-    if (mode === "approve") expect(confirm).toHaveBeenCalledOnce();
+    if (mode === "approve") {
+      expect(confirm).toHaveBeenCalledOnce();
+      const handoff = final.phaseACompletion;
+      if (handoff?.status !== "completed")
+        throw new Error("Expected joint Handoff");
+      // Reproduce a signed Staffing issuance from the earlier direct approval flow.
+      withGovernanceRecords((raw, save) => {
+        const ledger =
+          raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
+        const entry = Object.values(ledger.repositories)[0];
+        entry.issuances[0].approval.source = {
+          type: "direct-human",
+          confirmation: { ...entry.delegations[0].approval },
+        };
+        save(raw);
+      });
+      expect(
+        governance.verifyPhaseBHandoff(handoff).snapshot.repositoryRoot
+      ).toBe(root);
+    }
     if (mode === "direction-only") expect(confirm).not.toHaveBeenCalled();
   });
 
@@ -6220,11 +6138,9 @@ describe("Phase A Graph → real Staffing and Governance Approval", () => {
         reason: "Understand adjacent context",
       })
       .mockResolvedValueOnce({ type: "propose", draft });
-    const confirmApproval = vi.fn();
     const state = await createPhaseAGraph({
       ...options,
       agent,
-      confirmApproval,
     }).invoke({
       goal: options.goal,
       repositoryPath: root,
@@ -6249,7 +6165,6 @@ describe("Phase A Graph → real Staffing and Governance Approval", () => {
       status: "approved",
       approval: { source: { type: "human-delegation" } },
     });
-    expect(confirmApproval).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -6285,78 +6200,55 @@ describe("Phase A Graph → real Staffing and Governance Approval", () => {
         if (kind === "snapshot") writeFileSync(join(root, "b.ts"), "Drift\n");
         return { type: "propose", draft };
       };
-      const confirmApproval = vi.fn(accept);
       const authorize = vi.spyOn(governance, "authorizeSpecialistInvocation");
-      const state = await createPhaseAGraph({
-        ...options,
-        agent,
-        confirmApproval:
-          kind === "expired" || kind === "policy-version" || kind === "snapshot"
-            ? confirmApproval
-            : undefined,
-      }).invoke({ goal: options.goal, repositoryPath: root });
+      const state = await createPhaseAGraph({ ...options, agent }).invoke({
+        goal: options.goal,
+        repositoryPath: root,
+      });
       if (kind === "snapshot")
         expect(state.staffingResult).toMatchObject({
           status: "failed",
           failure: "snapshot-drift",
         });
+      else if (
+        kind === "expired" ||
+        kind === "policy-version" ||
+        kind === "missing"
+      )
+        expect(state.policyLookup?.status).toBe("denied");
       else
-        expect(state.approvalResult?.status).toBe(
-          kind === "expired" || kind === "policy-version"
-            ? "denied"
-            : "approval-required"
-        );
-      expect(confirmApproval).not.toHaveBeenCalled();
+        expect(state.staffingResult).toMatchObject({
+          status: "failed",
+          failure: "delegation-scope",
+        });
       expect(state.specialistDecisionsResult).toBeUndefined();
       expect(issuanceCount()).toBe(0);
       expect(authorize).not.toHaveBeenCalled();
     }
   );
 
-  it.each(["delegated", "direct"] as const)(
-    "preserves %s Approval semantics without a Human callback",
-    async (mode) => {
-      configure();
-      if (mode === "delegated") delegate();
-      const state = await createPhaseAGraph({
-        maxRounds: options.maxRounds,
-        agent: options.agent,
-      }).invoke(
-        { goal: options.goal, repositoryPath: root },
-        { interruptBefore: ["preflight-specialist-decisions"] }
-      );
-      const outcome = state.approvalResult;
-      expect(state.goal).toEqual(options.goal);
-      expect(options.agent).toHaveBeenCalledTimes(1);
-      if (mode === "delegated") {
-        expect(outcome?.status).toBe("approved");
-        if (outcome?.status !== "approved")
-          throw new Error(JSON.stringify(state));
-        expect(outcome.approval.source.type).toBe("human-delegation");
-        expect(outcome.scope.proposalId).toBe(outcome.approval.proposalId);
-        expect(outcome.scope.goal).toEqual(options.goal);
-        expect(getApprovedStaffingScope(outcome.scope.id).status).toBe(
-          "approved"
-        );
-        expect(issuanceCount()).toBe(1);
-      } else {
-        expect(outcome?.status).toBe("approval-required");
-        if (outcome?.status !== "approval-required")
-          throw new Error(JSON.stringify(state));
-        expect(outcome.subject?.goal).toEqual(options.goal);
-        expect(outcome.binding).toEqual(expect.any(String));
-        expect(issuanceCount()).toBe(0);
-      }
-      withGovernanceRecords((raw) => {
-        const records = raw as {
-          repositories: Record<string, { reservations?: unknown[] }>;
-        };
-        expect(
-          Object.values(records.repositories)[0].reservations ?? []
-        ).toHaveLength(0);
-      });
-    }
-  );
+  it("issues a delegated Scope before reserving Specialist execution", async () => {
+    configure();
+    delegate();
+    const state = await createPhaseAGraph(options).invoke(
+      { goal: options.goal, repositoryPath: root },
+      { interruptBefore: ["preflight-specialist-decisions"] }
+    );
+    const outcome = state.approvalResult;
+    if (outcome?.status !== "approved") throw new Error(JSON.stringify(state));
+    expect(outcome.approval.source.type).toBe("human-delegation");
+    expect(outcome.scope.proposalId).toBe(outcome.approval.proposalId);
+    expect(outcome.scope.goal).toEqual(options.goal);
+    expect(getApprovedStaffingScope(outcome.scope.id).status).toBe("approved");
+    expect(issuanceCount()).toBe(1);
+    withGovernanceRecords((raw) => {
+      const ledger =
+        raw as import("@/application/governance/records/ledger/ledger.js").GovernanceLedger;
+      expect(
+        Object.values(ledger.repositories)[0].reservations ?? []
+      ).toHaveLength(0);
+    });
+  });
 
   it("uses current Governance validation when policy changes during CEO execution", async () => {
     configure();
@@ -6373,21 +6265,19 @@ describe("Phase A Graph → real Staffing and Governance Approval", () => {
       goal: options.goal,
       repositoryPath: root,
     });
-    expect(state.approvalResult?.status).toBe("denied");
+    expect(state.staffingResult).toMatchObject({
+      status: "failed",
+      failure: "delegation-unavailable",
+    });
     expect(agent).toHaveBeenCalledTimes(1);
     expect(issuanceCount()).toBe(0);
   });
 });
 
-it("finalizes direct Human approval and retains Phase A stage results", async () => {
+it("retains Phase A stage results after delegated approval", async () => {
   configure();
-  const confirmApproval = vi.fn((request: Parameters<typeof accept>[0]) =>
-    accept(request)
-  );
-  const graph = createPhaseAGraph({
-    ...options,
-    confirmApproval,
-  });
+  delegate();
+  const graph = createPhaseAGraph(options);
   const config = { configurable: { thread_id: "direct-staffing" } };
   await graph.invoke(
     { goal: options.goal, repositoryPath: root },
@@ -6420,26 +6310,25 @@ it("finalizes direct Human approval and retains Phase A stage results", async ()
     "synthesisResult",
   ]);
   expect(options.agent).toHaveBeenCalledTimes(1);
-  expect(confirmApproval).toHaveBeenCalledTimes(1);
   expect(issuanceCount()).toBe(1);
 });
 
 describe("Graph approval concurrency boundary", () => {
-  it("does not issue a second Scope if the reviewed Proposal was approved during the Human wait", async () => {
+  it("denies duplicate Scope issuance for the same Proposal", async () => {
     configure();
-    options.confirmApproval = (request) => {
-      const receipt = accept(request);
-      expect(request.subject).not.toBeNull();
-      const proposal =
-        request.subject as import("@/application/management/allocation/analysis-assignment/index.js").StaffingProposal;
-      expect(governance.approveStaffingProposal(proposal, receipt).status).toBe(
-        "approved"
-      );
-      return receipt;
-    };
+    delegate();
+    const issued: string[] = [];
+    const approve = governance.approveStaffingProposal;
+    vi.spyOn(governance, "approveStaffingProposal").mockImplementationOnce(
+      (proposal) => {
+        const first = approve(proposal);
+        if (first.status === "approved") issued.push(first.scope.id);
+        return approve(proposal);
+      }
+    );
     const result = await inspectStaffingCheckpoint(options);
     expect(result.status).toBe("denied");
-    expect(options.agent).toHaveBeenCalledTimes(1);
+    expect(issued).toHaveLength(1);
     expect(issuanceCount()).toBe(1);
   });
 });

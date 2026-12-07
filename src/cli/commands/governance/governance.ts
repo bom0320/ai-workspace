@@ -31,7 +31,7 @@ function executeGovernanceCommand(
     if (!path) throw new Error("Repository is required.");
     return configureHumanDelegation(path, input, receipt);
   }
-  if (action === "approve") return approveStaffingProposal(input, receipt);
+  if (action === "approve") return approveStaffingProposal(input);
   throw new Error(
     "Use governance setup <system.json> | delegate <repository> <policy.json> | revoke <repository> | approve <proposal.json>."
   );
@@ -42,7 +42,7 @@ export async function runGovernanceCli(args: string[]): Promise<number> {
   try {
     const command = readGovernanceCommand(args);
     let result = executeGovernanceCommand(command);
-    if (result.status === "approval-required") {
+    if (result.status === "approval-required" && command.action !== "approve") {
       const review = formatGovernanceReview(result);
       const receipt = confirmHumanAction(result.binding, review);
       if (!receipt) {

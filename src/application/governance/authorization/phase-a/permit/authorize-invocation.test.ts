@@ -111,15 +111,9 @@ function delegate() {
     ).status
   ).toBe("configured");
 }
-function approve(
-  mode: "direct" | "delegated" = "direct"
-): ApprovedOperatingScope {
-  if (mode === "delegated") delegate();
-  const initial = approveStaffingProposal(proposal);
-  const result =
-    initial.status === "approval-required"
-      ? approveStaffingProposal(proposal, accept(initial))
-      : initial;
+function approve(): ApprovedOperatingScope {
+  delegate();
+  const result = approveStaffingProposal(proposal);
   if (result.status !== "approved") throw new Error(JSON.stringify(result));
   return result.scope;
 }
@@ -223,43 +217,40 @@ afterEach(() => {
 });
 
 describe("Scope-backed Invocation Authorization, no Specialist execution", () => {
-  it.each(["direct", "delegated"] as const)(
-    "authorizes a %s Scope and records exact request/input digests",
-    (mode) => {
-      const scope = approve(mode);
-      const input = request(scope);
-      const attempt = createInvocationAttempt();
-      const result = authorizeSpecialistInvocation(input, attempt);
-      expect(result.status).toBe("allowed");
-      if (result.status !== "allowed") throw new Error(JSON.stringify(result));
-      expect(result.invocation).toMatchObject({
+  it("authorizes a delegated Scope and records exact request/input digests", () => {
+    const scope = approve();
+    const input = request(scope);
+    const attempt = createInvocationAttempt();
+    const result = authorizeSpecialistInvocation(input, attempt);
+    expect(result.status).toBe("allowed");
+    if (result.status !== "allowed") throw new Error(JSON.stringify(result));
+    expect(result.invocation).toMatchObject({
+      invocationId: attempt.invocationId,
+      scopeId: scope.id,
+      scopeVersion: scope.version,
+      assignmentId: scope.assignments[0].assignmentId,
+      assignmentObjective: "Goal-specific frontend analysis",
+      goal: scope.goal,
+      snapshot: scope.snapshot,
+      specialist: system.availableSpecialists[0],
+      files: [{ path: "a.ts", content: "export const a = 1;\n" }],
+    });
+    expect(result.invocation.specialist.objective).not.toBe(
+      result.invocation.assignmentObjective
+    );
+    expect(reservations()).toEqual([
+      {
         invocationId: attempt.invocationId,
         scopeId: scope.id,
         scopeVersion: scope.version,
-        assignmentId: scope.assignments[0].assignmentId,
-        assignmentObjective: "Goal-specific frontend analysis",
-        goal: scope.goal,
-        snapshot: scope.snapshot,
-        specialist: system.availableSpecialists[0],
-        files: [{ path: "a.ts", content: "export const a = 1;\n" }],
-      });
-      expect(result.invocation.specialist.objective).not.toBe(
-        result.invocation.assignmentObjective
-      );
-      expect(reservations()).toEqual([
-        {
-          invocationId: attempt.invocationId,
-          scopeId: scope.id,
-          scopeVersion: scope.version,
-          assignmentId: input.assignmentId,
-          requestDigest: governanceDigest(input),
-          invocationDigest: governanceDigest(result.invocation),
-          reservedAt: expect.any(String),
-        },
-      ]);
-      expect(git("status", "--porcelain")).toBe("");
-    }
-  );
+        assignmentId: input.assignmentId,
+        requestDigest: governanceDigest(input),
+        invocationDigest: governanceDigest(result.invocation),
+        reservedAt: expect.any(String),
+      },
+    ]);
+    expect(git("status", "--porcelain")).toBe("");
+  });
   it.each([
     "missing",
     "version",
@@ -332,7 +323,7 @@ describe("Scope-backed Invocation Authorization, no Specialist execution", () =>
   it.each(["expired", "revoked", "superseded", "system-version"])(
     "rejects %s Delegation at Authorization",
     (kind) => {
-      const scope = approve("delegated");
+      const scope = approve();
       if (kind === "expired")
         vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 86400000);
       else if (kind === "revoked")
@@ -349,17 +340,15 @@ describe("Scope-backed Invocation Authorization, no Specialist execution", () =>
       expect(reservations()).toHaveLength(0);
     }
   );
-  it("retains Direct Scope validity after unrelated Delegation revocation", () => {
+  it("denies a new reservation after Delegation revocation", () => {
     const scope = approve();
-    delegate();
     configureHumanDelegation(
       root,
       null,
       accept(configureHumanDelegation(root, null))
     );
-    expect(authorizeSpecialistInvocation(request(scope)).status).toBe(
-      "allowed"
-    );
+    expect(authorizeSpecialistInvocation(request(scope)).status).toBe("denied");
+    expect(reservations()).toHaveLength(0);
   });
   it.each(["dirty", "head", "load-error"])(
     "denies %s Snapshot/content failure without reservation",
@@ -416,7 +405,7 @@ describe("Scope-backed Invocation Authorization, no Specialist execution", () =>
     expect(getApprovedStaffingScope(scope.id).status).toBe("approved");
   });
   it("rechecks Scope/Delegation after files are loaded and before saving", () => {
-    const scope = approve("delegated");
+    const scope = approve();
     const validate = approvalValidation.validateStoredIssuance;
     vi.spyOn(
       approvalValidation,
@@ -546,8 +535,8 @@ describe("Scope-backed Invocation Authorization, no Specialist execution", () =>
 });
 
 describe("Reserved Invocation single-use Claim", () => {
-  function reserve(mode: "direct" | "delegated" = "direct") {
-    const scope = approve(mode);
+  function reserve() {
+    const scope = approve();
     const result = authorizeSpecialistInvocation(request(scope));
     if (result.status !== "allowed") throw new Error(JSON.stringify(result));
     return { scope, invocation: result.invocation };
@@ -575,21 +564,22 @@ describe("Reserved Invocation single-use Claim", () => {
     expect(claimAuthorizedInvocation(result.invocation).status).toBe("claimed");
   });
 
-  it("preserves direct approval after unrelated Delegation revocation", () => {
+  it("denies Claim of an already reserved Invocation after Delegation revocation", () => {
     const { invocation } = reserve();
-    delegate();
     configureHumanDelegation(
       root,
       null,
       accept(configureHumanDelegation(root, null))
     );
-    expect(claimAuthorizedInvocation(invocation).status).toBe("claimed");
+    expect(claimAuthorizedInvocation(invocation).status).toBe("denied");
+    expect(reservations()).toHaveLength(1);
+    expect(reservations()[0].claimedAt).toBeUndefined();
   });
 
-  it.each(["direct", "delegated"] as const)(
+  it.each(["delegated"] as const)(
     "claims a historical unclaimed %s reservation once with no additional budget",
     (mode) => {
-      const { scope, invocation } = reserve(mode);
+      const { scope, invocation } = reserve();
       expect(reservations()[0]).not.toHaveProperty("claimedAt");
       expect(authorizeSpecialistInvocation(request(scope)).status).toBe(
         "allowed"
@@ -670,7 +660,7 @@ describe("Reserved Invocation single-use Claim", () => {
   it.each(["expired", "revoked", "superseded", "policy"])(
     "rejects %s approval at Claim",
     (kind) => {
-      const { invocation } = reserve("delegated");
+      const { invocation } = reserve();
       if (kind === "expired")
         vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 86400000);
       if (kind === "revoked")

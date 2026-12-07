@@ -20,7 +20,6 @@ import {
 import {
   staffingRunResultSchema,
   staffingAssignmentConstraintsSchema,
-  staffingProposalSchema,
 } from "@/application/management/allocation/analysis-assignment/index.js";
 import type {
   StaffingApprovalResult,
@@ -97,16 +96,16 @@ export const staffingApprovalEvaluationSchema = z.discriminatedUnion("status", [
     .strict(),
   z
     .object({
-      status: z.literal("approval-required"),
-      kind: z.literal("staffing"),
-      binding: z.string().min(1),
+      status: z.literal("delegation-scope-exceeded"),
       reason: z.string().min(1),
-      subject: staffingProposalSchema,
     })
     .strict(),
   z.object({ status: z.literal("denied"), reason: z.string().min(1) }).strict(),
 ]) satisfies z.ZodType<
-  Exclude<StaffingApprovalResult, { status: "configured" }>
+  Exclude<
+    StaffingApprovalResult,
+    { status: "configured" | "approval-required" }
+  >
 >;
 
 // Stage results are execution data, not Ledger authority or a final Phase A Outcome.
@@ -132,13 +131,6 @@ export const phaseAState = new StateSchema({
   analysisRefinement: z
     .union([
       z.object({ status: z.literal("ready"), id: z.string() }).strict(),
-      z
-        .object({
-          status: z.literal("approval-required"),
-          proposal: staffingProposalSchema,
-          request: staffingApprovalEvaluationSchema,
-        })
-        .strict(),
       z.object({ status: z.literal("denied"), reason: z.string() }).strict(),
     ])
     .optional(),
@@ -159,22 +151,7 @@ export const phaseAState = new StateSchema({
   directionGovernanceResult: directionGovernanceResultSchema.optional(),
   policyLookup: policyLookupSchema.optional(),
   staffingResult: staffingRunResultSchema.optional(),
-  approvalResult: z
-    .union([
-      staffingApprovalEvaluationSchema,
-      z
-        .object({ status: z.literal("rejected"), reason: z.string().min(1) })
-        .strict(),
-      z
-        .object({
-          status: z.literal("failed"),
-          failure: z.literal("confirmation"),
-          reason: z.string().min(1),
-          rounds: z.number().int().nonnegative(),
-        })
-        .strict(),
-    ])
-    .optional(),
+  approvalResult: staffingApprovalEvaluationSchema.optional(),
 });
 
 export type PhaseAState = typeof phaseAState.State;

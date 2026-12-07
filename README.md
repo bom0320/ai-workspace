@@ -15,9 +15,9 @@ Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 �
 
 `createPhaseAGraph()`는 기본적으로 방향과 실행 위임의 동시 승인까지 진행한다. 방향 단독 승인이 필요한 경우
 `directionApproval: "direction-only"`를 선택한다. 이 방식은 같은 분석·승인 경계를 거치며 완료된 Phase B Handoff를 발급하지 않는다.
-Phase A의 기본 `analysisApproval: "delegated-only"`는 현재 유효한 Human 위임을 요구한다.
-Staffing과 Refinement는 위임 범위 안에서 진행하고, 범위 안에서 해결할 수 없으면 중단한다.
-`analysisApproval: "allow-direct"`를 명시한 호출만 Staffing·Refinement의 직접 승인 콜백을 사용할 수 있다. 방향 검토는 동일한 Graph 인스턴스와
+Phase A의 Staffing 및 Analysis Refinement에는 현재 유효한 HumanDelegation이 필요하다.
+현재 위임을 초과한 제안은 기존 Revision 경로에서 수정하며, 위임 내 대안이 없으면 중단한다.
+Human은 최종 해결 방향과 실행 위임을 확인한다. 방향 검토는 동일한 Graph 인스턴스와
 `configurable.thread_id`에서 Interrupt / Resume를 사용한다. Resume action의 Review ID·Binding과 실제 Human Receipt를 검증한다.
 
 - [Project Direction](docs/project-direction.md)

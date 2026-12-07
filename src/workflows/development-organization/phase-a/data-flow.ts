@@ -33,10 +33,6 @@ export const phaseADataFlow = {
     input: ["staffingResult"],
     output: ["approvalResult"],
   },
-  "confirm-staffing-approval": {
-    input: ["staffingResult", "approvalResult"],
-    output: ["approvalResult"],
-  },
   "preflight-specialist-decisions": {
     input: ["approvalResult"],
     output: [
@@ -95,27 +91,6 @@ export const phaseADataFlow = {
     ],
     output: [
       "analysisAssessment",
-      "analysisRefinement",
-      "preparedSpecialistRequests",
-      "synthesisAssignments",
-      "currentSpecialistIndex",
-      "collectedDecisions",
-      "analysisBatchInvocationIds",
-      "specialistDecisionsResult",
-      "decisionComparisonResult",
-    ],
-  },
-  "confirm-refinement": {
-    input: [
-      "specialistDecisionsResult",
-      "decisionComparisonResult",
-      "specialistComparisonContext",
-      "synthesisAssignments",
-      "analysisAssessment",
-      "analysisRepresentatives",
-      "analysisRefinement",
-    ],
-    output: [
       "analysisRefinement",
       "preparedSpecialistRequests",
       "synthesisAssignments",

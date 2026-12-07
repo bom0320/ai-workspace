@@ -95,7 +95,6 @@ vi.mock(
 
 function createPhaseAGraph(options: Parameters<typeof createGraph>[0] = {}) {
   return createGraph({
-    analysisApproval: "allow-direct",
     assessmentAgent: async ({ decisions }) => ({
       status: "sufficient",
       reason: "Verified analysis supports this direction.",
@@ -165,11 +164,8 @@ const proposal: StaffingProposal = {
 };
 const proposed: StaffingRunResult = { status: "proposed", proposal, rounds: 1 };
 const required = {
-  status: "approval-required" as const,
-  kind: "staffing" as const,
-  binding: "approval-binding",
-  subject: proposal,
-  reason: "Human confirmation required",
+  status: "delegation-scope-exceeded" as const,
+  reason: "Outside delegated scope",
 };
 
 beforeEach(() => {
@@ -192,8 +188,6 @@ describe("Phase A Staffing Approval execution", () => {
       "__start__",
       "assess-analysis",
       "compare-specialist-decisions",
-      "confirm-refinement",
-      "confirm-staffing-approval",
       "evaluate-staffing-approval",
       "execute-next-specialist",
       "finalize-direction-review",
@@ -305,7 +299,7 @@ describe("Phase A Staffing Approval execution", () => {
     ).toBe(false);
   });
 
-  it("executes policy → Staffing → pending approval once and records stage state", async () => {
+  it("executes policy → Staffing → coverage failure once and records stage state", async () => {
     vi.mocked(getStaffingSystemPolicy).mockReturnValue({
       status: "ready",
       configuration: systemPolicy,
@@ -327,9 +321,11 @@ describe("Phase A Staffing Approval execution", () => {
       approvalResult: required,
     });
     expect(getStaffingSystemPolicy).toHaveBeenCalledExactlyOnceWith(
-      "/repository"
+      "/repository",
+      true
     );
     expect(runStaffing).toHaveBeenCalledExactlyOnceWith({
+      checkDelegation: expect.any(Function),
       goal,
       systemPolicy,
       maxRounds: 4,
@@ -341,69 +337,53 @@ describe("Phase A Staffing Approval execution", () => {
     expect(claimAuthorizedInvocation).not.toHaveBeenCalled();
   });
 
-  it.each(["immediate", "confirmed"])(
-    "streams independent Staffing and %s Approval before Preflight",
-    async (mode) => {
-      vi.mocked(getStaffingSystemPolicy).mockReturnValue({
-        status: "ready",
-        configuration: systemPolicy,
-        version: 1,
-      });
-      if (mode === "confirmed")
-        vi.mocked(approveStaffingProposal)
-          .mockReturnValueOnce(required)
-          .mockReturnValueOnce(approved);
-      else vi.mocked(approveStaffingProposal).mockReturnValue(approved);
-      vi.mocked(getApprovedStaffingScope).mockReturnValue({
-        status: "denied",
-        reason: "Stop before Authorization",
-      });
-      const updates: Array<Record<string, Partial<PhaseAState>>> = [];
-      const stream = await createPhaseAGraph({
-        confirmApproval: () => ({ token: "receipt" }),
-      }).stream(
-        { goal, repositoryPath: "/repository" },
-        { streamMode: "updates" }
-      );
-      for await (const update of stream) updates.push(update);
-      const staffingIndex = updates.findIndex(
-        (update) => "run-staffing" in update
-      );
-      const approvalNode =
-        mode === "confirmed"
-          ? "confirm-staffing-approval"
-          : "evaluate-staffing-approval";
-      const approvalIndex = updates.findIndex(
-        (update) => approvalNode in update
-      );
-      const preflightIndex = updates.findIndex(
-        (update) => "preflight-specialist-decisions" in update
-      );
-      expect(staffingIndex).toBeGreaterThanOrEqual(0);
-      expect(updates[staffingIndex]["run-staffing"].staffingResult).toEqual(
-        proposed
-      );
-      expect(
-        updates[staffingIndex]["run-staffing"].approvalResult
-      ).toBeUndefined();
-      expect(approvalIndex).toBeGreaterThan(staffingIndex);
-      expect(updates[approvalIndex][approvalNode].approvalResult).toEqual(
-        approved
-      );
-      expect(
-        updates[approvalIndex][approvalNode].staffingResult
-      ).toBeUndefined();
-      expect(preflightIndex).toBeGreaterThan(approvalIndex);
-      expect(
-        updates.some((update) => "collect-staffing-approval-result" in update)
-      ).toBe(false);
-      for (const update of updates)
-        for (const partial of Object.values(update))
-          expect(partial).not.toHaveProperty("staffingApprovalResult");
-      expect(runStaffing).toHaveBeenCalledTimes(1);
-      expect(authorizeSpecialistInvocation).not.toHaveBeenCalled();
-    }
-  );
+  it("streams Staffing and delegated Approval before Preflight", async () => {
+    vi.mocked(getStaffingSystemPolicy).mockReturnValue({
+      status: "ready",
+      configuration: systemPolicy,
+      version: 1,
+    });
+    vi.mocked(approveStaffingProposal).mockReturnValue(approved);
+    vi.mocked(getApprovedStaffingScope).mockReturnValue({
+      status: "denied",
+      reason: "Stop before Authorization",
+    });
+    const updates: Array<Record<string, Partial<PhaseAState>>> = [];
+    const stream = await createPhaseAGraph().stream(
+      { goal, repositoryPath: "/repository" },
+      { streamMode: "updates" }
+    );
+    for await (const update of stream) updates.push(update);
+    const staffingIndex = updates.findIndex(
+      (update) => "run-staffing" in update
+    );
+    const approvalNode = "evaluate-staffing-approval";
+    const approvalIndex = updates.findIndex((update) => approvalNode in update);
+    const preflightIndex = updates.findIndex(
+      (update) => "preflight-specialist-decisions" in update
+    );
+    expect(staffingIndex).toBeGreaterThanOrEqual(0);
+    expect(updates[staffingIndex]["run-staffing"].staffingResult).toEqual(
+      proposed
+    );
+    expect(
+      updates[staffingIndex]["run-staffing"].approvalResult
+    ).toBeUndefined();
+    expect(approvalIndex).toBeGreaterThan(staffingIndex);
+    expect(updates[approvalIndex][approvalNode].approvalResult).toEqual(
+      approved
+    );
+    expect(updates[approvalIndex][approvalNode].staffingResult).toBeUndefined();
+    expect(preflightIndex).toBeGreaterThan(approvalIndex);
+    expect(
+      updates.some((update) => "collect-staffing-approval-result" in update)
+    ).toBe(false);
+    for (const update of updates)
+      for (const partial of Object.values(update))
+        expect(partial).not.toHaveProperty("staffingApprovalResult");
+    expect(runStaffing).toHaveBeenCalledTimes(1);
+    expect(authorizeSpecialistInvocation).not.toHaveBeenCalled();
+  });
 
   it("denies unavailable policy without Staffing, even when caller supplies stale internal results", async () => {
     vi.mocked(getStaffingSystemPolicy).mockReturnValue({
@@ -526,7 +506,13 @@ describe("Phase A Staffing Approval execution", () => {
         kind === "configured"
           ? { status: "configured", version: 2 }
           : kind === "wrong-kind"
-            ? { ...required, kind: "system-policy" }
+            ? {
+                status: "approval-required",
+                kind: "system-policy",
+                subject: systemPolicy,
+                binding: "binding",
+                reason: "Configuration only",
+              }
             : { status: "denied", reason: "Approval denied" }
       );
       const result = await createPhaseAGraph().invoke({
@@ -562,6 +548,7 @@ describe("Phase A Staffing Approval execution", () => {
       })
     ).rejects.toThrow("Unexpected CEO failure");
     expect(runStaffing).toHaveBeenCalledExactlyOnceWith({
+      checkDelegation: expect.any(Function),
       goal,
       systemPolicy,
       maxRounds: 2,
@@ -570,55 +557,6 @@ describe("Phase A Staffing Approval execution", () => {
     });
     expect(approveStaffingProposal).not.toHaveBeenCalled();
   });
-  it.each(["reject", "throw"])(
-    "preserves Human %s without final approval or retries",
-    async (mode) => {
-      vi.mocked(getStaffingSystemPolicy).mockReturnValue({
-        status: "ready",
-        configuration: systemPolicy,
-        version: 1,
-      });
-      const confirmApproval = vi.fn(
-        async (
-          request: Extract<
-            StaffingApprovalResult,
-            { status: "approval-required" }
-          >
-        ) => {
-          expect(request).toEqual(required);
-          if (request.subject && "goal" in request.subject)
-            request.subject.goal.constraints = ["UI mutation"];
-          if (mode === "throw") throw new Error("private error");
-          return null;
-        }
-      );
-      const result = await createPhaseAGraph({
-        confirmApproval,
-      }).invoke({
-        goal,
-        repositoryPath: "/repository",
-      });
-      expect(result.approvalResult).toEqual(
-        mode === "reject"
-          ? {
-              status: "rejected",
-              reason:
-                "Human rejected staffing or confirmation was unavailable.",
-            }
-          : {
-              status: "failed",
-              failure: "confirmation",
-              reason: "Human Staffing confirmation failed.",
-              rounds: 1,
-            }
-      );
-      expect(confirmApproval).toHaveBeenCalledTimes(1);
-      expect(runStaffing).toHaveBeenCalledTimes(1);
-      expect(approveStaffingProposal).toHaveBeenCalledTimes(1);
-      expect(proposal.goal.constraints).toEqual(["No edits"]);
-      expect(result).not.toHaveProperty("confirmApproval");
-    }
-  );
 });
 
 const approved: Extract<StaffingApprovalResult, { status: "approved" }> = {
@@ -738,9 +676,8 @@ describe("Phase A Specialist execution Nodes and Edges", () => {
   });
 
   it.each([
-    "approval-required",
+    "delegation-scope-exceeded",
     "denied",
-    "rejected",
     "failed",
     "escalated",
   ] as const)("does not execute Specialists after %s", async (status) => {
@@ -762,9 +699,7 @@ describe("Phase A Specialist execution Nodes and Edges", () => {
       vi.mocked(approveStaffingProposal).mockReturnValue(
         status === "denied" ? { status, reason: "Denied" } : required
       );
-    const state = await createPhaseAGraph({
-      confirmApproval: status === "rejected" ? () => null : undefined,
-    }).invoke(specialistInput);
+    const state = await createPhaseAGraph().invoke(specialistInput);
     if (status === "failed" || status === "escalated") {
       expect(state.staffingResult?.status).toBe(status);
       expect(state.approvalResult).toBeUndefined();

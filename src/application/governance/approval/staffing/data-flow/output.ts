@@ -14,13 +14,10 @@ export type StaffingApprovalResult =
   | { status: "configured"; version: number }
   | {
       status: "approval-required";
-      kind: "system-policy" | "delegation" | "staffing";
+      kind: "system-policy" | "delegation";
       binding: string;
       reason: string;
-      subject:
-        | StaffingSystemPolicy
-        | HumanDelegationPolicyInput
-        | StaffingProposal
-        | null;
+      subject: StaffingSystemPolicy | HumanDelegationPolicyInput | null;
     }
+  | { status: "delegation-scope-exceeded"; reason: string }
   | { status: "denied"; reason: string };

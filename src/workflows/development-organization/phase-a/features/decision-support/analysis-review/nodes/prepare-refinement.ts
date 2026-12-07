@@ -18,7 +18,6 @@ import {
 
 export async function prepareRefinementNode(
   state: PhaseANodeInput<"prepare-refinement">,
-  delegatedOnly: boolean,
   agent?: AssessmentAgent
 ): Promise<PhaseANodeOutput<"prepare-refinement">> {
   const denied = (reason: string): PhaseANodeOutput<"prepare-refinement"> => ({
@@ -43,11 +42,11 @@ export async function prepareRefinementNode(
     let revisedProposal = false;
     if (result.status === "proposal-required") {
       const approval = approveRefinementProposal(result.proposal, basis);
-      if (!delegatedOnly || approval.status !== "approval-required")
+      if (approval.status !== "delegation-scope-exceeded")
         return refinementApproval(result.proposal, approval);
 
       // The proposal passed current policy and provenance validation but
-      // requires direct approval. Allow one Revision of the Refinement Proposal.
+      // exceeds current delegation. Allow one Refinement Proposal Revision.
       const policy = getStaffingSystemPolicy(snapshot.repositoryRoot, true);
       if (policy.status !== "ready" || !policy.assignmentConstraints)
         return denied("Refinement requires a current Human Delegation.");
@@ -71,9 +70,9 @@ export async function prepareRefinementNode(
       result = prepare();
       if (result.status === "proposal-required") {
         const approval = approveRefinementProposal(result.proposal, basis);
-        if (approval.status === "approval-required")
+        if (approval.status === "delegation-scope-exceeded")
           return denied(
-            "Refinement exceeds the current Human Delegation. Direct approval is disabled."
+            "Refinement exceeds the current Human Delegation. The revised proposal cannot be approved."
           );
         return {
           ...refinementApproval(result.proposal, approval),

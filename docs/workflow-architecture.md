@@ -148,9 +148,9 @@ System Policy + HumanDelegation → Staffing → 위임 승인 → Specialist Pr
 
 `createPhaseAGraph()`는 기본적으로 방향과 실행 위임의 동시 승인까지 진행한다. 방향 단독 승인이 필요한 경우
 `directionApproval: "direction-only"`를 선택한다. 이 방식은 같은 분석·승인 경계를 거치며 완료된 Phase B Handoff를 발급하지 않는다.
-Phase A의 기본 `analysisApproval: "delegated-only"`는 현재 유효한 Human 위임을 요구한다.
-Staffing과 Refinement는 위임 범위 안에서 진행하고, 범위 안에서 해결할 수 없으면 중단한다.
-`analysisApproval: "allow-direct"`를 명시한 호출만 Staffing·Refinement의 직접 승인 콜백을 사용할 수 있다. 방향 검토는 동일한 Graph 인스턴스와
+Phase A의 Staffing 및 Analysis Refinement에는 현재 유효한 HumanDelegation이 필요하다.
+현재 위임을 초과한 제안은 기존 Revision 경로에서 수정하며, 위임 내 대안이 없으면 중단한다.
+Human은 최종 해결 방향과 실행 위임을 확인한다. 방향 검토는 동일한 Graph 인스턴스와
 `configurable.thread_id`에서 Interrupt / Resume를 사용한다. Resume action의 Review ID·Binding과 실제 Human Receipt를 검증한다.
 
 #### Phase A 자율 분석 승인
@@ -393,7 +393,7 @@ Workflow는 이 계약들을 사용해 State와 Phase Handoff를 구성한다. G
 
 ### Phase A Data Flow
 
-직접 Staffing·Refinement 확인 Node는 `analysisApproval: "allow-direct"`이고 승인 요청이 생성된 경우에만 실행한다. Phase A의 Node는 `PhaseANodeInput`과 `PhaseANodeOutput`을 사용한다. [`phaseADataFlow`](../src/workflows/development-organization/phase-a/data-flow.ts)는 정책 조회가 지우는 이전 결과, Specialist 반복 실행의 진행 정보, Refinement가 이어받는 분석 근거, Synthesis Revision 및 방향 승인 완료 결과를 포함한다. `confirm-staffing-approval`과 `confirm-refinement`의 입출력도 선언에 포함된다. 실행 순서는 [Phase A Graph](../src/workflows/development-organization/phase-a/graph.ts)에서 정의한다.
+Phase A의 Node는 `PhaseANodeInput`과 `PhaseANodeOutput`을 사용한다. [`phaseADataFlow`](../src/workflows/development-organization/phase-a/data-flow.ts)는 정책 조회가 지우는 이전 결과, Specialist 반복 실행의 진행 정보, Refinement가 이어받는 분석 근거, Synthesis Revision 및 방향 승인 완료 결과를 포함한다. 실행 순서는 [Phase A Graph](../src/workflows/development-organization/phase-a/graph.ts)에서 정의한다.
 
 각 Application 기능은 `data-flow/`에서 업무 계약을 소유한다. Analysis는 Assessment와 Refinement를, Assignment Planning은 Management가, Assignment Task Detailing은 Specialist가 소유한다. 계약이 기존 도메인 모델이나 AI Protocol을 참조하는 경우 같은 스키마를 재사용한다.
 
@@ -670,11 +670,9 @@ Organization State에 모든 Phase의 중간 데이터나 중복 상태 플래�
 현재 Graph.invoke는 Phase A State를 반환하며 별도 Output StateSchema는 없다. 향후 Organization에 공개할
 최종 Phase A Output은 해결 방향 승인이 구현될 때 확정한다. 현재 중간 State 전체를 미래 부모의 공개 계약으로 고정하지 않는다.
 
-Stage 1의 staffingResult는 proposed / failed / escalated, Stage 2의 approvalResult는 approved /
-approval-required / denied / rejected / failed(confirmation)만 표현한다. 정책 조회 실패는 policyLookup에
-보존한다. 과거 collect-staffing-approval-result와 staffingApprovalResult Schema / State는 Step 4에서 제거했다.
-Graph는 proposed일 때 승인 평가, approval-required일 때 Human 확인, approved일 때만
-Preflight로 진행한다. 승인 요청의 원본 Proposal·Binding은 approvalResult 자체에 보존한다.
+Stage 1의 `staffingResult`는 proposed / failed / escalated를 표현한다. Stage 2의 `approvalResult`는
+approved / delegation-scope-exceeded / denied를 표현한다. 정책 조회 실패는 `policyLookup`에
+보존한다. Graph는 proposed일 때 승인 평가를 수행하며 approved일 때만 Preflight로 진행한다.
 호출자는 Phase A State의 Staffing 및 Approval 결과를 읽는다. Phase B 진입은 별도의 완료 Handoff 검증을 요구한다.
 
 Stage 3은 전체 준비 요청의 Decision 생성·검증이 끝나고 비어 있지 않은 묶음일 때만 완료한다.
@@ -775,7 +773,7 @@ CLI 노출 여부만으로 Application 구현 여부를 판정하지 않는다.
 | --- | --- | --- |
 | LangGraph Runtime / Phase A Graph | [createPhaseAGraph](../src/workflows/development-organization/phase-a/graph.ts) 구현 | 정책 → Staffing → Approval → 분석·평가 → Synthesis → Human Direction Review |
 | Staffing / Approval Nodes | 정책 조회·Staffing·승인 평가·Human 확인 4개 Node 구현 | 기존 Application 호출·최소 선행조건·State 업데이트. 별도 Setup Graph나 결과 수집 Node는 없음 |
-| Staffing / Governance | [Staffing API](../src/application/management/allocation/analysis-assignment/index.ts), [Governance API](../src/application/governance/index.ts) 구현 | Proposal Finalization, 직접/위임 승인·Scope 발급, Authorization / Reservation / 일회 Claim 제공 |
+| Staffing / Governance | [Staffing API](../src/application/management/allocation/analysis-assignment/index.ts), [Governance API](../src/application/governance/index.ts) 구현 | Proposal Finalization, 위임 승인·Scope 발급, Authorization / Reservation / 일회 Claim 제공 |
 | Specialist Decisions / Comparison | [Phase A Graph](../src/workflows/development-organization/phase-a/graph.ts)의 일반 Specialist Node / Edge가 기존 Governance·v2 / v3를 조합 | 순차 반복·Fail-fast는 Edge가 제어. 단일 Decision은 Comparison 생략 |
 | Task Detailing / Execution | [Assignment Task Detailing](../src/application/specialist/task-detailing/index.ts), [Task Execution](../src/application/task-execution/index.ts) | 승인된 Phase B Assignment 경로에서 사용 |
 

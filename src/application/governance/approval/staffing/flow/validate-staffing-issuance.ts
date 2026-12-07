@@ -183,12 +183,15 @@ export function validateStoredIssuance(
       "Issuance is not bound to the current System Policy."
     );
   validateStoredIssuanceRecord(issuance, entry);
+  if (issuance.approval.source.type !== "human-delegation")
+    throw new StaffingIssuanceValidationError(
+      "Current analysis requires a delegated approval source."
+    );
   assertDelegatedApprovalSource(issuance, entry);
   const files = validateCurrentStaffingPolicy(issuance.proposal, entry);
   if (
-    issuance.approval.source.type === "human-delegation" &&
     evaluateDelegationCoverage(issuance.proposal, entry, Date.now()) !==
-      "delegated"
+    "covered"
   )
     throw new StaffingIssuanceValidationError(
       "Current evaluation no longer permits delegated approval."

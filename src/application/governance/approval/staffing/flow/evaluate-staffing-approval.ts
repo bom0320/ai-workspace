@@ -29,7 +29,7 @@ export function evaluateStaffingApproval(
   proposal: StaffingProposal,
   repository: RepositoryGovernance,
   now: number
-): "delegated" | "direct" {
+): "covered" | "delegation-scope-exceeded" | "delegation-missing" {
   validateCurrentStaffingPolicy(proposal, repository);
   return evaluateDelegationCoverage(proposal, repository, now);
 }
@@ -40,10 +40,10 @@ export function evaluateDelegationCoverage(
   proposal: StaffingProposal,
   repository: RepositoryGovernance,
   now: number
-): "delegated" | "direct" {
+): "covered" | "delegation-scope-exceeded" | "delegation-missing" {
   const input = readCurrentStaffingDelegation(repository, now);
-  if (!input) return "direct";
+  if (!input) return "delegation-missing";
   return coversStaffingDelegation(proposal, input, !!proposal.refinement)
-    ? "delegated"
-    : "direct";
+    ? "covered"
+    : "delegation-scope-exceeded";
 }

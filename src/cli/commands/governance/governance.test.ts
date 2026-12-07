@@ -58,7 +58,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 function required(
-  kind: "staffing" | "delegation" | "system-policy",
+  kind: "delegation" | "system-policy",
   subject: unknown
 ): StaffingApprovalResult {
   return {
@@ -70,35 +70,16 @@ function required(
   } as StaffingApprovalResult;
 }
 describe("Governance CLI Human decision surface", () => {
-  it("shows original instructions, assignments, Context, budget and reason before direct confirmation", async () => {
-    vi.mocked(approveStaffingProposal)
-      .mockReturnValueOnce(required("staffing", proposal))
-      .mockReturnValue({
-        status: "denied",
-        reason: "test stops after confirmation",
-      });
-    const receipt = { token: "opaque-test-receipt" };
-    vi.mocked(confirmHumanAction).mockReturnValue(receipt);
+  it("reports delegation coverage failure without prompting or retrying", async () => {
+    vi.mocked(approveStaffingProposal).mockReturnValue({
+      status: "delegation-scope-exceeded",
+      reason: "Outside delegated Context",
+    });
     expect(
       await runGovernanceCli(["approve", join(root, "proposal.json")])
     ).toBe(1);
-    const [binding, review] = vi.mocked(confirmHumanAction).mock.calls[0];
-    expect(binding).toBe("exact-binding");
-    expect(review).toBe(
-      [
-        "Outside delegated Context",
-        "Goal: Review login",
-        "Human Constraints:",
-        "- Preserve keyboard navigation",
-        "- No code edits",
-        "Assignments:",
-        "- frontend: Review feedback",
-        "  Context: src/login.ts",
-        "Invocation Budget: 2",
-        "This approves staffing only, not solution direction, Tasks or execution. To change staffing, reject and create a new validated Proposal.",
-      ].join("\n")
-    );
-    expect(approveStaffingProposal).toHaveBeenLastCalledWith(proposal, receipt);
+    expect(confirmHumanAction).not.toHaveBeenCalled();
+    expect(approveStaffingProposal).toHaveBeenCalledExactlyOnceWith(proposal);
   });
   it("does not request Human input for an existing delegated approval", async () => {
     vi.mocked(approveStaffingProposal).mockReturnValue({
@@ -121,15 +102,16 @@ describe("Governance CLI Human decision surface", () => {
     ).toBe(1);
     expect(confirmHumanAction).not.toHaveBeenCalled();
   });
-  it("Reject/EOF/unavailable terminal never retries with a fabricated receipt", async () => {
-    vi.mocked(approveStaffingProposal).mockReturnValue(
-      required("staffing", proposal)
+  it("does not retry configuration when terminal confirmation is unavailable", async () => {
+    writeFileSync(join(root, "system.json"), "{}");
+    vi.mocked(configureStaffingSystemPolicy).mockReturnValue(
+      required("system-policy", {})
     );
     vi.mocked(confirmHumanAction).mockReturnValue(null);
-    expect(
-      await runGovernanceCli(["approve", join(root, "proposal.json")])
-    ).toBe(1);
-    expect(approveStaffingProposal).toHaveBeenCalledTimes(1);
+    expect(await runGovernanceCli(["setup", join(root, "system.json")])).toBe(
+      1
+    );
+    expect(configureStaffingSystemPolicy).toHaveBeenCalledTimes(1);
   });
   it("requires Human confirmation for initial System Policy configuration", async () => {
     const configuration = { repositoryRoot: "/repository", phase: "phase-a" };

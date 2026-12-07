@@ -63,19 +63,12 @@ export function refinementApproval(
       }))
     );
   }
-  if (result.status === "approval-required")
-    return {
-      analysisRefinement: {
-        status: "approval-required",
-        proposal,
-        request: { ...result, kind: "staffing", subject: proposal },
-      },
-    };
   return {
     analysisRefinement: {
       status: "denied",
       reason:
-        result.status === "denied"
+        result.status === "denied" ||
+        result.status === "delegation-scope-exceeded"
           ? result.reason
           : "Refinement approval failed.",
     },

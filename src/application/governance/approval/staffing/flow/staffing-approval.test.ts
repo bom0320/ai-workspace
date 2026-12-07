@@ -1,3 +1,4 @@
+import { validateStoredIssuanceRecord } from "./validate-staffing-issuance.js";
 import { recordedHumanDelegationPolicySchema } from "../delegation/human-delegation-policy.js";
 import type {
   GovernanceLedger,
@@ -249,45 +250,50 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
+// Construct a signed historical record without using a production direct issuer.
+function recordHistoricalDirectApproval() {
+  delegate();
+  const approved = approveStaffingProposal(proposal);
+  if (approved.status !== "approved") throw new Error("Expected fixture Scope");
+  withGovernanceRecords((raw, save) => {
+    const entry = Object.values((raw as GovernanceLedger).repositories)[0];
+    const issuance = entry.issuances.at(-1)!;
+    issuance.approval.source = {
+      type: "direct-human",
+      confirmation: { ...entry.delegations.at(-1)!.approval },
+    };
+    save(raw);
+  });
+  return approved;
+}
+
 describe("Human Staffing Approval and delegation — no Specialist execution", () => {
-  it.each(["delegated", "direct"])(
-    "measures repository validation I/O for one successful %s approval transaction",
-    (mode) => {
-      if (mode === "delegated") delegate();
-      const receipt =
-        mode === "direct"
-          ? accept(approveStaffingProposal(proposal))
-          : undefined;
-      const validation = vi.spyOn(
-        staffingValidation,
-        "validateStaffingProposal"
-      );
-      const trees = vi.spyOn(gitInfrastructure, "listRepositoryFilesAtCommit");
-      const blobs = vi.spyOn(gitInfrastructure, "readRepositoryFileAtCommit");
-      const snapshots = vi.spyOn(
-        snapshotValidation,
-        "assertRepositoryMatchesSnapshot"
-      );
-      expect(approveStaffingProposal(proposal, receipt).status).toBe(
-        "approved"
-      );
-      const counts = {
-        proposalValidations: validation.mock.calls.length,
-        trees: trees.mock.calls.length,
-        blobs: blobs.mock.calls.length,
-        snapshots: snapshots.mock.calls.length,
-      };
-      expect(counts).toEqual({
-        proposalValidations: 3,
-        trees: 3,
-        blobs: 3,
-        snapshots: 7,
-      });
-      console.info(
-        `Approval I/O (${mode}, one selected file): ${JSON.stringify(counts)}`
-      );
-    }
-  );
+  it("measures validation I/O for delegated approval", () => {
+    delegate();
+    const validation = vi.spyOn(staffingValidation, "validateStaffingProposal");
+    const trees = vi.spyOn(gitInfrastructure, "listRepositoryFilesAtCommit");
+    const blobs = vi.spyOn(gitInfrastructure, "readRepositoryFileAtCommit");
+    const snapshots = vi.spyOn(
+      snapshotValidation,
+      "assertRepositoryMatchesSnapshot"
+    );
+    expect(approveStaffingProposal(proposal).status).toBe("approved");
+    const counts = {
+      proposalValidations: validation.mock.calls.length,
+      trees: trees.mock.calls.length,
+      blobs: blobs.mock.calls.length,
+      snapshots: snapshots.mock.calls.length,
+    };
+    expect(counts).toEqual({
+      proposalValidations: 3,
+      trees: 3,
+      blobs: 3,
+      snapshots: 7,
+    });
+    console.info(
+      `Approval I/O (delegated, one selected file): ${JSON.stringify(counts)}`
+    );
+  });
 
   it.each(["before-issuance", "before-persistence"])(
     "rejects Delegation expiry %s within the same transaction",
@@ -433,18 +439,15 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
     expect(git("status", "--porcelain")).toBe("");
   });
   it.each(["specialist", "context", "budget"])(
-    "requests exact direct Human approval when delegation does not cover %s",
+    "returns a coverage failure when delegation does not cover %s",
     (kind) => {
       delegate();
       if (kind === "specialist") proposal.assignments[0].specialistId = "ux";
       if (kind === "context") proposal.assignments[0].contextPaths = ["b.ts"];
       if (kind === "budget") proposal.budget.maxAgentInvocations = 3;
-      const request = approveStaffingProposal(proposal);
-      expect(request.status).toBe("approval-required");
-      const result = approveStaffingProposal(proposal, accept(request));
-      expect(result.status).toBe("approved");
-      if (result.status === "approved")
-        expect(result.approval.source.type).toBe("direct-human");
+      expect(approveStaffingProposal(proposal).status).toBe(
+        "delegation-scope-exceeded"
+      );
     }
   );
   it("uses System directory access and narrower Delegation scopes without issuing directory Context", () => {
@@ -482,11 +485,9 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
     const outsideDelegation = structuredClone(proposal);
     outsideDelegation.id = "outside-delegation";
     outsideDelegation.assignments[0].contextPaths = ["src/other.ts"];
-    const request = approveStaffingProposal(outsideDelegation);
-    expect(request.status).toBe("approval-required");
-    expect(
-      approveStaffingProposal(outsideDelegation, accept(request)).status
-    ).toBe("approved");
+    expect(approveStaffingProposal(outsideDelegation).status).toBe(
+      "delegation-scope-exceeded"
+    );
     const outsideSystem = structuredClone(proposal);
     outsideSystem.id = "outside-system";
     outsideSystem.assignments[0].contextPaths = ["a.ts"];
@@ -582,7 +583,6 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
   ])(
     "invalid existing delegation %s cannot fall back to Direct Approval, even with a receipt",
     (kind) => {
-      const receipt = accept(approveStaffingProposal(proposal));
       delegate();
       withGovernanceRecords((raw, save) => {
         const record = Object.values(
@@ -601,7 +601,7 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
         save(raw);
       });
       expect(approveStaffingProposal(proposal).status).toBe("denied");
-      expect(approveStaffingProposal(proposal, receipt).status).toBe("denied");
+      expect(approveStaffingProposal(proposal).status).toBe("denied");
       withGovernanceRecords((raw) =>
         expect(
           Object.values((raw as GovernanceLedger).repositories)[0].issuances
@@ -610,7 +610,6 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
     }
   );
   it("invalid or ambiguous legacy scope metadata is denied rather than treated as absent delegation", () => {
-    const receipt = accept(approveStaffingProposal(proposal));
     delegate();
     installLegacyDelegation("scoped");
     withGovernanceRecords((raw, save) => {
@@ -621,7 +620,7 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
         record.allowedContextPaths = ["b.ts"];
       save(raw);
     });
-    expect(approveStaffingProposal(proposal, receipt).status).toBe("denied");
+    expect(approveStaffingProposal(proposal).status).toBe("denied");
   });
   it("simplifying Delegation input does not relax System Phase/Authority validation", () => {
     expect(
@@ -637,24 +636,19 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
     expect(configureStaffingSystemPolicy(changed).status).toBe("denied");
   });
 
-  it("requires direct Human approval without any delegation", () => {
-    expect(approveStaffingProposal(proposal).status).toBe("approval-required");
-  });
-  it("does not accept booleans or forged/serialized confirmation receipts", () => {
-    expect(approveStaffingProposal(proposal, { token: "forged" }).status).toBe(
-      "denied"
-    );
-    const receipt = accept(approveStaffingProposal(proposal));
+  it("denies new Staffing when a policy confirmation is offered without delegation", () => {
+    const receipt = accept(configureHumanDelegation(root, delegation));
     expect(
-      approveStaffingProposal(proposal, JSON.parse(JSON.stringify(receipt)))
-        .status
-    ).toBe("denied");
-    expect(approveStaffingProposal(proposal, receipt).status).toBe("approved");
+      Reflect.apply(approveStaffingProposal, undefined, [proposal, receipt])
+    ).toMatchObject({
+      status: "denied",
+      reason: "Missing Human Delegation.",
+    });
   });
   it.each(["Reject\n", "", "Approve\n", "approve-eof"])(
     "rejects non-challenge or EOF input %j",
     (answer) => {
-      const request = approveStaffingProposal(proposal);
+      const request = configureHumanDelegation(root, delegation);
       terminal.answer = answer;
       if (request.status !== "approval-required")
         throw new Error("Expected review");
@@ -671,7 +665,7 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
     expect(
       configureHumanDelegation(root, delegation, { token: "forged" }).status
     ).toBe("denied");
-    expect(approveStaffingProposal(proposal).status).toBe("approval-required");
+    expect(approveStaffingProposal(proposal).status).toBe("denied");
   });
   it.each([
     "unregistered",
@@ -680,50 +674,39 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
     "write",
     "duplicate-id",
     "policy",
-  ])(
-    "System Policy violation %s cannot be overridden by Human confirmation",
-    (kind) => {
-      const receipt = accept(approveStaffingProposal(proposal));
-      if (kind === "unregistered")
-        proposal.assignments[0].specialistId = "invented";
-      if (kind === "outside")
-        proposal.assignments[0].contextPaths = ["missing.ts"];
-      if (kind === "budget") proposal.budget.maxAgentInvocations = 5;
-      if (kind === "write")
-        proposal = { ...proposal, authority: "write" } as StaffingProposal;
-      if (kind === "duplicate-id")
-        proposal.assignments.push({
-          ...proposal.assignments[0],
-          specialistId: "ux",
-        });
-      if (kind === "policy") {
-        system.maxAgentInvocations = 1;
-        expect(
-          configureStaffingSystemPolicy(
-            system,
-            accept(configureStaffingSystemPolicy(system))
-          ).status
-        ).toBe("configured");
-      }
-      expect(approveStaffingProposal(proposal, receipt).status).toBe("denied");
+  ])("System Policy violation %s blocks delegated issuance", (kind) => {
+    if (kind === "unregistered")
+      proposal.assignments[0].specialistId = "invented";
+    if (kind === "outside")
+      proposal.assignments[0].contextPaths = ["missing.ts"];
+    if (kind === "budget") proposal.budget.maxAgentInvocations = 5;
+    if (kind === "write")
+      proposal = { ...proposal, authority: "write" } as StaffingProposal;
+    if (kind === "duplicate-id")
+      proposal.assignments.push({
+        ...proposal.assignments[0],
+        specialistId: "ux",
+      });
+    if (kind === "policy") {
+      system.maxAgentInvocations = 1;
+      expect(
+        configureStaffingSystemPolicy(
+          system,
+          accept(configureStaffingSystemPolicy(system))
+        ).status
+      ).toBe("configured");
     }
-  );
+    expect(approveStaffingProposal(proposal).status).toBe("denied");
+  });
   it.each(["HEAD", "dirty"])(
-    "rechecks %s after direct approval wait",
+    "rejects %s drift at delegated approval",
     (kind) => {
-      const receipt = accept(approveStaffingProposal(proposal));
       if (kind === "HEAD")
         git("commit", "--quiet", "--allow-empty", "-m", "changed");
       else writeFileSync(join(root, "a.ts"), "changed");
-      expect(approveStaffingProposal(proposal, receipt).status).toBe("denied");
+      expect(approveStaffingProposal(proposal).status).toBe("denied");
     }
   );
-  it("binds direct confirmation to every Proposal field, including original Human Constraints", () => {
-    const receipt = accept(approveStaffingProposal(proposal));
-    proposal.goal.constraints = [];
-    expect(approveStaffingProposal(proposal, receipt).status).toBe("denied");
-    expect(approveStaffingProposal(proposal, receipt).status).toBe("denied");
-  });
   it("rejects duplicate issuance and Proposal ID reuse with changed content", () => {
     delegate();
     expect(approveStaffingProposal(proposal).status).toBe("approved");
@@ -748,27 +731,30 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
       expect(getApprovedStaffingScope(result.scope.id).status).toBe("denied");
   });
   it.each(["expired", "revoked"])(
-    "direct approval remains valid with unrelated %s delegation",
+    "reads a historical direct approval after delegation is %s",
     (lifecycle) => {
-      delegate();
-      proposal.budget.maxAgentInvocations = 3;
-      const request = approveStaffingProposal(proposal);
-      const result = approveStaffingProposal(proposal, accept(request));
-      expect(result.status).toBe("approved");
-      if (lifecycle === "expired") {
+      const approved = recordHistoricalDirectApproval();
+      if (lifecycle === "expired")
         vi.spyOn(Date, "now").mockReturnValue(
           Date.parse(delegation.expiresAt) + 1
         );
-      } else {
-        const revoke = configureHumanDelegation(root, null);
-        expect(
-          configureHumanDelegation(root, null, accept(revoke)).status
-        ).toBe("configured");
-      }
-      if (result.status === "approved")
-        expect(getApprovedStaffingScope(result.scope.id).status).toBe(
-          "approved"
+      else
+        configureHumanDelegation(
+          root,
+          null,
+          accept(configureHumanDelegation(root, null))
         );
+      withGovernanceRecords((raw) => {
+        const entry = Object.values((raw as GovernanceLedger).repositories)[0];
+        expect(entry.issuances[0].approval.source.type).toBe("direct-human");
+        expect(() =>
+          validateStoredIssuanceRecord(entry.issuances[0], entry)
+        ).not.toThrow();
+      });
+      expect(getApprovedStaffingScope(approved.scope.id).status).toBe("denied");
+      expect(approveStaffingProposal({ ...proposal, id: "new" }).status).toBe(
+        "denied"
+      );
     }
   );
   it("expiry stops automatic approvals", () => {
@@ -793,13 +779,15 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
       configureHumanDelegation(root, { ...delegation, approved: true }).status
     ).toBe("denied");
   });
-  it("policy replacement invalidates pending direct confirmation and old automatic coverage", () => {
+  it("policy replacement invalidates old delegation coverage", () => {
     delegate();
     proposal.budget.maxAgentInvocations = 3;
-    const receipt = accept(approveStaffingProposal(proposal));
+
     delegation.allowedSpecialistIds = ["ux"];
     delegate();
-    expect(approveStaffingProposal(proposal, receipt).status).toBe("denied");
+    expect(approveStaffingProposal(proposal).status).toBe(
+      "delegation-scope-exceeded"
+    );
   });
   it.each([
     "context-paths",
@@ -811,12 +799,10 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
   ])(
     "preserves legacy %s restrictions as blocked history until explicit Human reapproval",
     (kind) => {
-      const receipt = accept(approveStaffingProposal(proposal));
-      const direct = approveStaffingProposal(proposal, receipt);
+      const direct = recordHistoricalDirectApproval();
       expect(direct.status).toBe("approved");
       // Use another Proposal to exercise new approvals independently of duplicates.
       const next = { ...proposal, id: "legacy-proposal" };
-      const pendingReceipt = accept(approveStaffingProposal(next));
       delegate();
       let legacy: unknown;
       withGovernanceRecords((raw, save) => {
@@ -862,9 +848,6 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
         "utf8"
       );
       expect(approveStaffingProposal(next).status).toBe("denied");
-      expect(approveStaffingProposal(next, pendingReceipt).status).toBe(
-        "denied"
-      );
       expect(configureHumanDelegation(root, delegation).status).toBe("denied");
       if (direct.status === "approved")
         expect(getApprovedStaffingScope(direct.scope.id).status).toBe("denied");
@@ -881,9 +864,9 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
       if (request.status !== "approval-required")
         throw new Error("Expected Human reapproval");
       expect(request.reason).toContain("not carried forward");
-      expect(configureStaffingSystemPolicy(system, pendingReceipt).status).toBe(
-        "denied"
-      );
+      expect(
+        configureStaffingSystemPolicy(system, { token: "forged" }).status
+      ).toBe("denied");
       expect(configureStaffingSystemPolicy(system, accept(request))).toEqual({
         status: "configured",
         version: 2,
@@ -957,10 +940,7 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
       const direct = caseName.startsWith("direct-");
       if (!direct) delegate();
       const result = direct
-        ? approveStaffingProposal(
-            proposal,
-            accept(approveStaffingProposal(proposal))
-          )
+        ? recordHistoricalDirectApproval()
         : approveStaffingProposal(proposal);
       if (result.status !== "approved") throw new Error("Expected Scope");
       alterStoredIssuance(({ approval, scope }) => {
@@ -987,6 +967,12 @@ describe("Human Staffing Approval and delegation — no Specialist execution", (
           approval.source.confirmation.confirmedAt = new Date(
             Date.parse(approval.approvedAt) + 1000
           ).toISOString();
+      });
+      withGovernanceRecords((raw) => {
+        const entry = Object.values((raw as GovernanceLedger).repositories)[0];
+        expect(() =>
+          validateStoredIssuanceRecord(entry.issuances[0], entry)
+        ).toThrow();
       });
       expect(getApprovedStaffingScope(result.scope.id).status).toBe("denied");
     }

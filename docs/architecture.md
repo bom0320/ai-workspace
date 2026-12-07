@@ -176,9 +176,9 @@ Digest를 사용하며, 이 표식도 없던 Work Item 의존 기록은 기존 I
 
 `createPhaseAGraph()`는 기본적으로 방향과 실행 위임의 동시 승인까지 진행한다. 방향 단독 승인이 필요한 경우
 `directionApproval: "direction-only"`를 선택한다. 이 방식은 같은 분석·승인 경계를 거치며 완료된 Phase B Handoff를 발급하지 않는다.
-Phase A의 기본 `analysisApproval: "delegated-only"`는 현재 유효한 Human 위임을 요구한다.
-Staffing과 Refinement는 위임 범위 안에서 진행하고, 범위 안에서 해결할 수 없으면 중단한다.
-`analysisApproval: "allow-direct"`를 명시한 호출만 Staffing·Refinement의 직접 승인 콜백을 사용할 수 있다. 방향 검토는 동일한 Graph 인스턴스와
+Phase A의 Staffing 및 Analysis Refinement에는 현재 유효한 HumanDelegation이 필요하다.
+현재 위임을 초과한 제안은 기존 Revision 경로에서 수정하며, 위임 내 대안이 없으면 중단한다.
+Human은 최종 해결 방향과 실행 위임을 확인한다. 방향 검토는 동일한 Graph 인스턴스와
 `configurable.thread_id`에서 Interrupt / Resume를 사용한다. Resume action의 Review ID·Binding과 실제 Human Receipt를 검증한다.
 
 승인된 Scope가 Preflight와 개별 Authorization / Claim을 통과하면 Specialist가 해당 Snapshot의
@@ -795,19 +795,18 @@ Staffing은 Proposal의 유효성을 소유하고 Governance는 이를 재검증
 
 ### v4 Staffing → Governance Approval Workflow — 구현
 
-Staffing과 승인 평가는 Phase A Graph의 연속 Node다. 승인 필요 시 Human에게 분리된 요청을
-제공하고, 현재 정책을 다시 확인하여 Scope를 발급한다. 승인된 Scope만 분석 Preflight로 진행한다.
+Staffing과 승인 평가는 Phase A Graph의 연속 Node다. 현재 정책과 위임을 재검증한 후 승인된 Scope만 분석 Preflight로 진행한다.
 
 ### v4 Step 3 — Staffing Approval & Human Delegation — 구현
 
 ```text
-Human-approved System Policy + optional Human Delegation Policy (local signed ledger)
+Human-approved System Policy + current Human Delegation Policy (local signed ledger)
 + StaffingProposal → approveStaffingProposal()
 → current System Policy로 기존 Staffing 파일·등록·Authority·예산 검사 재수행
 → active Phase A delegation의 Repository / Specialist / exact Context / budget 평가
    ├─ 범위 내 → 새 human-delegation ApprovalRecord
-   ├─ 범위 밖 / 위임 미설정 → approval-required (원본 제안 digest에 연결)
-   │   → CLI가 실제 controlling terminal 확인 → direct-human ApprovalRecord
+   ├─ 위임 범위 초과 → delegation-scope-exceeded
+   ├─ 위임 미설정 → denied
    └─ System Policy 위반 / 위임 철회·만료·불일치 / 신뢰 실패 → denied
 → 최신 Snapshot / 정책 재검사 → 기존 approvedOperatingScopeSchema로 Scope version 1 발급
 → Proposal + ApprovalRecord + Scope를 원자적으로 보존 (Specialist 실행 없음)
@@ -824,8 +823,8 @@ Governance는 `policy/`, `approval/`, `authorization/`, `handoff/`, `records/`�
 기존 Work Item 실행 예약 기록의 호환성은 `records/legacy-execution/`에 둔다. 현재 실행의 예산과 중복 검사에도 이 기록을 사용한다.
 공개 API는 `governance/index.ts`에서 기존 이름으로 유지한다.
 `approval/shared/confirmation.ts`는 정책·위임·직접 승인에 공통인 Human 확인 증거 구조를 소유한다.
-공개 `StaffingApprovalResult`는 configured / approval-required / approved / denied를 세 업무에서
-함께 사용하므로 `approval/staffing/result.ts`에 유지하며 denied 결과 생성도 이곳에 둔다.
+공개 `StaffingApprovalResult`에서 `approval-required`는 정책·위임 설정용이며, Staffing 발급 결과는
+`approved`, `delegation-scope-exceeded`, `denied`다.
 `approval/shared/approval-input.ts`는 일회용 Human 증표 검증을 담당한다. Repository 확인은
 Governance 공통 `records/ledger/governance-transaction.ts`로 이동해 Approval/Authorization이 공유한다.
 같은 모듈의 withGovernanceLedger()는 서비스의 동일 lock 안에서 ledger Schema 검사와 저장을 연결하며
@@ -879,7 +878,7 @@ contextAccessPolicy.allowedScopes는 자동 승인 범위로만 해석한다. �
 readRecordedDelegationInput()은 검증용 projection만 만들고 원본 기록을 변환·저장하지 않는다.
 evaluateStaffingApproval()은 최신 위임의 수명주기·Repository/System version을 확인한 뒤 이 projection의
 전체 Specialist / Context / Budget 범위를 현재 System Policy와 대조한다. 유효성이 확인된 뒤에만 Proposal
-범위 초과를 Direct Approval로 분기한다. 기존 직접 승인 Scope의 조회는 무관한 위임 만료·철회와 독립적이다.
+범위 초과를 `delegation-scope-exceeded`로 반환한다. 과거 직접 승인 Scope는 기록 출처 검증에 사용할 수 있다.
 위임 승인 Scope는 정확한 최신 ID/version/승인 증거 연결과 현재 위임 범위를 계속 확인한다.
 
 과거 기록도 이 검증을 통과하면 원래 의미대로 사용할 수 있다. 신규 설정·교체에는 반드시 새 입력을 사용하고
@@ -890,9 +889,7 @@ Human 확인을 거친다. 교체는 과거 증거·버전·scope 필드를 보�
 승인 출처의 신뢰 경계는 **로컬 OS 계정과 Harness / CLI 코드**다. `infrastructure/terminal`은 /dev/tty를
 직접 열어 isatty를 검사하고 임의 challenge를 포함한 정확한 입력과 Enter를 받아야 일회성 process-local
 receipt를 만든다. stdin pipeline, boolean, JSON의 approved 필드나 직렬화한 receipt는 승인 증거가 아니다.
-review의 terminal control / bidi 문자는 escape하여 데이터가 승인 화면을 지우지 못하게 한다. CLI는 Goal /
-원본 Constraints 전체, 업무·Specialist·Context·예산·직접 확인 사유를 표시한다. 배치 변경 요청은 기존 제안을
-수정하는 승인이 아니라 새 Staffing 검증·제안으로 돌려야 한다. 거절·EOF·TTY 미지원은 실행하지 않는다.
+review의 terminal control / bidi 문자는 escape한다. 정책 설정과 위임 변경 및 방향 검토에는 실제 Human 확인이 필요하다.
 
 `services/governance-records`는 고정 `~/.ai-workspace-governance/`에 owner-only directory(0700)와
 key / signed ledger(0600)를 보존한다. 소유 UID·permission·symlink·hardlink·파일 크기를 검사하며 target
@@ -912,12 +909,7 @@ direct-human confirmation 또는 delegation ID / version / 최초 Human confirma
 Goal / Snapshot / Assignment / Context / Budget은 검증된 Proposal에서 가져온다. getApprovedStaffingScope()는
 서명된 ledger와 source / digest / Scope 필드 연결·현재 정책·Snapshot을 재확인한다. 중복 발급·같은 ID의
 변경된 Proposal·변경된 정책에 과거 confirmation 재사용은 거부한다. Scope 재발급·수정은 구현하지 않는다.
-신규 승인 방식 평가와 저장된 승인 유효성 검사는 구분한다. 저장된 direct-human Scope는 해당 Human
-receipt·Proposal digest·현재 System Policy·Snapshot에 의존하며 무관한 Delegation의 만료·철회로
-무효화하지 않는다. human-delegation Scope는 추가로 정확한 위임 ID/version/최초 승인 ID, 최신 활성 상태,
-만료 여부와 현재 위임 범위를 요구한다. 이는 이전의 직접 승인 조회가 Delegation에도 의존하던 동작을 수정한 것이다.
-발급 전 반복 평가는 Human 대기 이후와 최종 저장 직전의 최신성을 확인하며, 같은 lock transaction의
-검증 → 발급 → 저장 원자성을 유지한다. 외부 실패는 기존의 민감 정보 없는 denied 결과로 통일한다.
+신규 승인과 현재 분석 실행에는 위임 출처가 필요하다. 과거 `direct-human` 기록은 원본 형식 그대로 보존하며 역사적 출처와 기존 Handoff를 검증할 때 사용한다.
 
 R2 발급 출처는 여전히 미해결 신뢰 경계다. 구조 검증·현재 정책 적합성·Harness 발급 출처·Human 승인
 근거는 각각 별개다. 현재 승인 JSON의 재검증은 runStaffing()의 실제 발급 사실을 인증하지 않는다.
@@ -925,8 +917,7 @@ R2 발급 출처는 여전히 미해결 신뢰 경계다. 구조 검증·현재 
 유효성을 검증하며 별도 Proposal Registry나 Finalization 서명을 추가하지 않는다.
 
 Human Constraints는 Proposal과 Scope에 그대로 보존한다. 기계적 정책 검증은 자연어 지시 전체의 의미적
-충족을 증명하지 않는다. Human은 위임 최초 설정 시 그 한계를 포함한 제한된 분석 권한만 위임하며 예외
-직접 승인에서는 원문 전체를 검토한다. 자동 승인은 AI의 승인이 아니라 **Human의 사전 위임을 Harness가
+충족을 증명하지 않는다. Human은 위임 최초 설정 시 그 한계를 포함한 제한된 분석 권한을 위임한다. 자동 승인은 AI의 승인이 아니라 **Human의 사전 위임을 Harness가
 집행한 새 승인 기록**이다. 발급된 Scope만으로 호출하지 않으며 Step 4 Authorization을 거쳐야 한다.
 Budget Reservation과 AuthorizedSpecialistInvocation 발급 및 Step 5.3 단일 v2 Decision 실행 연결은 구현했다.
 실행 결과 Usage Recording과 Phase B는 미구현이다. LangGraph는 정책 조회·Staffing·Approval 평가 Node를 구현했다. 기존 순수 evaluateInvocationRequest()에는 I/O를 추가하지 않았다.
@@ -1703,7 +1694,6 @@ Agent / Model Provider / Tool Calling은 도입하지 않고 기존 Codex 기반
 | `phase-a/features/governance/nodes/system-policy/load-system-policy.ts` | Repository 경로 확인 → Governance 조회; 이전 Staffing / Approval 결과 제거 |
 | `phase-a/features/analysis-assignment/nodes/run-staffing.ts` | ready Policy와 Human Goal로 기존 runStaffing() 실행; 실행 옵션은 closure에 보관 |
 | `phase-a/features/governance/nodes/staffing-approval/evaluate-staffing-approval.ts` | proposed의 원본 Proposal을 기존 approveStaffingProposal()에 전달 |
-| `phase-a/features/governance/nodes/staffing-approval/confirm-staffing-approval.ts` | 분리된 review로 확인 후 원본 Proposal·receipt로 최종화; receipt는 Node 로컬 변수 |
 | `phase-a/features/specialist-analysis/nodes/preflight-specialist-decisions.ts` | 저장 Scope ID / Version 확인·전체 Assignment 요청 구성 → 기존 Preflight 검증 |
 | `phase-a/features/specialist-analysis/nodes/execute-next-specialist.ts` | 한 Assignment의 Authorization → 기존 Claim / v2 실행 → Index 갱신 |
 | `phase-a/features/decision-support/comparison/nodes/compare-specialist-decisions.ts` | 완전한 Decision 묶음으로 기존 v3 Comparison 호출 |
@@ -1715,10 +1705,10 @@ Agent / Model Provider / Tool Calling은 도입하지 않고 기존 Codex 기반
 ```ts
 import { createPhaseAGraph } from "@/workflows/development-organization/phase-a/index.js";
 
-const graph = createPhaseAGraph({ maxRounds: 4, executionTarget: "specialist-decisions" });
+const graph = createPhaseAGraph({ maxRounds: 4 });
 const state = await graph.invoke({ goal, repositoryPath });
 // 승인된 경우에만 state.specialistDecisionsResult에 completed / failed 결과가 저장된다.
-// 직접 승인이 필요하면 기존 confirmApproval 콜백을 제공하며, 기본 실행 대상은 staffing-approval이다.
+// 현재 위임과 검증된 Scope가 있어야 Specialist 분석으로 진행한다.
 ```
 
 Organization State는 goal / repositoryPath만 소유한다. Phase A State는 동일 입력 Schema와 기존 Domain Schema를 재사용해
@@ -1755,6 +1745,8 @@ Graph 테스트는 실제 LangGraph 런타임과 모의 Governance API를 조합
 
 
 ### 9.8 LangGraph Step 2 — CEO Staffing & Approval Integration
+
+이하의 초기 LangGraph 단계별 이력에는 제거된 직접 승인 Node 및 상태가 포함된다. 현재 Phase A 절차는 [Workflow Architecture](workflow-architecture.md#phase-a-자율-분석-승인)를 따른다.
 
 아래는 Step 2 당시의 정책 조회·Staffing·승인 평가 범위다. Step 2.5에서 추가한 Human 콜백과 단일 Orchestrator 경계는 다음 절을 따른다.
 

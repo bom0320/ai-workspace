@@ -40,10 +40,7 @@ export function assessmentBasis(
   };
 }
 
-export function createAssessAnalysisNode(
-  agent?: AssessmentAgent,
-  delegatedOnly = false
-) {
+export function createAssessAnalysisNode(agent?: AssessmentAgent) {
   return async (
     state: PhaseANodeInput<"assess-analysis">
   ): Promise<PhaseANodeOutput<"assess-analysis">> => {
@@ -58,26 +55,19 @@ export function createAssessAnalysisNode(
           ({ invocationId }) => invocationId
         )
       );
-      const policy = delegatedOnly
-        ? getStaffingSystemPolicy(
-            state.approvalResult.scope.snapshot.repositoryRoot,
-            true
-          )
-        : undefined;
-      if (policy?.status === "denied")
+      const policy = getStaffingSystemPolicy(
+        state.approvalResult.scope.snapshot.repositoryRoot,
+        true
+      );
+      if (policy.status === "denied")
         return {
           analysisAssessment: { status: "blocked", reason: policy.reason },
           analysisRefinement: undefined,
         };
       return {
-        analysisAssessment: await assessAnalysis(
-          basis,
-          limits,
-          agent,
-          policy?.status === "ready"
-            ? { delegatedRefinement: policy.assignmentConstraints }
-            : undefined
-        ),
+        analysisAssessment: await assessAnalysis(basis, limits, agent, {
+          delegatedRefinement: policy.assignmentConstraints,
+        }),
         analysisRefinement: undefined,
       };
     } catch {

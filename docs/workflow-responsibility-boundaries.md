@@ -9,7 +9,7 @@
 
 아래의 **확정 원칙**, **현재 구현 사실**, **미적용 개선 방향**을 구별한다. Step 2에서 Stage 3 / 4의 Result와 완료 시점을 분리했다.
 Step 4에서 Stage 1 / 2의 중복 통합 State도 제거했다. 이 문서는 새 타입·Schema·디렉터리·Node 수·Subgraph 수를 확정하지 않는다.
-현재 Phase A와 Phase B Graph는 각각 제공된다. Organization 상위 Graph, 결과 통합 및 영속 복구는 후속 범위다.
+현재 Phase A와 Phase B Graph는 각각 제공된다. Phase B는 옵션에 따라 결과 통합까지 실행한다. Organization 상위 Graph와 영속 복구는 후속 범위다.
 Phase A는 Human Direction Review까지 같은 Graph를 사용한다. 아래 Step별 CLI 및 실행 대상 결정은 당시의 설계 이력이다.
 
 역할 간 공유 데이터는 [Contracts 소유권](architecture.md#contracts-소유권과-의존-방향)을 따른다.
@@ -80,10 +80,14 @@ Workflow는 진입 조건을 판단하고 `workItemResults`와 `finalResult`를 
 
 ### Phase B의 의존성 실행과 Patch 출처
 
-Work Item Coordinator와 Assignment Coordinator는 각 수준의 선행 실행 완료 뒤 대기 업무를 재평가한다. 전체 실제 실행에는 공유 슬롯을 적용한다. Integration은 전체 실행 종료 후 시작한다. Governance는 등록된 의존성, 원본 Snapshot,
-선행 기록과 수신자의 전체 Read Scope를 확인한다. 쓰기 선행 결과는 검증된 Patch의 출처와 실제 Git
-기준을 Authorization에 바인딩한다. Specialist와 Worker는 해당 기준을 사용하고, Integration은 업무 자체의
-변경만 결합한다. 실제 변경 경로의 중복과 적용 실패 출처를 기록하며 의미적 충돌 판정은 후속 검토가 담당한다.
+- **Management**는 Work Item과 Assignment 및 각각의 의존성을 정의한다.
+- **Workflow Coordinator**는 등록된 관계를 사용해 실행 후보를 활성화하고 하나의 공유 한도를 적용한다.
+- **Governance**는 승인 범위, 선행 실행 기록과 출처를 검증하고 개별 Reservation·Claim 및 실제 실행 기준을 바인딩한다.
+- **Specialist Execution**은 선택된 Assignment의 분석 또는 계획·구현을 수행하고 검증된 결과를 기록한다.
+- **Integration**은 전체 실행 종료 뒤 산출물을 결합한다. 경로 중복과 Patch 적용 실패의 출처를 기록하며 의미적 충돌 판단은 후속 검토에 속한다.
+
+선행 Work Item의 실행 완료는 후속 실행의 조건이고, `WorkItemResult`는 별도 통합 산출물이다.
+[Phase B 내부 호출과 결과 모델](workflow-architecture.md#phase-b-execution-내부-구조)
 
 ### Stage 결과와 외부 Workflow 결과
 
@@ -467,7 +471,7 @@ Human Confirmation / Ledger의 권한 경계와 과거 이력 / 현재 적격성
 
 ## Phase B 설계 판단과 책임
 
-Phase B Graph는 Work Decomposition을 실행하고, 명시적으로 선택된 업무의 Detailed Planning을 조정한다. Worker 실행 조정은 후속 범위다. [Phase B 실행 계약](workflow-architecture.md#phase-b--detailed-design--execution)과 [개발 로드맵](roadmap.md#phase-b-개발-로드맵)에 적용한다.
+현재 Phase B Graph는 업무 분해·선택·배정 이후 개별 Assignment의 실행을 조정하고 옵션에 따라 통합한다. 아래 표는 업무 분해와 상세 계획의 경계를 결정한 초기 설계 판단이다. [Phase B 실행 계약](workflow-architecture.md#phase-b--detailed-design--execution)과 [개발 로드맵](roadmap.md#phase-b-개발-로드맵)에 적용한다.
 
 | 기존 전제와 검토한 대안 | 선택한 방향과 이유 |
 | --- | --- |
@@ -492,6 +496,8 @@ CEO가 Work Item과 선행조건을 제안하면 Harness가 존재하지 않는 
 | Execution / Verification | 업무별 권한과 실제 Repository 기준을 확인하고 승인 범위에서 실행한다. 산출물과 Evidence를 Acceptance Criteria에 대조해 검증 결과를 제공한다. |
 | Workflow / LangGraph | Application 결과에 따라 Phase 전환, Planning Coordination, 준비된 업무 실행, 검증 이후 진행 평가와 Human 대기를 조정한다. Domain 승인이나 의존성의 유효성을 자체 정책으로 판정하지 않는다. |
 
-### 미확정 구현 계약
+### 초기 Work Decomposition 구현 시점에 미확정이던 계약
+
+다음은 초기 설계 이력이다. 현재 경로는 [Phase B 실행 구조](workflow-architecture.md#phase-b-execution-내부-구조)를 참조한다.
 
 Work Decomposition의 초기 Input / Output, 제안 내부 Work Item ID, Context-only CEO 실행과 반환 상태는 Application에서 구현했다. 실행 시점의 업무 식별과 재계획에서의 ID 유지 정책은 미정이다. Specialist의 등록·선정과 배치 형식, Single / Multi Planning 인터페이스, 업무별 승인과 Execution Authorization도 후속 설계 대상이다. 병렬 Worker의 Worktree 격리·변경 통합·충돌 처리, 실행 이후 Work Plan 변경과 Rework 정책, Work Decomposition 이후의 Phase B Graph / Node 구성은 실행 경계의 요구가 확인될 때 결정한다.

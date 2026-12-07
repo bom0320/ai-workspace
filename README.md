@@ -151,10 +151,14 @@ chore: ...
 ### Phase B 실행 흐름
 
 ```text
-Phase A Handoff → Work Decomposition → Work Item Selection → Specialist 배정
-→ Assignment Plan 등록 → 승인된 Read / Write Assignment 실행
-→ 실행 완료 Work Item별 Assignment Integration → Work Item Integration → FinalResult
+Phase A Handoff → Work Decomposition → Work Item Selection → Assignment Planning
+→ Execution → Assignment Integration → Work Item Integration
 ```
+
+옵션을 활성화하고 각 진입 조건을 충족한 경로다. Execution에서는 Work Item Coordinator와
+Assignment Coordinator가 공유 동시성 한도 아래 개별 Assignment를 실행한다. 후속 업무는
+검증된 선행 실행 결과를 사용하며 전체 실행이 종료된 뒤 통합 단계로 진입한다.
+[Graph 분기와 개별 Assignment 생명주기](docs/workflow-architecture.md#phase-b-execution-내부-구조)
 
 ## TaskContract 예시
 

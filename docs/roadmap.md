@@ -12,7 +12,7 @@ Organization 실행·Handoff·State 소유권의 검토 기준은 [Workflow Arch
 | v1 | Goal-to-Task Planning | 과거 구현. 현재는 Phase B Task Detailing에 통합 |
 | v2 | Governed Independent Decision | Implemented |
 | v3 | Agreement / Conflict — Structured Decision Comparison | Implemented |
-| v4 | CEO Governance / AI Organization Orchestration | 진행 중 — Phase A 승인 및 Phase B Assignment 구현·검증까지 연결. 상위 Graph와 결과 통합은 후속 범위 |
+| v4 | CEO Governance / AI Organization Orchestration | 진행 중 — Phase A 승인과 Phase B Assignment 실행·검증·결과 통합 연결. 상위 Graph는 후속 범위 |
 | v5 | Evaluation | Planned |
 
 ## v0 — Safe Execution
@@ -204,7 +204,7 @@ Codex는 Agent Execution Runtime, Human은 Final Authority다. 상세 책임과 
 
 Step 2.3 CEO Adapter / Loop와 R2의 같은 Run 기반 StaffingProposal Finalization / 제한된 Policy Validation을
 구현했다. Step 3은 로컬 Human Delegation / 직접 Staffing Approval과 Scope issuance를 연결했다.
-Step 4 Authorization / Reservation과 Step 5.1–5.4의 Claim·Decision·Comparison 연결도 구현했다. Step 2.5 재검토에서 Phase A로 Staffing / Approval 순서를 통합하고 Organization 아래 Phase A / Phase B를 주요 실행 경계로 정했다. Step 3에서 일반 Specialist Node를 연결하고 당시 CLI를 부분 실행 대상으로 보존했다. Step 6.2와 7.2에서 CEO Synthesis, Direction Governance 및 동일 프로세스 Human Resume를 추가했다. 현재 Phase A는 단일 흐름으로 실행하고, 공동 승인 Handoff를 받는 Phase B Graph는 Assignment 구현과 검증까지 지원한다.
+Step 4 Authorization / Reservation과 Step 5.1–5.4의 Claim·Decision·Comparison 연결도 구현했다. Step 2.5 재검토에서 Phase A로 Staffing / Approval 순서를 통합하고 Organization 아래 Phase A / Phase B를 주요 실행 경계로 정했다. Step 3에서 일반 Specialist Node를 연결하고 당시 CLI를 부분 실행 대상으로 보존했다. Step 6.2와 7.2에서 CEO Synthesis, Direction Governance 및 동일 프로세스 Human Resume를 추가했다. 현재 Phase A는 단일 흐름으로 실행하고, 공동 승인 Handoff를 받는 Phase B Graph는 Assignment 실행과 옵션 기반 결과 통합을 지원한다.
 아래 LangGraph 연결·Step 6 CEO Synthesis 등의 마일스톤과 구현 상태를 유지하되, 구체적인 Graph 분리·연결 형태를 이 순서만으로 확정하지 않는다.
 
 1. **CEO Domain & Authority 기반**: 책임과 실행 권한 구분, Authority schema / Eligibility Evaluation.
@@ -230,9 +230,9 @@ Step 8의 입력은 Step 7.2의 `ApprovedDecision`이다. 기존 Governance 조�
 | --- | --- | --- | --- | --- |
 | 1 | 8 | CEO Work Decomposition | 승인된 방향에서 하나 이상의 Work Item과 선행 의존성을 구성하고 Phase B Graph에서 실행 | Graph Integrated |
 | 2 | 8 | Work Decomposition Contract | Input / Output, 제안 내부 Work Item ID, Dependency 검증 | Application Implemented |
-| 3 | 9 / R5 | R5 — Phase B Planning Coordination & Detailed Planning | 개별 Detailed Planning 재사용 기반과 명시적 업무 선택. 현재 Phase B 상세 계획은 Assignment 권한 연결까지 보류 | Partially Implemented |
-| 4 | 10 | Work Execution Contract | Work Item은 목표·산출물·의존성만 정의. 직접 실행은 차단되며 Assignment 읽기 실행만 연결 | Partially Implemented |
-| 5 | 10 | Multi-Specialist Capability & Governed Execution | Specialist가 배정된 개발 업무와 결과를 소유하고 기존 Codex Worktree Runtime을 재사용 | Planned |
+| 3 | 9 / R5 | R5 — Phase B Planning Coordination & Detailed Planning | 개별 Detailed Planning 재사용 기반과 명시적 업무 선택. 현재 상세 계획은 승인된 Write Assignment의 Read Session에서 수행 | Implemented |
+| 4 | 10 | Work Execution Contract | Work Item은 목표·산출물·의존성만 정의. 직접 Work Item 실행을 차단하며 Read·Write 실행은 Assignment 권한을 통해 연결 | Implemented |
+| 5 | 10 | Multi-Specialist Capability & Governed Execution | Specialist가 배정된 개발 업무와 결과를 소유하고 기존 Codex Worktree Runtime을 재사용 | Implemented |
 | 6 | 11 | Verification & Review | 산출물·Evidence·Acceptance Criteria와 실패 검증 | Planned |
 | 7 | 11 | CEO Progress Evaluation | Continue / Rework / Reassign / Escalate / Complete 및 재계획 검토 | Planned |
 | 8 | 12 | Human Change Review & Delivery | Human 변경 검토와 Apply / Commit / Push 경계 | Planned |
@@ -253,12 +253,15 @@ schema는 해당 단계에서 정한다. 새 abstraction이나 조직 역할을 
 | 5.3.2 | Phase-scoped Capability & Authorization | Identity·Authority 분리, Read Reservation·Claim, 제한된 Snapshot Context 조회, Specialist 읽기 실행 및 결과 기록. Write 권한 발급은 5.3.3의 Binding에 의존 | Implemented (Read) |
 | 5.3.3 | Specialist Planning & TaskContract Binding | 새 Write Assignment의 승인된 Read Session에서 구현 지시를 상세화하고 TaskContract를 Assignment 및 Snapshot에 결합 | Implemented (Task Prepared) |
 | 5.3.4 | Specialist Implementation Runtime | Specialist Execution이 Write Claim을 확보하고 Task Execution이 Worktree·검증·Artifact를 처리해 개별 결과를 저장 | Implemented |
-| 5.3.5 | Assignment Result & Execution Coordination | 검증된 Assignment 결과를 Work Item별로 대조해 실행 완료 상태를 집계. 통합과 의존성 해제는 후속 범위 | Implemented |
+| 5.3.5 | Assignment Result & Execution Coordination | 검증된 Assignment 결과를 Work Item별로 대조해 실행 완료 상태를 집계 | Implemented |
 | 5.3.6.1 | Assignment Integration | 동일 Work Item의 실행 참조와 격리된 통합 Patch를 WorkItemResult로 제공 | Implemented |
 | 5.3.6.2 | Work Item Integration | Ledger에 귀속된 선택 Work Item 전체의 결과를 검증하고 FinalResult 생성 | Implemented |
 | 5.3.7 | E2E & Phase A Regression Tests | [자동화 검증 및 출처 추적](phase-b-e2e-validation-2026-11-27.md), 실제 Codex·Human 전체 E2E 대기 | Partial |
-| 5.3.8 | Specialist Collaboration & Dependency Execution | 읽기·쓰기 선행 결과 공유, 파생 실행 기준, 의존성 순서 기반 통합 및 Patch 출처 기록 | Implemented |
+| 5.3.8 | Specialist Collaboration & Dependency Execution | Execution 내부의 선행 결과 공유와 파생 실행 기준. 통합 단계에서 의존 순서 및 Patch 출처 보존 | Implemented |
 | 5.3.8 실행 경계 정리 | Hierarchical Async Execution | Work Item·Assignment별 실행 조정과 공유 동시성, Ledger 실행 결과 기반 재평가, 실행 종료 후 통합 | Implemented |
+
+실행 중 의존 후보 확인, 권한 검증, Context 및 ExecutionBase 구성의 호출 관계는
+[Phase B Execution 내부 구조](workflow-architecture.md#phase-b-execution-내부-구조)를 참조한다.
 
 ### Development Organization 실행 경로 일원화
 

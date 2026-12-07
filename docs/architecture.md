@@ -130,27 +130,18 @@ Governance에서 승인한 분석과 선택 범위를 사용해 전문가, 목�
 
 #### Phase B 계층형 실행
 
-Workflow의 `assignment-planning/`은 배정 계획을 준비하고 `execution/`은 등록된 의존성에 맞춰 실행한다.
-Work Item Coordinator는 업무가 완료될 때 후속 업무를 열고, Assignment Coordinator는 업무 내부의
-후속 Assignment를 활성화한다. 전체 Specialist 실행은 하나의 공유 동시성 한도를 사용한다.
-Governance는 선행 Work Item에 속한 필수 Assignment의 실제 Ledger 결과로 후속 권한을 검증한다.
-Assignment Integration은 전체 실행 종료 후 별도로 성공한 업무의 산출물을 결합한다.
+배정 계획을 등록한 뒤 Execution Node 안에서 Work Item Coordinator와 Assignment Coordinator가
+두 수준의 실행 순서와 완료 상태를 관리한다. 개별 업무는 Specialist Execution이 수행하며, Governance는
+실행 기록과 승인 범위에서 선행 조건을 검증한다. Integration은 실행 종료 후 성공한 업무의 산출물을 결합한다.
+[Graph 순서·Coordinator 호출·개별 실행 생명주기](workflow-architecture.md#phase-b-execution-내부-구조)
 
 #### 승인 Snapshot과 선행 변경을 반영한 실행 기준
 
-등록된 의존성의 읽기 결과는 동일 승인·Plan·Snapshot에 귀속되고, 수신자의 승인 Read Scope가
-선행 요청과 그 조상의 Scope를 포함할 때 후속 Specialist와 Planner에 전달한다. Scope 검사에 실패하면
-Decision 전체를 차단한다. 쓰기 선행 결과는 수신자의 Read Scope가 선행 Read Scope와 수정 경로를
-포함할 때 계획 계약, 구조화된 실행 근거와 결과 식별자를 제공한다. Worker 자유 텍스트는 승인 경로 밖의
-내용을 포함할 수 있어 공유하지 않았음을 Context에 표시한다.
-
-공유 Context의 `assignmentPredecessorResults`는 직접 의존의 Read·Write 결과와
-직접 Assignment 또는 Work Item에 포함되지 않은 간접 Write 결과를 담는다. `dependencyKind`는
-`direct` 또는 `transitive`이며, Work Item 내부 결과는 업무 소속을 나타내므로 이 필드를 갖지 않는다.
-Read와 Write는 `read-completed`와 `write-completed`로
-구분하며, 구현 준비 기록인 `task-prepared`는 완료 결과에 포함하지 않는다. Work Item의 Digest는
-해당 Assignment들의 실행 식별자와 결과 Digest를 묶는다. 공유 Context의 결과 자체에 이 정보가 있어
-별도의 `executionReferences` 배열은 과거 Digest 재현에만 사용한다.
+승인 Snapshot C0는 Ledger와 Plan의 승인 기준이다. Governance가 검증된 선행 Write의 Patch를
+재생해 만든 ExecutionBase는 Read Session과 Worker의 작업 시작점이다. Specialist와 Planner에는
+수신자의 승인 범위에서 검증된 선행 결과를 참고 자료로 제공한다. 두 출력은 같은 선행 기록에서
+만들어지며, 공유용 `dependencyKind` 분류는 Patch 재생 순서를 결정하는 데 사용하지 않는다.
+[공유 Context 계약과 ExecutionBase 구성](workflow-architecture.md#선행-결과-확인과-context-전달)
 
 선행 결과가 있는 신규 Read Authorization은 `predecessorResultVersion: 2`를 기록한다.
 Digest 검증 시 Version 1은 별도 간접 Write 목록이 있던 구조를, 버전 없는 기록은 과거 Read·Write
@@ -158,12 +149,8 @@ Digest 검증 시 Version 1은 별도 간접 Write 목록이 있던 구조를, �
 Digest를 사용하며, 이 표식도 없던 Work Item 의존 기록은 기존 Integration Digest를 사용한다.
 저장된 Context Digest와 TaskContract Binding은 기록 당시 값을 유지한다.
 
-승인 Snapshot은 Ledger와 Plan에서 C0로 남는다. Governance는 동일 Plan·위임의 선행 Patch를
-격리 Worktree에서 조상부터 재생하고 실제 Git commit 및 출처 목록을 `executionBase`로 바인딩한다.
-Read Session, 추가 Inspection, 준비 계약 검증 및 Worker가 이 커밋을 사용한다. 파생 커밋은
-`refs/ai-workspace/execution-bases/`에 보존하며 원본 Branch·HEAD·Index·Working Tree를 바꾸지 않는다.
-Integration은 Work Item의 외부 선행 상태 대비 자체 Patch를 만들고, 최종 통합은 C0 대비 승인된 전체
-변경을 보존한다. 경로 중복과 적용 실패의 출처를 기록한다.
+파생 커밋은 `refs/ai-workspace/execution-bases/`에 보존하며 원본 Branch·HEAD·Index·Working Tree를
+유지한다. Integration은 Work Item 자체의 Patch를 결합하고, 최종 통합은 C0 대비 전체 변경을 보존한다.
 [Workflow 실행 계약](workflow-architecture.md#4-phase-a--phase-b-handoff-contract)
 
 ### Phase A Decision Governance
@@ -411,7 +398,7 @@ Phase B Work Decomposition은 Work Item의 목적·산출물·의존성을 정�
 
 ### CEO와 Planner의 handoff
 
-초기 설계는 승인 방향과 개별 구현 Assignment를 한 번에 Planner에 전달하는 흐름을 가정했다. 복수 Work Item에서는 선행 산출물이 상세 계획의 입력이 될 수 있어, R5는 [Planning Coordination & Detailed Planning](workflow-architecture.md#r5--phase-b-planning-coordination--detailed-planning)에서 업무별 계획 시점과 개별 계획 수립을 구분한다. R5.1 / R5.2는 기존 v1의 독립 호출을 보존하면서 개별 Work Item Planning 입력을 확장했다. R5.3 / R5.4에서는 Phase B Graph에서 명시적으로 선택한 Work Item의 Planning을 순차 실행했다. 현재는 수정 Assignment의 실행 내부에서 상세 계획을 수립한다. 검증된 선행 결과 전달은 후속 실행 계약에서 다룬다.
+초기 설계는 승인 방향과 개별 구현 Assignment를 한 번에 Planner에 전달하는 흐름을 가정했다. 복수 Work Item에서는 선행 산출물이 상세 계획의 입력이 될 수 있어, R5는 [Planning Coordination & Detailed Planning](workflow-architecture.md#r5--phase-b-planning-coordination--detailed-planning)에서 업무별 계획 시점과 개별 계획 수립을 구분한다. R5.1 / R5.2는 기존 v1의 독립 호출을 보존하면서 개별 Work Item Planning 입력을 확장했다. R5.3 / R5.4에서는 Phase B Graph에서 명시적으로 선택한 Work Item의 Planning을 순차 실행했다. 현재는 수정 Assignment의 실행 내부에서 상세 계획을 수립한다. 검증된 선행 결과는 현재 [개별 Assignment 실행](workflow-architecture.md#개별-assignment-실행-생명주기)에서 전달한다.
 
 현재 runStaffing()은 CEO의 Draft를 검증·최종화해 StaffingProposal / Escalation / Failure를 반환할 뿐
 Task Detailing, Specialist Decision 실행, Comparison을 호출하지 않는다. 공통 Snapshot 모델·검사 서비스는 재사용한다.

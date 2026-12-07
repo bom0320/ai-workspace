@@ -2,6 +2,9 @@
 
 기준 커밋은 `0baa4a7`이다. 이번 변경은 검증 코드와 문서에 한정한다. 실사용 Organization 상위 Graph는 아직 없으므로 테스트가 공개 Phase A Graph에서 완료된 Handoff를 받아 공개 Phase B Graph에 전달한다. [이전 Phase A 실제 실행 기록](phase-a-e2e-validation-2026-11-17.md)
 
+> 아래 결과는 당시 커밋의 검증 기록이다. 이후 도입된 선행 결과 재사용과 계층형 실행은
+> [현재 Phase B Execution 구조](workflow-architecture.md#phase-b-execution-내부-구조)를 참조한다.
+
 ## 자동화 검증
 
 환경은 macOS, Node.js 23.9.0, pnpm 11.7.0, Vitest 3.2.7이다. 각 테스트는 별도 임시 Git Repository와 테스트 전용 Governance 저장소를 사용한다. LangGraph, 승인·예약·Claim 검증, Ledger 서명·저장, 구조화된 계약 검증, Git Worktree·Patch 적용, 검증 명령, Artifact 기록은 실제 코드를 사용한다. Human TTY 입력과 Codex의 분석·계획·구현 출력은 테스트 대역을 사용한다. Work Decomposition, 선택 및 배정 입력도 테스트에서 공급한다.

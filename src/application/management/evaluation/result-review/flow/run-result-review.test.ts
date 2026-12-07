@@ -1,0 +1,211 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  prepareResultReviewContext,
+  ResultReviewArtifactError,
+} from "@/application/governance/index.js";
+import { runContextOnlyCodex } from "@/infrastructure/codex/index.js";
+import type { ResultReviewInput } from "../data-flow/input.js";
+import type { ResultReviewContext } from "../protocol/result-review.js";
+import { resultReviewTimeoutMs } from "../agent/invoke-result-review.js";
+import { runResultReview } from "./run-result-review.js";
+
+vi.mock("@/application/governance/index.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/application/governance/index.js")
+  >()),
+  prepareResultReviewContext: vi.fn(),
+}));
+vi.mock("@/infrastructure/codex/index.js", () => ({
+  runContextOnlyCodex: vi.fn(),
+}));
+
+const date = "2026-01-01T00:00:00.000Z";
+const input: ResultReviewInput = {
+  planId: "a".repeat(64),
+  handoff: {
+    decision: {
+      id: "decision",
+      reviewId: "review",
+      reviewBinding: "binding",
+      approvalRecordId: "receipt",
+    },
+    executionDelegation: {
+      id: "delegation",
+      approvedDecisionId: "decision",
+      repositoryRoot: "/private/repo",
+      grant: {
+        readPaths: ["README.md"],
+        writePaths: ["README.md"],
+        shellCommands: [],
+        budget: { maxExecutions: 2, maxTimeoutMs: 1000 },
+        expiresAt: date,
+        policyVersion: 1,
+      },
+      status: "active",
+      approvalRecordId: "receipt",
+      confirmationBinding: "binding",
+      approval: { id: "receipt", uid: 1, confirmedAt: date },
+      issuedAt: date,
+    },
+  },
+};
+const context: ResultReviewContext = {
+  requirements: [
+    {
+      id: "requirement",
+      text: "Display a warning",
+      workItemId: "work",
+      assignmentId: "assignment",
+    },
+  ],
+  evidence: [
+    {
+      id: "change",
+      kind: "change",
+      workItemId: "work",
+      assignmentId: "assignment",
+      content: { patch: "+Saved", verificationPassed: true },
+    },
+    {
+      id: "execution",
+      kind: "execution",
+      workItemId: "work",
+      assignmentId: "assignment",
+      content: { status: "write-completed" },
+    },
+  ],
+  limitations: [],
+};
+const finding = {
+  requirementId: "requirement",
+  workItemId: "work",
+  assignmentId: "assignment",
+  status: "unsatisfied",
+  description: "The patch shows confirmation and no warning.",
+  evidence: [{ sourceId: "change" }],
+};
+const assessment = {
+  status: "unsatisfied",
+  summary: "The warning is missing.",
+  findings: [finding],
+  uncertainties: [],
+};
+const inputDigest = "b".repeat(64);
+beforeEach(() => {
+  vi.mocked(prepareResultReviewContext)
+    .mockReset()
+    .mockReturnValue({ context, inputDigest });
+});
+afterEach(() => vi.useRealTimers());
+
+it("retains an unmet requirement even after technical verification passes", async () => {
+  const agent = vi.fn().mockResolvedValue(assessment);
+  const result = await runResultReview(input, agent);
+  expect(result).toMatchObject({
+    ...assessment,
+    planId: input.planId,
+    inputDigest,
+  });
+  expect(result.sources[0]).toEqual({
+    id: "change",
+    kind: "change",
+    workItemId: "work",
+    assignmentId: "assignment",
+  });
+});
+
+it.each([
+  { ...finding, workItemId: "wrong" },
+  { ...finding, assignmentId: "wrong" },
+  { ...finding, requirementId: "invented" },
+  { ...finding, evidence: [{ sourceId: "invented" }] },
+])("rejects unknown or mismatched references", async (badFinding) => {
+  await expect(
+    runResultReview(input, async () => ({
+      ...assessment,
+      findings: [badFinding],
+    }))
+  ).resolves.toMatchObject({
+    status: "undetermined",
+    failure: "invalid-result",
+  });
+});
+
+it("requires substantive evidence for satisfaction and prevents satisfaction for partial results", async () => {
+  const satisfied = (sourceId: string) => ({
+    ...assessment,
+    status: "satisfied",
+    findings: [{ ...finding, status: "satisfied", evidence: [{ sourceId }] }],
+  });
+  await expect(
+    runResultReview(input, async () => satisfied("execution"))
+  ).resolves.toMatchObject({
+    status: "undetermined",
+    failure: "invalid-result",
+  });
+  vi.mocked(prepareResultReviewContext).mockReturnValue({
+    context: { ...context, limitations: ["Required integration failed."] },
+    inputDigest,
+  });
+  await expect(
+    runResultReview(input, async () => satisfied("change"))
+  ).resolves.toMatchObject({
+    status: "undetermined",
+    failure: "insufficient-evidence",
+  });
+});
+
+it("skips the agent when evidence is unavailable or an artifact is tampered", async () => {
+  const agent = vi.fn();
+  vi.mocked(prepareResultReviewContext).mockReturnValue({
+    context: {
+      ...context,
+      evidence: context.evidence.slice(1),
+      limitations: ["Code is outside the sharing scope."],
+    },
+    inputDigest,
+  });
+  await expect(runResultReview(input, agent)).resolves.toMatchObject({
+    status: "undetermined",
+    failure: "insufficient-evidence",
+    uncertainties: ["Code is outside the sharing scope."],
+  });
+  vi.mocked(prepareResultReviewContext).mockImplementation(() => {
+    throw new ResultReviewArtifactError();
+  });
+  await expect(runResultReview(input, agent)).resolves.toMatchObject({
+    status: "undetermined",
+    failure: "artifact",
+  });
+  expect(agent).not.toHaveBeenCalled();
+});
+
+it("uses the context-only transport and rejects malformed agent output", async () => {
+  vi.mocked(runContextOnlyCodex).mockResolvedValue({
+    stdout: "invalid JSON",
+    stderr: "",
+    exitCode: 0,
+    timedOut: false,
+  });
+  await expect(runResultReview(input)).resolves.toMatchObject({
+    status: "undetermined",
+    failure: "invalid-result",
+  });
+  expect(runContextOnlyCodex).toHaveBeenCalledWith(
+    expect.stringContaining("ResultReviewContext:"),
+    resultReviewTimeoutMs
+  );
+  expect(vi.mocked(runContextOnlyCodex).mock.calls[0]?.[0]).not.toContain(
+    "/private/repo"
+  );
+});
+
+it("times out a stalled agent without reporting a semantic failure", async () => {
+  vi.useFakeTimers();
+  const pending = runResultReview(input, () => new Promise(() => {}));
+  await vi.advanceTimersByTimeAsync(resultReviewTimeoutMs);
+  await expect(pending).resolves.toMatchObject({
+    status: "undetermined",
+    failure: "timeout",
+  });
+});

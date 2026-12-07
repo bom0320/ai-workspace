@@ -1,3 +1,4 @@
+import { resultReviewSchema } from "@/application/management/evaluation/result-review/index.js";
 import type { WorkItemIntegrationOutput } from "@/application/integration/work-item/index.js";
 import type { AssignmentIntegrationOutput } from "@/application/integration/assignment/index.js";
 import type { VerifiedPhaseBContext } from "@/application/governance/index.js";
@@ -27,6 +28,7 @@ export const phaseBState = new StateSchema({
   assignmentPlanResult: z.custom<AssignmentPlanningOutput>().optional(),
   workDecompositionResult: workDecompositionResultSchema.optional(),
   workItemResults: z.array(z.custom<AssignmentIntegrationOutput>()).optional(),
+  resultReview: resultReviewSchema.optional(),
   finalResult: z.custom<WorkItemIntegrationOutput>().optional(),
   selectedWorkItemIds: z.array(z.string()).optional(),
 });

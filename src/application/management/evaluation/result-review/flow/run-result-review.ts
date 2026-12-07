@@ -1,0 +1,141 @@
+import {
+  prepareResultReviewContext,
+  ResultReviewArtifactError,
+} from "@/application/governance/index.js";
+import {
+  invokeResultReview,
+  ResultReviewTimeoutError,
+  resultReviewTimeoutMs,
+} from "../agent/invoke-result-review.js";
+import {
+  resultReviewInputSchema,
+  type ResultReviewInput,
+} from "../data-flow/input.js";
+import {
+  resultReviewAssessmentSchema,
+  resultReviewSchema,
+  type ResultReview,
+} from "../data-flow/output.js";
+import type { ResultReviewAgent } from "../protocol/result-review.js";
+import { validateResultReviewReferences } from "./validation/validate-result-review-references.js";
+
+export async function runResultReview(
+  input: ResultReviewInput,
+  agent: ResultReviewAgent = invokeResultReview
+): Promise<ResultReview> {
+  const parsed = resultReviewInputSchema.safeParse(input);
+  const failure = (
+    reason: NonNullable<ResultReview["failure"]>,
+    summary: string,
+    binding?: Pick<ResultReview, "inputDigest" | "sources">
+  ): ResultReview => ({
+    status: "undetermined",
+    summary,
+    failure: reason,
+    findings: [],
+    uncertainties: [summary],
+    planId: parsed.data?.planId,
+    sources: [],
+    ...binding,
+  });
+  if (!parsed.success)
+    return failure("invalid-input", "Result Review input is invalid.");
+
+  let prepared: ReturnType<typeof prepareResultReviewContext>;
+  try {
+    prepared = prepareResultReviewContext(parsed.data);
+  } catch (error) {
+    return error instanceof ResultReviewArtifactError
+      ? failure(
+          "artifact",
+          "Execution or integration artifacts could not be verified."
+        )
+      : failure(
+          "source",
+          "The review subject could not be established from Governance records."
+        );
+  }
+  const { context, inputDigest } = prepared;
+  const binding = {
+    inputDigest,
+    sources: context.evidence.map(({ content, ...reference }) => reference),
+  };
+  if (
+    Buffer.byteLength(JSON.stringify(context), "utf8") > 128 * 1024 ||
+    context.requirements.length > 512
+  )
+    return failure(
+      "context-limit",
+      "Verified review context exceeds the review budget.",
+      binding
+    );
+  if (
+    !context.evidence.some(
+      ({ kind, content }) =>
+        kind === "analysis" ||
+        kind === "change" ||
+        (kind === "execution" &&
+          (content as { status?: string }).status === "failed")
+    )
+  )
+    return {
+      ...failure(
+        "insufficient-evidence",
+        "No shareable analysis, changes or verified execution failures are available.",
+        binding
+      ),
+      uncertainties: context.limitations.length
+        ? context.limitations.slice(0, 128)
+        : ["No substantive evidence is available."],
+    };
+
+  let response: unknown;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    response = await Promise.race([
+      agent(structuredClone(context)),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new ResultReviewTimeoutError()),
+          resultReviewTimeoutMs
+        );
+      }),
+    ]);
+  } catch (error) {
+    return error instanceof ResultReviewTimeoutError
+      ? failure("timeout", "The Result Review timed out.", binding)
+      : failure("agent", "The Result Review agent failed.", binding);
+  } finally {
+    clearTimeout(timer);
+  }
+  try {
+    const assessment = resultReviewAssessmentSchema.parse(
+      typeof response === "string"
+        ? (JSON.parse(response) as unknown)
+        : response
+    );
+    validateResultReviewReferences(assessment, context);
+    const limited =
+      assessment.status === "satisfied" && context.limitations.length > 0;
+    if (limited)
+      return failure(
+        "insufficient-evidence",
+        "The available evidence does not establish complete satisfaction.",
+        binding
+      );
+    return resultReviewSchema.parse({
+      ...assessment,
+      planId: parsed.data.planId,
+      ...binding,
+      uncertainties: [
+        ...new Set([...context.limitations, ...assessment.uncertainties]),
+      ].slice(0, 128),
+    });
+  } catch {
+    return failure(
+      "invalid-result",
+      "The Result Review output or its references are invalid.",
+      binding
+    );
+  }
+}

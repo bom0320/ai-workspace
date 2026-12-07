@@ -1,4 +1,8 @@
 import {
+  runResultReview,
+  type ResultReviewAgent,
+} from "@/application/management/evaluation/result-review/index.js";
+import {
   applyWorkspacePatch,
   createExecutionWorkspace,
   removeExecutionWorkspace,
@@ -1650,6 +1654,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       assignmentAgent,
       assignmentExecution,
       assignmentIntegration,
+      resultReview,
       specialistCount = 1,
       selectedIds = ["first"],
       secondDependsOnFirst = false,
@@ -1667,6 +1672,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       assignmentExecution?: PhaseBGraphOptions["assignmentExecution"];
       assignmentAgent?: PhaseBGraphOptions["assignmentPlanning"];
       assignmentIntegration?: boolean;
+      resultReview?: PhaseBGraphOptions["resultReview"];
     } = {}
   ) {
     mkdirSync(join(root, "docs"), { recursive: true });
@@ -1797,6 +1803,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     let assignmentExecutionResult;
     let workItemResults;
     let finalResult;
+    let reviewOutput;
     if (withDelegation) {
       if (handoff?.status !== "completed")
         throw new Error(JSON.stringify(handoff));
@@ -1810,6 +1817,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         assignmentExecution,
         assignmentIntegration,
         workItemIntegration: assignmentIntegration,
+        resultReview,
       }).invoke({ handoff });
       expect(state.handoffResult?.status).toBe("accepted");
       if (state.workDecompositionResult?.status !== "proposed")
@@ -1819,6 +1827,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       assignmentExecutionResult = state.assignmentExecutionResult;
       workItemResults = state.workItemResults;
       finalResult = state.finalResult;
+      reviewOutput = state.resultReview;
     } else {
       // Seed a historical decomposition to test handoff and reservation rejection.
       registerWorkDecomposition({
@@ -1832,11 +1841,33 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       assignmentExecutionResult,
       workItemResults,
       finalResult,
+      resultReview: reviewOutput,
       handoff,
       decision,
       workItems,
     };
   }
+
+  const satisfyWithSuppliedEvidence: ResultReviewAgent = async (context) => ({
+    status: "satisfied",
+    summary: "The supplied evidence supports the requirements.",
+    findings: context.requirements.map(({ id, text, ...scope }) => {
+      const source = context.evidence.find(
+        (item) =>
+          (item.kind === "change" || item.kind === "analysis") &&
+          (!scope.workItemId || scope.workItemId === item.workItemId) &&
+          (!scope.assignmentId || scope.assignmentId === item.assignmentId)
+      )!;
+      return {
+        requirementId: id,
+        ...scope,
+        status: "satisfied",
+        description: "The supplied result supports " + text,
+        evidence: [{ sourceId: source.id }],
+      };
+    }),
+    uncertainties: [],
+  });
 
   it.each([
     "completed",
@@ -1893,6 +1924,20 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         tree: git("worktree", "list", "--porcelain"),
         status: git("status", "--porcelain"),
       });
+      const reviewAgent = vi.fn<ResultReviewAgent>(async (context) => {
+        expect(
+          context.requirements.some(({ workItemId }) => workItemId === "second")
+        ).toBe(true);
+        expect(JSON.stringify(context)).toContain("Corrected");
+        expect(JSON.stringify(context)).not.toContain(root);
+        if (mode === "completed") return satisfyWithSuppliedEvidence(context);
+        return {
+          status: "undetermined",
+          summary: "The whole result is incomplete.",
+          findings: [],
+          uncertainties: ["Required results are missing."],
+        };
+      });
       try {
         const output = await planExecutionItems(true, 5, [], paths.first, {
           codexMode: true,
@@ -1904,6 +1949,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           secondDependsOnFirst:
             mode === "dependency-pending" || (derived && !within),
           assignmentIntegration: true,
+          ...(["completed", "dependency-pending", "scope-failure"].includes(
+            mode
+          ) && {
+            resultReview: { sharePaths: targets, agent: reviewAgent },
+          }),
           assignmentExecution: { contexts, maxConcurrentRuns: 2 },
           assignmentAgent: async ({ specialists }) => [
             {
@@ -2134,6 +2184,17 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         )
           throw new Error(JSON.stringify({ handoff, assignmentPlanResult }));
         const { plan } = assignmentPlanResult;
+        if (
+          ["completed", "dependency-pending", "scope-failure"].includes(mode)
+        ) {
+          expect(reviewAgent).toHaveBeenCalledTimes(1);
+          expect(output.resultReview).toMatchObject({
+            planId: plan.id,
+            inputDigest: expect.any(String),
+            status: mode === "completed" ? "satisfied" : "undetermined",
+          });
+        } else expect(output.resultReview).toBeUndefined();
+
         const records = withGovernanceLedger((ledger) =>
           Object.values(ledger.repositories).flatMap(
             (entry) => entry.assignmentExecutions ?? []
@@ -2326,6 +2387,48 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               }
             }
           }
+        }
+        if (
+          mode === "completed" &&
+          finalResult?.status === "write-integrated"
+        ) {
+          const input = {
+            handoff,
+            planId: plan.id,
+            finalResult,
+            sharePaths: targets,
+          };
+          const unusedAgent = vi.fn<ResultReviewAgent>();
+          await expect(
+            runResultReview({ ...input, sharePaths: [] }, unusedAgent)
+          ).resolves.toMatchObject({
+            status: "undetermined",
+            failure: "insufficient-evidence",
+          });
+          const forged = {
+            ...finalResult,
+            workItemResults: finalResult.workItemResults.map((ref) => ({
+              ...ref,
+              digest: "0".repeat(64),
+            })),
+          };
+          await expect(
+            runResultReview({ ...input, finalResult: forged }, unusedAgent)
+          ).resolves.toMatchObject({
+            status: "undetermined",
+            failure: "source",
+          });
+          writeFileSync(
+            join(finalResult.artifacts.directory, "changes.patch"),
+            "tampered"
+          );
+          await expect(
+            runResultReview(input, unusedAgent)
+          ).resolves.toMatchObject({
+            status: "undetermined",
+            failure: "artifact",
+          });
+          expect(unusedAgent).not.toHaveBeenCalled();
         }
       } finally {
         for (const workspace of workerWorktrees)
@@ -2627,9 +2730,16 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         assignmentPlanResult,
         handoff,
         finalResult,
+        resultReview,
       } = await planExecutionItems(true, 2, [], "README.md", {
         codexMode: true,
         assignmentIntegration: integrates,
+        ...(mode === "read-integrated" && {
+          resultReview: {
+            sharePaths: ["README.md"],
+            agent: satisfyWithSuppliedEvidence,
+          },
+        }),
         ...(cross && {
           selectedIds: ["first", "second"],
           secondDependsOnFirst: true,
@@ -2698,6 +2808,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           });
         },
       });
+      if (mode === "read-integrated")
+        expect(resultReview).toMatchObject({
+          status: "satisfied",
+          inputDigest: expect.any(String),
+        });
       expect(specialistCalls).toHaveLength(shares ? 2 : 1);
       if (shares) {
         const context = JSON.parse(

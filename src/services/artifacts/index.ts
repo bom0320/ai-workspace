@@ -5,3 +5,4 @@ export {
   preserveExecutionChanges,
   writeExecutionResult,
 } from "./execution-artifacts.js";
+export { readBoundExecutionPatch } from "./bound-execution-patch.js";

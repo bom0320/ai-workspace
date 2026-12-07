@@ -81,3 +81,7 @@ export type {
   IntegrationPatchSource,
   IntegrationPathOverlap,
 } from "./records/work-items/model/work-item-integration.js";
+export {
+  prepareResultReviewContext,
+  ResultReviewArtifactError,
+} from "./records/result-review/prepare-result-review-context.js";

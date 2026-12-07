@@ -206,52 +206,61 @@ export function getIntegratedAssignmentSources(
   planId: string,
   workItemId: string
 ) {
-  return withGovernanceLedger((ledger) => {
-    const { entry, decision } = resolveApprovedDecision(
-      ledger,
-      handoff.decision.id
+  return withGovernanceLedger((ledger) =>
+    resolveIntegratedAssignmentSources(ledger, handoff, planId, workItemId)
+  );
+}
+
+export function resolveIntegratedAssignmentSources(
+  ledger: GovernanceLedger,
+  handoff: Handoff,
+  planId: string,
+  workItemId: string
+) {
+  const { entry, decision } = resolveApprovedDecision(
+    ledger,
+    handoff.decision.id
+  );
+  const delegation = entry.executionDelegations?.find(
+    ({ id }) => id === handoff.executionDelegation.id
+  );
+  const approvalBinding = governanceDigest(decision);
+  if (
+    !delegation ||
+    delegation.approvedDecisionId !== decision.id ||
+    approvalBinding !== governanceDigest(handoff.decision) ||
+    assignmentDelegationBinding(delegation) !==
+      assignmentDelegationBinding(handoff.executionDelegation)
+  )
+    throw new Error(
+      "Historical Work Item approval does not match the Handoff."
     );
-    const delegation = entry.executionDelegations?.find(
-      ({ id }) => id === handoff.executionDelegation.id
-    );
-    const approvalBinding = governanceDigest(decision);
+  const stored = entry.workItemIntegrations?.find(
+    (record) =>
+      record.delegationId === delegation.id &&
+      record.approvalBinding === approvalBinding &&
+      record.result.planId === planId &&
+      record.result.workItemId === workItemId
+  );
+  if (!stored) return undefined;
+  assertArtifact(stored.result);
+  const records = entry.assignmentExecutions ?? [];
+  const assignments = stored.result.assignmentResults.map((ref) => {
+    // Ledger parsing already checks that each invocation and prepared task
+    // belongs to this approval, Plan and Assignment.
+    const execution = records.find(({ id }) => id === ref.invocationId)!;
+    if (isAssignmentReadRecord(execution)) return { execution };
     if (
-      !delegation ||
-      delegation.approvedDecisionId !== decision.id ||
-      approvalBinding !== governanceDigest(handoff.decision) ||
-      assignmentDelegationBinding(delegation) !==
-        assignmentDelegationBinding(handoff.executionDelegation)
+      ref.status !== "write-completed" ||
+      governanceDigest(
+        fingerprintExecutionArtifacts(ref.artifacts.directory)
+      ) !== governanceDigest(ref.artifacts)
     )
-      throw new Error(
-        "Historical Work Item approval does not match the Handoff."
-      );
-    const stored = entry.workItemIntegrations?.find(
-      (record) =>
-        record.delegationId === delegation.id &&
-        record.approvalBinding === approvalBinding &&
-        record.result.planId === planId &&
-        record.result.workItemId === workItemId
+      throw new Error("Stored Assignment artifact fingerprint differs.");
+    const prepared = records.find(
+      ({ id }) => id === execution.execution.preparedInvocationId
     );
-    if (!stored) return undefined;
-    assertArtifact(stored.result);
-    const records = entry.assignmentExecutions ?? [];
-    const assignments = stored.result.assignmentResults.map((ref) => {
-      // Ledger parsing already checks that each invocation and prepared task
-      // belongs to this approval, Plan and Assignment.
-      const execution = records.find(({ id }) => id === ref.invocationId)!;
-      if (isAssignmentReadRecord(execution)) return { execution };
-      if (
-        ref.status !== "write-completed" ||
-        governanceDigest(
-          fingerprintExecutionArtifacts(ref.artifacts.directory)
-        ) !== governanceDigest(ref.artifacts)
-      )
-        throw new Error("Stored Assignment artifact fingerprint differs.");
-      const prepared = records.find(
-        ({ id }) => id === execution.execution.preparedInvocationId
-      );
-      return { execution, prepared };
-    });
-    return { ...stored, assignments };
+    return { execution, prepared };
   });
+  return { ...stored, assignments };
 }

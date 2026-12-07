@@ -135,6 +135,14 @@ Governance에서 승인한 분석과 선택 범위를 사용해 전문가, 목�
 실행 기록과 승인 범위에서 선행 조건을 검증한다. Integration은 실행 종료 후 성공한 업무의 산출물을 결합한다.
 [Graph 순서·Coordinator 호출·개별 실행 생명주기](workflow-architecture.md#phase-b-execution-내부-구조)
 
+#### Phase B Result Review
+
+Management의 `evaluation/result-review/`는 전체 결과에 대한 의미적 검토를 담당한다.
+Governance의 `records/result-review/`는 기존 기록과 Artifact의 출처를 확인하고 명시적으로 공유 가능한
+검토 Context를 준비한다. Workflow는 검토를 옵션으로 실행하고 Plan 및 입력 Digest에 연결된 결과를
+State에 보존한다. 검토가 Repository 접근이나 수정, 새 Verification 실행, 후속 행동 결정을 발생시키지는 않는다.
+[Result Review 계약과 실행 순서](workflow-architecture.md#phase-b-result-review)
+
 #### 승인 Snapshot과 선행 변경을 반영한 실행 기준
 
 승인 Snapshot C0는 Ledger와 Plan의 승인 기준이다. Governance가 검증된 선행 Write의 Patch를

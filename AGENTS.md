@@ -9,7 +9,7 @@ Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 �
 - Phase A는 Human Goal의 해결 방향을 분석하고 승인한다. System Policy, Staffing 승인, Specialist Authorization과 읽기 전용 분석, Comparison, Assessment·Refinement, CEO Synthesis, Human Direction Review 순서로 진행한다.
 - Phase B는 검증된 Handoff를 받아 Work Item을 분해·선택하고 Specialist에게 배정한다. 읽기 Assignment는 분석과 Evidence를 기록한다. 수정 Assignment는 승인된 Read Session에서 계획을 구체화하고, TaskContract Binding과 별도 Write Authorization·Claim을 거쳐 격리된 Worktree에서 구현·검증한다.
 - Application은 역할별 기능을 제공하고 Workflow는 실행 순서·분기·상태를 조정한다. Governance는 승인·권한·기록 무결성을 소유하며 Runtime은 제한된 분석·계획·구현을 수행한다.
-- Phase B는 옵션에 따라 Assignment 결과를 Work Item별로 통합하고, 선택된 전체 Work Item의 `FinalResult`를 생성한다. Organization 상위 Graph, 자동 Phase 전환, Evaluation, Rework, Reporting과 Delivery 연결은 후속 범위다.
+- Phase B는 옵션에 따라 Work Item별·최종 통합과 전체 Result Review를 수행한다. Result Review는 공유 가능한 근거에 비춰 요구사항 충족을 검토하며 후속 행동을 결정하지 않는다. Organization 상위 Graph, 자동 Phase 전환, CEO Evaluation, Rework, Reporting과 Delivery 연결은 후속 범위다.
 
 Phase B의 읽기 의존성 결과는 동일 Plan·승인 Snapshot에서 검증하고 수신자의 Read Scope가
 선행 요청과 조상 요청의 Scope를 포함할 때만 공유한다. 쓰기 산출물은 검증된 선행 Patch를
@@ -67,7 +67,7 @@ Staffing·Refinement 승인이 필요할 때는 동일한 Human 확인 콜백을
 - `docs/workflow-architecture.md`: Organization 실행 계약·Phase Handoff·State / Output 소유권과 Step 2.5 재검토 기준
 - `src/cli/cli.ts`: 사람의 Governance 정책·위임·승인 관리 명령.
 - `src/contracts/`: 역할 간 공유 도메인의 Zod 스키마, 파생 타입 및 순수 불변 조건. `management/`는 업무·배정·출처, `specialist/`는 전문가·권한 표현·구현 계획·실행 계약, `governance/`는 공유 Staffing 정책, `repository/`는 Snapshot·Context 스코프·검사 파일 계약을 소유한다. `goal.ts`는 Human Goal, `shared/`는 실제 여러 계약에서 사용하는 순수 검증을 제공한다.
-- `src/application/management/`: 분석·실행 배정, 비교·Assessment·Synthesis, 업무 분해.
+- `src/application/management/`: 분석·실행 배정, 비교·Assessment·Synthesis, 업무 분해, Phase B Result Review.
 - `src/application/specialist/`: 승인된 분석, Assignment 상세 계획, Assignment 실행 연결.
 - `src/application/governance/`: `policy/`는 운영 정책, `approval/`은 Human 승인·위임, `authorization/`은 Phase별 실행 권한, `handoff/`는 Phase 전환 검증, `records/`는 출처와 Ledger를 담당한다.
 - `src/application/governance/authorization/phase-b/`: Assignment의 Context·Binding·예약·Claim·Read Session·Write 실행 권한. 프로세스 내부 Claim 등록은 발급 파일에, Runtime Permit 등록은 Write 소비 파일에 캡슐화한다.

@@ -160,6 +160,13 @@ Assignment Coordinator가 공유 동시성 한도 아래 개별 Assignment를 �
 검증된 선행 실행 결과를 사용하며 전체 실행이 종료된 뒤 통합 단계로 진입한다.
 [Graph 분기와 개별 Assignment 생명주기](docs/workflow-architecture.md#phase-b-execution-내부-구조)
 
+### Result Review
+
+`createPhaseBGraph({ …, resultReview: { sharePaths: ["README.md"] } })`로 전체 실행 결과에 대한 검토를
+활성화한다. 실행과 설정된 통합이 끝나면 Review를 한 번 수행하고 `resultReview`에 충족·미충족·판단 불가와
+근거를 기록한다. `sharePaths`는 이미 기록된 증거 중 공유할 수 있는 파일을 명시한다.
+[Result Review 입력과 검토 경계](docs/workflow-architecture.md#phase-b-result-review)
+
 ## TaskContract 예시
 
 ```json

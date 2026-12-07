@@ -1,3 +1,8 @@
+import {
+  reviewSharePathsSchema,
+  type ResultReviewAgent,
+} from "@/application/management/evaluation/result-review/index.js";
+import { createRunResultReviewNode } from "./features/evaluation/nodes/run-result-review.js";
 import { END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import type { RunWorkDecompositionOptions } from "@/application/management/work-decomposition/index.js";
@@ -27,6 +32,17 @@ const phaseBGraphOptionsSchema = z.strictObject({
     .optional(),
   selectWorkItemIds: z
     .custom<SelectWorkItemIds>((value) => typeof value === "function")
+    .optional(),
+  resultReview: z
+    .union([
+      z.literal(true),
+      z.strictObject({
+        sharePaths: reviewSharePathsSchema.optional(),
+        agent: z
+          .custom<ResultReviewAgent>((value) => typeof value === "function")
+          .optional(),
+      }),
+    ])
     .optional(),
   assignmentIntegration: z.boolean().optional(),
   workItemIntegration: z.boolean().optional(),
@@ -62,6 +78,7 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
     assignmentExecution,
     assignmentIntegration,
     workItemIntegration,
+    resultReview,
   } = parsed.data;
 
   if (assignmentPlanning && !selectWorkItemIds)
@@ -75,6 +92,10 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
   if (workItemIntegration && !assignmentIntegration)
     throw new Error("Work Item Integration requires Assignment Integration.");
 
+  if (resultReview && !assignmentExecution)
+    throw new Error("Result Review requires Assignment Execution.");
+
+  const afterResults = resultReview ? "run-result-review" : END;
   return new StateGraph({ state: phaseBState, input: phaseBInput })
     .addNode(
       "run-work-decomposition",
@@ -88,6 +109,7 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
     )
     .addNode("integrate-assignments", integrateAssignments)
     .addNode("integrate-work-items", integrateWorkItems)
+    .addNode("run-result-review", createRunResultReviewNode(resultReview))
     .addEdge(START, "run-work-decomposition")
     .addConditionalEdges(
       "run-work-decomposition",
@@ -128,16 +150,22 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
           ? "integrate-assignments"
           : workItemIntegration
             ? "integrate-work-items"
-            : END;
+            : afterResults;
       },
-      ["integrate-assignments", "integrate-work-items", END]
+      [
+        "integrate-assignments",
+        "integrate-work-items",
+        "run-result-review",
+        END,
+      ]
     )
     .addConditionalEdges(
       "integrate-assignments",
-      () => (workItemIntegration ? "integrate-work-items" : END),
-      ["integrate-work-items", END]
+      () => (workItemIntegration ? "integrate-work-items" : afterResults),
+      ["integrate-work-items", "run-result-review", END]
     )
-    .addEdge("integrate-work-items", END)
+    .addEdge("integrate-work-items", afterResults)
+    .addEdge("run-result-review", END)
     .compile()
     .withConfig({ recursionLimit: Number.MAX_SAFE_INTEGER });
 }

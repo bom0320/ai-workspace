@@ -233,7 +233,7 @@ Step 8의 입력은 Step 7.2의 `ApprovedDecision`이다. 기존 Governance 조�
 | 3 | 9 / R5 | R5 — Phase B Planning Coordination & Detailed Planning | 개별 Detailed Planning 재사용 기반과 명시적 업무 선택. 현재 상세 계획은 승인된 Write Assignment의 Read Session에서 수행 | Implemented |
 | 4 | 10 | Work Execution Contract | Work Item은 목표·산출물·의존성만 정의. 직접 Work Item 실행을 차단하며 Read·Write 실행은 Assignment 권한을 통해 연결 | Implemented |
 | 5 | 10 | Multi-Specialist Capability & Governed Execution | Specialist가 배정된 개발 업무와 결과를 소유하고 기존 Codex Worktree Runtime을 재사용 | Implemented |
-| 6 | 11 | Verification & Review | 산출물·Evidence·Acceptance Criteria와 실패 검증 | Planned |
+| 6 | 11 | Verification & Review | Step 4.1 Result Review를 옵션으로 연결. 산출물·Evidence·기존 완료 기준과 미완료를 검토 | Result Review Implemented |
 | 7 | 11 | CEO Progress Evaluation | Continue / Rework / Reassign / Escalate / Complete 및 재계획 검토 | Planned |
 | 8 | 12 | Human Change Review & Delivery | Human 변경 검토와 Apply / Commit / Push 경계 | Planned |
 | 9 | 12 | CEO Executive Report | 수행 결과·판단 근거·검증·미해결 사항 보고 | Planned |
@@ -262,6 +262,12 @@ schema는 해당 단계에서 정한다. 새 abstraction이나 조직 역할을 
 
 실행 중 의존 후보 확인, 권한 검증, Context 및 ExecutionBase 구성의 호출 관계는
 [Phase B Execution 내부 구조](workflow-architecture.md#phase-b-execution-내부-구조)를 참조한다.
+
+### Step 4.1 Result Review
+
+전체 실행·통합 결과를 한 번 검토하고 Plan·입력 Digest에 연결된 `resultReview`를 Phase B State에 반환한다.
+[구현 및 공유 제한](workflow-architecture.md#phase-b-result-review). Step 4.2 CEO Evaluation과
+재작업·재배정·Delivery 결정은 후속 범위다.
 
 ### Development Organization 실행 경로 일원화
 

@@ -165,7 +165,8 @@ PhaseBHandoff
   → plan-assignments (AssignmentPlan 등록)
   → execute-assignment-plan
   → integrate-assignments
-  → integrate-work-items → END
+  → integrate-work-items
+  → run-result-review (옵션) → END
 ```
 
 기본 Graph는 Work Decomposition까지 실행한다. 분해 제안이 성공하고 선택 함수가 설정되면 Work Item을
@@ -187,6 +188,39 @@ FinalResult → Verification & Review → CEO Progress Evaluation
   ├─ Escalate → Human 판단 대기
   └─ Complete → Human Change Review & Delivery → CEO Executive Report
 ```
+
+#### Phase B Result Review
+
+`resultReview: true` 또는 `resultReview: { sharePaths, agent }`로 활성화한다. Assignment Execution이
+필요하다. 설정된 통합 단계가 종료되면 `run-result-review`가 한 번 호출되며, 통합이 생략되거나 실패하고
+일부 Assignment가 대기 중이어도 검토할 수 있다. 기본 Graph 종료 조건은 옵션이 꺼진 경우 그대로 적용된다.
+
+```text
+실행 결과 + 통합 결과 → run-result-review → runResultReview()
+  → Governance에서 등록 Plan·실행 및 통합 근거 복원
+  → 공유 가능한 Context → 읽기 전용 Result Review Agent
+  → 스키마·요구사항·Evidence Reference 검증 → resultReview
+```
+
+Application은 Handoff, Plan ID, 선택적 실행 실패·거부 상태와 통합 결과, 명시적 공유 파일 목록을
+받는다. Governance는 등록 Plan과 승인 방향, Ledger의 실행·통합 기록을 대조한다. 실행에 이르지 못한
+Graph 상태는 참고 상태로만 남긴다. Work Item 기록에서 원본 분석과 준비 TaskContract, 실행 및 Patch
+출처를 복원한다. FinalResult는 별도 Ledger 기록이 없으므로 Snapshot과 전체 Work Item 참조를
+검증된 기록에 대조하고 보고서 및 Patch Fingerprint를 확인한다. Agent가 읽는 코드 변경은 Ledger에
+귀속된 Work Item 또는 Assignment의 Patch에서 공급한다.
+
+`sharePaths`는 검토에 공유해도 되는 정확한 저장소 상대 파일 경로다. 승인된 실행 범위와 원본 기록을
+먼저 검증하며, 기존 위임으로부터 공유 목록을 자동으로 채우지 않는다. 분석·계획 자유 텍스트는 원본
+읽기 범위 전체가 명시적으로 공유 가능한 경우만 제공한다. 디렉터리 단위 Read에서 생성된 자유
+텍스트는 정확한 파일 목록만으로 공유 범위를 확정할 수 없어 보류한다. Worker 출력, 전체 Ledger,
+Artifact 절대 경로는 전달하지 않는다. Context는 128 KiB, 개별 Patch는 64 KiB, Agent는 120초로 제한한다.
+
+검토 기준은 Goal과 Constraints, 승인 방향, 업무·배정의 목표와 Deliverable 및 공유 가능한 기존
+Acceptance Criteria다. 결과는 `satisfied`, `unsatisfied`, `undetermined` 중 하나이며, Harness가
+생성한 Plan·입력 Digest 및 근거 식별자에 연결된다. 기술적 성공만으로 충족을 판정하지 않는다.
+근거가 없거나 출처 검증이 실패하면 Agent를 호출하지 않으며, 실행 실패·미완료나 누락된 근거가
+있으면 전체 충족을 확정할 수 없다. Reference 검증은 출처와 대상의 일치만 확인한다. 후속 행동은
+CEO Evaluation에서 결정한다.
 
 #### CEO Work Decomposition
 

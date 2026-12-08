@@ -154,6 +154,13 @@ Management의 `evaluation/ceo-evaluation/`은 최초 목표, Phase A 의사결�
 평가 결과는 Plan·Review·Context Digest와 연결되며 Phase B의 운영 경계는 공동 승인 상태로 고정된다.
 [CEO Evaluation 계약과 실행 순서](workflow-architecture.md#phase-b-ceo-evaluation)
 
+#### Phase B Executive Reporting
+
+Management의 `reporting/executive-report/`는 기존 평가와 검증된 Lifecycle 기록을 보고서로 구성한다.
+Governance가 기존 Lifecycle 조회·출처·공유 검증을 재사용하고, 최종 쓰기 산출물의 Patch와 검증 기록을 확인한다.
+보고서는 검증된 사실과 기존 검토·평가를 구분하며, 검토할 산출물을 Digest 및 Snapshot으로 식별한다.
+[Executive Reporting 계약](workflow-architecture.md#phase-b-executive-reporting)
+
 #### 승인 Snapshot과 선행 변경을 반영한 실행 기준
 
 승인 Snapshot C0는 Ledger와 Plan의 승인 기준이다. Governance가 검증된 선행 Write의 Patch를
@@ -1013,7 +1020,7 @@ E2E나 분산/네트워크 저장소 보장을 의미하지 않는다. 자세한
 | InvocationReservation | Implemented | authorization/phase-a/permit/reservation.ts의 발급 입력 digest와 Scope 전체 호출 예산 예약. 실행 완료·환불 기록은 아님 |
 | InvocationEligibility / InvocationEvaluationContext | Implemented | 순수 evaluateInvocationRequest의 입력·평가 결과. Authorization / Budget Reservation 아님 |
 | CEOStaffingAgent / StaffingRunResult / runStaffing | Implemented | CEO Loop와 R2 검증·최종화를 조합. Proposal / Escalation / Failure 반환; 승인 / 실행 권한 없음 |
-| CEO Synthesis / 전체 조직 workflow / Executive Report | Synthesis Implemented / 나머지 Planned | Step 6.2에서 CEO 제안·출처 검증·Graph 연결, Step 7.2에서 방향 승인 구현. Phase B 실행 조정·전체 보고 연결은 미구현 |
+| CEO Synthesis / Executive Report / 전체 조직 Workflow | Synthesis·Executive Reporting Implemented / 상위 Workflow Planned | Phase A는 방향 승인까지 연결하고 Phase B에는 실행·통합·평가와 옵션 기반 Executive Reporting을 연결한다. |
 | Approved Decision / Implementation Assignment / Progress Evaluation | Proposed Concept | Phase A 승인 후 업무 분해·다중 직원 관리의 목표 개념. 해당 Schema / API와 통합·충돌 해결은 미구현 |
 | 별도 Coordinator Agent | Conditional | LangGraph.js의 coordination mechanism과 구분; 별도 Agent를 필수 구성으로 전제하지 않음 |
 | Human governance history / long-lived governance records | Future / Conditional | 후속 Human 결정과 provenance 연결 요구가 생길 때. 현재 Decision persistence 없음 |

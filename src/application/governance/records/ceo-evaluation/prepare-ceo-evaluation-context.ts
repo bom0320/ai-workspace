@@ -11,11 +11,14 @@ import { currentPolicyForExecutionGrant } from "../../approval/execution-delegat
 import { isAssignmentReadRecord } from "../../authorization/phase-b/model/assignment-execution.js";
 import { executionScopes } from "../../policy/execution/execution-system-policy.js";
 import { resolveRecordedAssignmentPlan } from "../assignment-plans/assignment-plan-records.js";
-import { resolveRecordedFinalResult } from "../final-results/final-result-records.js";
+import {
+  readFinalResultArtifact,
+  resolveRecordedFinalResult,
+} from "../final-results/final-result-records.js";
 import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 
 export class CeoEvaluationContextError extends Error {
-  constructor(readonly failure: "sharing-authority" | "artifact") {
+  constructor(readonly failure: "sharing-authority" | "artifact" | "source") {
     super(failure);
   }
 }
@@ -23,8 +26,42 @@ export class CeoEvaluationContextError extends Error {
 export function prepareCeoEvaluationContext(
   input: CeoEvaluationInput
 ): CeoEvaluationContext {
+  return resolveLifecycle(input).context;
+}
+
+export function prepareExecutiveReportContext(
+  input: CeoEvaluationInput,
+  recover: boolean
+) {
+  try {
+    return { ...resolveLifecycle(input, true), reviewIssue: undefined };
+  } catch (error) {
+    if (!recover) throw error;
+    const issue =
+      error instanceof CeoEvaluationContextError ? error.failure : "source";
+    const reduced = resolveLifecycle(input, true, true);
+    return { ...reduced, reviewIssue: issue };
+  }
+}
+
+function resolveLifecycle(
+  input: CeoEvaluationInput,
+  reporting = false,
+  omitReview = false
+) {
   return withGovernanceLedger((ledger) => {
-    const { handoff, planId, resultReview } = input;
+    const { handoff, planId } = input;
+    const resultReview: CeoEvaluationInput["resultReview"] = omitReview
+      ? {
+          status: "undetermined",
+          summary: "Result Review evidence is unavailable.",
+          findings: [],
+          sources: [],
+          uncertainties: [],
+        }
+      : input.resultReview;
+    if (input.resultReview.planId !== planId)
+      throw new Error("Result Review Plan differs.");
     const recorded = resolveRecordedAssignmentPlan(ledger, handoff, planId);
     const {
       plan,
@@ -44,7 +81,7 @@ export function prepareCeoEvaluationContext(
       delegation.status !== "active" ||
       Date.parse(delegation.grant.expiresAt) <= Date.now() ||
       !policy ||
-      resultReview.shareScopeDigest !== governanceDigest(paths)
+      input.resultReview.shareScopeDigest !== governanceDigest(paths)
     )
       throw new CeoEvaluationContextError("sharing-authority");
     const grantScopes = executionScopes(delegation.grant);
@@ -145,8 +182,37 @@ export function prepareCeoEvaluationContext(
         throw new CeoEvaluationContextError("artifact");
       }
     };
-    if (final?.result.status === "write-integrated")
-      verifyArtifact(final.result.artifacts);
+    let finalArtifactIssue = false;
+    let finalVerification: ReturnType<
+      typeof readFinalResultArtifact
+    >["verification"];
+    if (final?.result.status === "write-integrated") {
+      try {
+        if (reporting)
+          finalVerification = readFinalResultArtifact(
+            final.result
+          ).verification;
+        else verifyArtifact(final.result.artifacts);
+      } catch {
+        if (!omitReview) throw new CeoEvaluationContextError("artifact");
+        finalArtifactIssue = true;
+      }
+    }
+    if (
+      reporting &&
+      !omitReview &&
+      (!resultReview.inputDigest ||
+        ["source", "artifact", "sharing-authority"].includes(
+          resultReview.failure ?? ""
+        ))
+    )
+      throw new CeoEvaluationContextError(
+        resultReview.failure === "artifact"
+          ? "artifact"
+          : resultReview.failure === "sharing-authority"
+            ? "sharing-authority"
+            : "source"
+      );
     const matchesScope = ({
       workItemId,
       assignmentId,
@@ -333,7 +399,7 @@ export function prepareCeoEvaluationContext(
     const lifecycle = buildCeoLifecycleSources(recorded, canSharePath, {
       records,
       integrations,
-      finalStatus: final?.result.status,
+      finalStatus: finalArtifactIssue ? undefined : final?.result.status,
       reviewStatus: resultReview.status,
       reviewDigest: governanceDigest(resultReview),
       ...budget,
@@ -347,7 +413,7 @@ export function prepareCeoEvaluationContext(
           source.level === "final" &&
           source.digest === final.digest
       );
-    return {
+    const evaluationContext: CeoEvaluationContext = {
       goal: {
         objective: context.goal.objective,
         constraints: context.goal.constraints,
@@ -357,7 +423,7 @@ export function prepareCeoEvaluationContext(
       assignments,
       resultReview,
       ...lifecycle,
-      finalStatus: final?.result.status,
+      finalStatus: finalArtifactIssue ? undefined : final?.result.status,
       canComplete:
         coveredFinal &&
         resultReview.status === "satisfied" &&
@@ -387,6 +453,31 @@ export function prepareCeoEvaluationContext(
         readScopeCount: grantScopes.readScopes.length,
         writeScopeCount: grantScopes.writeScopes.length,
       },
+    };
+    const finalSummary =
+      !reporting || !final || finalArtifactIssue
+        ? undefined
+        : {
+            status: final.result.status,
+            recordDigest: final.digest,
+            snapshotCommitSha: final.result.snapshot.commitSha,
+            workItemResults: final.result.workItemResults,
+            ...(final.result.status === "write-integrated" && {
+              changedPaths: final.result.changedPaths.filter(canSharePath),
+              changedPathsWithheld: final.result.changedPaths.some(
+                (path) => !canSharePath(path)
+              ),
+              artifact: {
+                resultDigest: final.result.artifacts.resultDigest,
+                patchDigest: final.result.artifacts.patchDigest,
+              },
+              verification: finalVerification,
+            }),
+          };
+    return {
+      context: evaluationContext,
+      finalSummary,
+      finalArtifactIssue,
     };
   });
 }

@@ -186,7 +186,8 @@ PhaseBHandoff
   → integrate-assignments
   → integrate-work-items
   → run-result-review (옵션)
-  → run-ceo-evaluation (옵션) → END
+  → run-ceo-evaluation (옵션)
+  → build-executive-report (옵션) → END
 ```
 
 기본 Graph는 Work Decomposition까지 실행한다. 분해 제안이 성공하고 배정 계획이 활성화되면
@@ -202,7 +203,7 @@ Dependency Resolution, 선행 결과 공유, ExecutionBase는 [Execution 내부 
 
 ```text
 Execution / Integration → Result Review → CEO Lifecycle Evaluation
-  → Executive Report → Human Final Review & Delivery (후속)
+  → Executive Report → Human Final Review & Delivery (마지막 두 단계는 후속 범위)
 ```
 
 #### Phase B Result Review
@@ -246,7 +247,7 @@ Reference 검증은 출처와 대상의 일치만 확인한다. 결과 검토는
 #### Phase B CEO Evaluation
 
 `ceoEvaluation: true` 또는 `ceoEvaluation: { agent }`는 `resultReview` 설정을 요구한다.
-Review 다음 Node에서 한 번 호출하고 결과를 `ceoEvaluation` State에 남긴 뒤 종료한다.
+Review 다음 Node에서 한 번 호출하고 결과를 `ceoEvaluation` State에 남긴다.
 
 ```text
 run-result-review → run-ceo-evaluation
@@ -270,6 +271,18 @@ Plan과 실제 Review에 귀속되며, `contextDigest`는 사용한 평가 입�
 Workflow의 검증된 입력으로 사용한다. `ready-for-review`는 기존 `canComplete` 조건과 만족스러운
 결과 평가를 모두 충족해야 한다. 미완료·부정적 평가는 그대로 보고할 수 있다. `blocked`는 입력,
 출처, 공유 권한 또는 평가 실패를 나타낸다. Phase B에는 추가 Human 승인 요청이나 후속 실행 분기가 없다.
+
+#### Phase B Executive Reporting
+
+`executiveReporting: true`는 CEO Evaluation을 요구한다. `build-executive-report` Node는
+같은 Phase B 실행의 Handoff, Plan ID, Result Review와 CEO Evaluation을 Application에 전달한다.
+보고서 구성은 추가 Agent 호출 없이 수행한다. 초기 단계에서 조기 종료된 실행의 공통 보고는 후속 범위다.
+
+보고서는 Ledger의 기록에서 복원한 사실, Result Review, CEO 평가를 분리한다. Plan·Review·평가·Context의
+Digest와 검증된 최종 통합 기록의 Digest, Snapshot 커밋, Work Item 참조, 검증 결과 및 Artifact
+Fingerprint를 연결한다. 변경 경로는 기존 공유 범위에 속하는 항목만 제공한다. 평가가 차단된 경우에도
+독립적으로 검증할 수 있는 사실과 차단 원인을 담고, 검증 실패한 근거는 제외한다. 현재 공유 권한이
+확인되지 않으면 보고서를 차단한다. 결과는 `executiveReport` State로 반환하며 승인이나 Delivery 권한을 발급하지 않는다.
 
 #### CEO Work Decomposition
 
@@ -752,7 +765,7 @@ DevelopmentOrganizationGraph
 | Assignment Execution | Phase B의 업무 모델·권한·검증·반복 및 복구 요구가 정해질 때 검토할 Subgraph 후보 |
 | CEO Synthesis / Human Direction Governance / Progress Evaluation | 우선 일반 Node와 조건부 Edge 관점에서 검토. 독립 실행 요구가 생길 때 분리 여부 판단 |
 | Change Review / Delivery | 승인·Repository 부작용·부분 완료·복구 경계를 근거로 추후 결정 |
-| Executive Report | 목표 책임만 정의. 별도 Subgraph나 저장 Schema는 확정하지 않음 |
+| Executive Report | 옵션으로 실행하는 결정론적 Node. 결과는 Phase B State에 보존 |
 
 기존 Staffing CLI 범위를 보존해야 한다는 요구와 Subgraph가 최선이라는 판단은 구분한다.
 CLI는 필요한 실행 단위를 호출할 수 있어야 하지만 그 사실만으로 독립 Subgraph를 정당화하지 않는다.
@@ -787,8 +800,7 @@ Stage 3 / 4 결과를 전체 Organization의 성공·실패 Schema로 확장하�
 이전 staffingApprovalResult 결합 State와 Collect Node는 제거했다. 내부 Stage 결과는 독립적으로 유지하며
 Graph는 결과별 실행 분기를 맡고 호출자는 Stage별 결과를 읽는다. Phase A의 최종 분기는 방향 승인 및 Handoff 결과가 표현한다.
 
-**Planned / Not Integrated:** 전체 Organization Graph, 자동 Phase 전환, Phase B 결과 통합,
-Executive Report와 영속 Checkpoint 기반 복구. 새로운 모델·API나 디렉터리를 이 목록만으로 만들지 않는다.
+**Planned / Not Integrated:** 전체 Organization Graph, 자동 Phase 전환 및 영속 Checkpoint 기반 복구. Phase B 내부 통합 및 Executive Reporting은 선택적으로 실행된다.
 
 테스트 근거는 [Phase A Graph 테스트](../src/workflows/development-organization/phase-a/tests/graph.test.ts),
 [Phase A 통합 테스트](../src/workflows/development-organization/phase-a/tests/phase-a.integration.test.ts)와

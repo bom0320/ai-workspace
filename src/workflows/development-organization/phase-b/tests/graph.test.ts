@@ -718,3 +718,9 @@ it("requires Result Review to enable CEO Evaluation", () => {
     "CEO Evaluation requires Result Review."
   );
 });
+
+it("requires CEO Evaluation when Executive Reporting is enabled", () => {
+  expect(() => createPhaseBGraph({ executiveReporting: true })).toThrow(
+    "Executive Reporting requires CEO Evaluation."
+  );
+});

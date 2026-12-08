@@ -93,5 +93,6 @@ export type {
 } from "./records/final-results/model/final-result-record.js";
 export {
   prepareCeoEvaluationContext,
+  prepareExecutiveReportContext,
   CeoEvaluationContextError,
 } from "./records/ceo-evaluation/prepare-ceo-evaluation-context.js";

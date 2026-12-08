@@ -178,6 +178,13 @@ Result Review가 활성화된 Phase B에서 `ceoEvaluation: true`를 설정하�
 `ceoEvaluation`에 기록합니다. 실행과 통합이 미완료된 경우에도 검증된 근거로 평가할 수 있습니다.
 [CEO Evaluation의 평가 및 검증 경계](docs/workflow-architecture.md#phase-b-ceo-evaluation)
 
+### Executive Reporting
+
+`ceoEvaluation`을 활성화한 Phase B Graph에 `executiveReporting: true`를 설정하면
+`executiveReport`에 검증된 기록, 최종 산출물 참조, Result Review와 CEO 평가를 담습니다.
+보고서는 추가 모델 호출 없이 생성하며, 실패 기록과 확인할 수 없는 근거도 구분합니다.
+[Executive Reporting 계약](docs/workflow-architecture.md#phase-b-executive-reporting)
+
 ## TaskContract 예시
 
 ```json

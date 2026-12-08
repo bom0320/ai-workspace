@@ -236,7 +236,7 @@ Step 8의 입력은 Step 7.2의 `ApprovedDecision`이다. 기존 Governance 조�
 | 6 | 11 | Verification & Review | Step 4.1 Result Review를 옵션으로 연결. 산출물·Evidence·기존 완료 기준과 미완료를 검토 | Result Review Implemented |
 | 7 | 11 | CEO Evaluation | 초기 행동 분류를 Step 3.2에서 Lifecycle 종합 평가로 교체 | Implemented |
 | 8 | 12 | Human Change Review & Delivery | Human 변경 검토와 Apply / Commit / Push 경계 | Planned |
-| 9 | 12 | CEO Executive Report | 수행 결과·판단 근거·검증·미해결 사항 보고 | Planned |
+| 9 | 12 | Executive Reporting | 검증된 수행 기록과 CEO 평가를 결정론적으로 보고 | Implemented |
 | 10 | 13 | Phase B E2E & Evaluation | Type A — Single Work, Type B — Independent Works, Type C — Dependent Works 및 혼합 계획 검증. CEO 판단 품질과 Runtime 안정성 분리 평가 | Planned |
 
 LangGraph.js의 state / routing / coordination / interrupt·resume / checkpoint·recovery / lifecycle 통합은
@@ -286,7 +286,7 @@ Assignment Planning은 등록된 분해 제안의 전체 Work Item을 사용한�
 초기 Step 4.2는 후속 행동 분류를 구현했다. Step 3.2에서 최초 목표부터 통합 결과까지 종합하는
 Lifecycle Evaluation으로 교체했다. 여섯 평가 영역과 기록 기반의 발견 사항, 교훈, 한계 및 인계
 준비 상태를 반환한다. [평가와 권한 경계](workflow-architecture.md#phase-b-ceo-evaluation).
-Executive Report와 Human Final Review·Delivery는 후속 범위다.
+Executive Reporting은 Step 5.1에서 구현했다. Human Final Review와 Delivery는 후속 범위다.
 
 ### Human Governance & Autonomy — Phase B Governance 경계
 

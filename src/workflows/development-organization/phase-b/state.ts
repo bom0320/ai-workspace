@@ -1,3 +1,4 @@
+import type { ExecutiveReport } from "@/application/management/reporting/executive-report/index.js";
 import { ceoEvaluationSchema } from "@/application/management/evaluation/ceo-evaluation/index.js";
 import { resultReviewSchema } from "@/application/management/evaluation/result-review/index.js";
 import type { WorkItemIntegrationOutput } from "@/application/integration/work-item/index.js";
@@ -29,6 +30,7 @@ export const phaseBState = new StateSchema({
   assignmentPlanResult: z.custom<AssignmentPlanningOutput>().optional(),
   workDecompositionResult: workDecompositionResultSchema.optional(),
   workItemResults: z.array(z.custom<AssignmentIntegrationOutput>()).optional(),
+  executiveReport: z.custom<ExecutiveReport>().optional(),
   ceoEvaluation: ceoEvaluationSchema.optional(),
   resultReview: resultReviewSchema.optional(),
   finalResult: z.custom<WorkItemIntegrationOutput>().optional(),

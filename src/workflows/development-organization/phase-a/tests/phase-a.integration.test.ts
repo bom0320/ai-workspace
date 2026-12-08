@@ -1,3 +1,4 @@
+import { buildExecutiveReport } from "@/application/management/reporting/executive-report/index.js";
 import {
   runCeoEvaluation,
   type CeoEvaluationAgent,
@@ -1722,6 +1723,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       assignmentIntegration,
       resultReview,
       ceoEvaluation,
+      executiveReporting,
       onlySelectedWorkItems = false,
       specialistCount = 1,
       selectedIds = ["first"],
@@ -1742,6 +1744,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       assignmentIntegration?: boolean;
       resultReview?: PhaseBGraphOptions["resultReview"];
       ceoEvaluation?: PhaseBGraphOptions["ceoEvaluation"];
+      executiveReporting?: boolean;
       onlySelectedWorkItems?: boolean;
     } = {}
   ) {
@@ -1877,6 +1880,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     let finalResult;
     let reviewOutput;
     let ceoOutput;
+    let executiveReport;
     if (withDelegation) {
       if (handoff?.status !== "completed")
         throw new Error(JSON.stringify(handoff));
@@ -1891,6 +1895,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         workItemIntegration: assignmentIntegration,
         resultReview,
         ceoEvaluation,
+        executiveReporting,
       }).invoke({ handoff });
       expect(state.handoffResult?.status).toBe("accepted");
       if (state.workDecompositionResult?.status !== "proposed")
@@ -1902,6 +1907,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       finalResult = state.finalResult;
       reviewOutput = state.resultReview;
       ceoOutput = state.ceoEvaluation;
+      executiveReport = state.executiveReport;
     } else {
       // Seed a historical decomposition to test handoff and reservation rejection.
       registerWorkDecomposition({
@@ -1917,6 +1923,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       finalResult,
       resultReview: reviewOutput,
       ceoEvaluation: ceoOutput,
+      executiveReport,
       handoff,
       decision,
       workItems,
@@ -2134,6 +2141,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           assignmentIntegration: true,
           ...((mode === "completed" || mode === "scope-failure") && {
             ceoEvaluation: { agent: ceoAgent },
+            executiveReporting: true,
           }),
           ...(["completed", "dependency-pending", "scope-failure"].includes(
             mode
@@ -2389,6 +2397,113 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             status: "evaluated",
             readiness: "ready-for-review",
           });
+          expect(output.executiveReport).toMatchObject({
+            status: "reported",
+            readiness: "ready-for-review",
+            facts: {
+              finalResult: {
+                status: "write-integrated",
+                changedPaths: [...new Set(targets)].sort(),
+                verification: { passed: true },
+              },
+            },
+          });
+          expect(JSON.stringify(output.executiveReport)).not.toContain(root);
+          const reportInput = {
+            handoff,
+            planId: plan.id,
+            resultReview: output.resultReview!,
+            ceoEvaluation: output.ceoEvaluation!,
+            sharePaths: targets,
+          };
+          expect(buildExecutiveReport(reportInput)).toEqual(
+            output.executiveReport
+          );
+          expect(
+            buildExecutiveReport({ ...reportInput, planId: "0".repeat(64) })
+          ).toMatchObject({
+            status: "blocked",
+            failure: "binding",
+          });
+          expect(
+            buildExecutiveReport({
+              ...reportInput,
+              resultReview: {
+                ...reportInput.resultReview,
+                summary: "Changed review",
+              },
+            })
+          ).toMatchObject({
+            status: "blocked",
+            failure: "binding",
+          });
+          expect(
+            buildExecutiveReport({ ...reportInput, sharePaths: [] })
+          ).toMatchObject({
+            status: "blocked",
+            failure: "sharing-authority",
+          });
+          const blockedEvaluation = {
+            ...reportInput,
+            ceoEvaluation: {
+              status: "blocked" as const,
+              failure: "agent" as const,
+              reason: "CEO Evaluation agent failed.",
+              planId: plan.id,
+              reviewDigest: governanceDigest(reportInput.resultReview),
+            },
+          };
+          expect(buildExecutiveReport(blockedEvaluation)).toMatchObject({
+            status: "reported",
+            readiness: "undetermined",
+            evaluation: { status: "blocked", failure: "agent" },
+            facts: { finalResult: { status: "write-integrated" } },
+          });
+          const alteredReview = {
+            ...reportInput.resultReview,
+            sources: reportInput.resultReview.sources.map((source) =>
+              source.level === "final"
+                ? { ...source, digest: "0".repeat(64) }
+                : source
+            ),
+          };
+          const recovered = buildExecutiveReport({
+            ...blockedEvaluation,
+            resultReview: alteredReview,
+            ceoEvaluation: {
+              ...blockedEvaluation.ceoEvaluation,
+              reviewDigest: governanceDigest(alteredReview),
+              failure: "source",
+            },
+          });
+          expect(recovered).toMatchObject({
+            status: "reported",
+            readiness: "undetermined",
+          });
+          expect(recovered).not.toHaveProperty("review");
+          if (finalResult?.status !== "write-integrated")
+            throw new Error("Missing write result");
+          const patch = join(finalResult.artifacts.directory, "changes.patch");
+          const original = readFileSync(patch);
+          try {
+            rmSync(patch);
+            expect(buildExecutiveReport(reportInput)).toMatchObject({
+              status: "blocked",
+              failure: "artifact",
+            });
+            writeFileSync(patch, "tampered");
+            expect(buildExecutiveReport(reportInput)).toMatchObject({
+              status: "blocked",
+              failure: "artifact",
+            });
+            expect(buildExecutiveReport(blockedEvaluation)).toMatchObject({
+              status: "reported",
+              readiness: "undetermined",
+              facts: { finalArtifactIssue: true },
+            });
+          } finally {
+            writeFileSync(patch, original);
+          }
           const unused = vi.fn<CeoEvaluationAgent>();
           await expect(
             runCeoEvaluation(
@@ -2429,6 +2544,16 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             readiness: "not-ready",
           });
         else expect(output.ceoEvaluation).toBeUndefined();
+        if (mode === "scope-failure")
+          expect(output.executiveReport).toMatchObject({
+            status: "reported",
+            readiness: "not-ready",
+            facts: {
+              assignments: expect.arrayContaining([
+                expect.objectContaining({ status: "failed" }),
+              ]),
+            },
+          });
 
         if (
           ["completed", "dependency-pending", "scope-failure"].includes(mode)
@@ -3085,12 +3210,14 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         finalResult,
         resultReview,
         ceoEvaluation,
+        executiveReport,
       } = await planExecutionItems(true, 2, [], "README.md", {
         codexMode: true,
         assignmentIntegration: integrates,
         ...(mode === "read-integrated" && {
           onlySelectedWorkItems: true,
           ceoEvaluation: { agent: evaluateLifecycle },
+          executiveReporting: true,
           resultReview: {
             sharePaths: ["README.md"],
             agent: satisfyWithSuppliedEvidence,
@@ -3168,6 +3295,17 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           status: "evaluated",
           readiness: "ready-for-review",
           reviewDigest: governanceRecords.governanceDigest(resultReview),
+        });
+      if (mode === "read-integrated")
+        expect(executiveReport).toMatchObject({
+          status: "reported",
+          readiness: "ready-for-review",
+          facts: {
+            finalResult: {
+              status: "read-integrated",
+              recordDigest: expect.any(String),
+            },
+          },
         });
       expect(specialistCalls).toHaveLength(shares ? 2 : 1);
       if (shares) {

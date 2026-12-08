@@ -21,6 +21,10 @@ export const phaseBDataFlow = {
     input: ["handoff", "assignmentPlanResult", "resultReview"],
     output: ["ceoEvaluation"],
   },
+  "build-executive-report": {
+    input: ["handoff", "assignmentPlanResult", "resultReview", "ceoEvaluation"],
+    output: ["executiveReport"],
+  },
   "run-result-review": {
     input: [
       "handoff",

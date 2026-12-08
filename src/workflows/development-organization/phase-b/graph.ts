@@ -1,3 +1,4 @@
+import { createBuildExecutiveReportNode } from "./features/reporting/nodes/build-executive-report.js";
 import type { CeoEvaluationAgent } from "@/application/management/evaluation/ceo-evaluation/index.js";
 import { createRunCeoEvaluationNode } from "./features/evaluation/nodes/run-ceo-evaluation.js";
 import {
@@ -48,6 +49,7 @@ const phaseBGraphOptionsSchema = z.strictObject({
       }),
     ])
     .optional(),
+  executiveReporting: z.boolean().optional(),
   assignmentIntegration: z.boolean().optional(),
   workItemIntegration: z.boolean().optional(),
   assignmentPlanning: z
@@ -79,6 +81,7 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
     workItemIntegration,
     resultReview,
     ceoEvaluation,
+    executiveReporting,
   } = parsed.data;
 
   if (assignmentExecution && !assignmentPlanning)
@@ -95,6 +98,9 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
 
   if (ceoEvaluation && !resultReview)
     throw new Error("CEO Evaluation requires Result Review.");
+
+  if (executiveReporting && !ceoEvaluation)
+    throw new Error("Executive Reporting requires CEO Evaluation.");
 
   const afterResults = resultReview ? "run-result-review" : END;
   return new StateGraph({ state: phaseBState, input: phaseBInput })
@@ -114,6 +120,12 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
       "run-ceo-evaluation",
       createRunCeoEvaluationNode(
         ceoEvaluation,
+        typeof resultReview === "object" ? resultReview.sharePaths : undefined
+      )
+    )
+    .addNode(
+      "build-executive-report",
+      createBuildExecutiveReportNode(
         typeof resultReview === "object" ? resultReview.sharePaths : undefined
       )
     )
@@ -169,7 +181,15 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
       () => (ceoEvaluation ? "run-ceo-evaluation" : END),
       ["run-ceo-evaluation", END]
     )
-    .addEdge("run-ceo-evaluation", END)
+    .addConditionalEdges(
+      "run-ceo-evaluation",
+      (state) =>
+        executiveReporting && state.ceoEvaluation
+          ? "build-executive-report"
+          : END,
+      ["build-executive-report", END]
+    )
+    .addEdge("build-executive-report", END)
     .compile()
     .withConfig({ recursionLimit: Number.MAX_SAFE_INTEGER });
 }

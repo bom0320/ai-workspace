@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
+import { getRepositoryHead } from "../repository/repository.js";
 import { isRepositoryClean } from "../repository/status.js";
 
 export class PatchApplyError extends Error {
@@ -14,19 +15,34 @@ export class PatchApplyError extends Error {
   }
 }
 
-export function applyPatch(repositoryRoot: string, patchPath: string): void {
+export function applyPatch(
+  repositoryRoot: string,
+  patchPath: string | Buffer,
+  baseCommit?: string
+): void {
   if (!isRepositoryClean(repositoryRoot)) {
     throw new PatchApplyError(
       "dirty",
       "Original repository has uncommitted changes."
     );
   }
-  const patch = resolve(patchPath);
+  if (baseCommit && getRepositoryHead(repositoryRoot) !== baseCommit)
+    throw new PatchApplyError(
+      "check",
+      "Repository HEAD differs from the approved base."
+    );
+  const patch = typeof patchPath === "string" ? resolve(patchPath) : "-";
+  const options = {
+    cwd: repositoryRoot,
+    stdio: "pipe" as const,
+    input: typeof patchPath === "string" ? undefined : patchPath,
+  };
   try {
-    execFileSync("git", ["apply", "--check", "--", patch], {
-      cwd: repositoryRoot,
-      stdio: "pipe",
-    });
+    execFileSync(
+      "git",
+      ["apply", "--check", ...(baseCommit ? ["--index"] : []), "--", patch],
+      options
+    );
   } catch (cause) {
     throw new PatchApplyError(
       "check",
@@ -34,11 +50,17 @@ export function applyPatch(repositoryRoot: string, patchPath: string): void {
       cause
     );
   }
+  if (
+    baseCommit &&
+    (getRepositoryHead(repositoryRoot) !== baseCommit ||
+      !isRepositoryClean(repositoryRoot))
+  )
+    throw new PatchApplyError(
+      "dirty",
+      "Repository changed during patch validation."
+    );
   try {
-    execFileSync("git", ["apply", "--", patch], {
-      cwd: repositoryRoot,
-      stdio: "pipe",
-    });
+    execFileSync("git", ["apply", "--", patch], options);
   } catch (cause) {
     throw new PatchApplyError(
       "apply",

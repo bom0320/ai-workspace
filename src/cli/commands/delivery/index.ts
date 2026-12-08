@@ -1,1 +1,5 @@
-export { runPostExecutionDelivery, type DeliveryResult } from "./delivery.js";
+export {
+  runPostExecutionDelivery,
+  runFinalResultDelivery,
+  type DeliveryResult,
+} from "./delivery.js";

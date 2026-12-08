@@ -204,7 +204,7 @@ Dependency Resolution, 선행 결과 공유, ExecutionBase는 [Execution 내부 
 
 ```text
 Execution / Integration → Result Review → CEO Lifecycle Evaluation
-  → Executive Report → Human Final Review → Governed Delivery (후속 범위)
+  → Executive Report → Human Final Review → END
 ```
 
 #### Phase B Result Review
@@ -303,6 +303,19 @@ Delivery 권한을 바꾸지 않는다. Defer로 현재 실행은 종료된다. 
 터미널 호스트는 Interrupt의 검토 자료를 `collectFinalReviewAction()`에 전달하고, 선택이 있으면
 `Command({ resume: action })`으로 재개할 수 있다. Graph의 `confirm` 옵션에는
 `confirmFinalReviewAtTerminal()`을 연결한다. 최종 판단은 `finalReviewResult`에 반환된다.
+
+#### Phase B Final Result Delivery
+
+`runFinalResultDelivery({ finalReviewInput, finalReviewResult })`는 Phase B가 종료된 뒤 호출자가 선택적으로 호출하는
+CLI 기능이다. 별도의 Graph Node 없이 기존 Git Delivery 기능을 사용한다. Governance는 현재 정책과 정보 공유 범위,
+Ledger의 수용 기록, 보고서 및 최종 산출물의 출처를 단계마다 다시 확인한다. 수용된 Read-only 결과에는 반영할 변경이
+없으며, 미완료 결과와 거부·보류된 결과에는 Git 작업을 실행하지 않는다.
+
+Apply는 Clean 상태와 승인 Base Commit에서 검증한 Patch 바이트를 Git에 전달한다. Commit은 실제 파일을 임시 인덱스에서
+비교해 승인된 결과 트리와 일치하는지 확인하고, 승인된 메시지로 만든 커밋을 승인 Branch의 기존 Base에서만 연결한다.
+Push는 해당 커밋이 현재 HEAD에 있으며 확인한 Branch, Remote, Push URL, Upstream이 유지되는 경우에만 수행한다.
+각 작업은 별도의 일회용 터미널 확인을 거친다. 반환값의 `eligibility`, `apply`, `commit`, `push`는 부분 수행 상태를
+표현하며, 이후 단계 실패 시 기존 변경이나 Local Commit을 보존한다. Organization CLI 통합은 Step 6 범위다.
 
 #### CEO Work Decomposition
 

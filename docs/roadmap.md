@@ -235,7 +235,7 @@ Step 8의 입력은 Step 7.2의 `ApprovedDecision`이다. 기존 Governance 조�
 | 5 | 10 | Multi-Specialist Capability & Governed Execution | Specialist가 배정된 개발 업무와 결과를 소유하고 기존 Codex Worktree Runtime을 재사용 | Implemented |
 | 6 | 11 | Verification & Review | Step 4.1 Result Review를 옵션으로 연결. 산출물·Evidence·기존 완료 기준과 미완료를 검토 | Result Review Implemented |
 | 7 | 11 | CEO Evaluation | 초기 행동 분류를 Step 3.2에서 Lifecycle 종합 평가로 교체 | Implemented |
-| 8 | 12 | Human Final Review & Governed Delivery | Step 5.2 최종 수용 판단 및 기록. Step 5.3의 Apply / Commit / Push 경계 | Final Review Implemented, Delivery Planned |
+| 8 | 12 | Human Final Review & Governed Delivery | Step 5.2 최종 수용 판단 및 기록. Step 5.3의 Apply / Commit / Push 경계 | Final Review 및 호출자용 Delivery 구현 |
 | 9 | 12 | Executive Reporting | 검증된 수행 기록과 CEO 평가를 결정론적으로 보고 | Implemented |
 | 10 | 13 | Phase B E2E & Evaluation | Type A — Single Work, Type B — Independent Works, Type C — Dependent Works 및 혼합 계획 검증. CEO 판단 품질과 Runtime 안정성 분리 평가 | Planned |
 
@@ -286,7 +286,7 @@ Assignment Planning은 등록된 분해 제안의 전체 Work Item을 사용한�
 초기 Step 4.2는 후속 행동 분류를 구현했다. Step 3.2에서 최초 목표부터 통합 결과까지 종합하는
 Lifecycle Evaluation으로 교체했다. 여섯 평가 영역과 기록 기반의 발견 사항, 교훈, 한계 및 인계
 준비 상태를 반환한다. [평가와 권한 경계](workflow-architecture.md#phase-b-ceo-evaluation).
-Executive Reporting은 Step 5.1에서 구현했다. Step 5.2는 검증된 보고서와 산출물에 Human Final Review 및 Ledger 판단 기록을 연결한다. Governed Delivery는 후속 범위다.
+Executive Reporting은 Step 5.1에서 구현했다. Step 5.2는 검증된 보고서와 산출물에 Human Final Review 및 Ledger 판단 기록을 연결한다. Step 5.3은 Graph 외부의 선택적 Final Result Delivery 진입점을 연결한다. Organization CLI 연결은 Step 6 범위다.
 
 ### Human Governance & Autonomy — Phase B Governance 경계
 

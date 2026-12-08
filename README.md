@@ -11,7 +11,7 @@ Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 �
 - Phase A는 Human Goal의 해결 방향을 분석하고 승인한다. System Policy, Staffing 승인, Specialist Authorization과 읽기 전용 분석, Comparison, Assessment·Refinement, CEO Synthesis, Human Direction Review 순서로 진행한다.
 - Phase B는 검증된 Handoff를 받아 업무를 Work Item으로 분해하고 전체 Work Item을 Specialist에게 배정한다. 읽기 Assignment는 분석과 Evidence를 기록한다. 수정 Assignment는 승인된 Read Session에서 계획을 구체화하고, TaskContract Binding과 별도 Write Authorization·Claim을 거쳐 격리된 Worktree에서 구현·검증한다.
 - Application은 역할별 기능을 제공하고 Workflow는 실행 순서·분기·상태를 조정한다. Governance는 승인·권한·기록 무결성을 소유하며 Runtime은 제한된 분석·계획·구현을 수행한다.
-- Organization 상위 Graph, 자동 Phase 전환, Integration, Evaluation, Rework, Reporting과 Delivery 연결은 후속 범위다.
+- Phase B는 옵션에 따라 통합, 평가, 보고 및 Human Final Review를 수행합니다. 호출자는 수용된 Write 결과를 Graph 종료 후 별도로 반영할 수 있습니다. Organization 상위 Graph와 자동 Phase 전환은 후속 범위입니다.
 
 `createPhaseAGraph()`는 기본적으로 방향과 실행 위임의 동시 승인까지 진행한다. 방향 단독 승인이 필요한 경우
 `directionApproval: "direction-only"`를 선택한다. 이 방식은 같은 분석·승인 경계를 거치며 완료된 Phase B Handoff를 발급하지 않는다.
@@ -118,7 +118,7 @@ Harness 자체 비용은 작았다. Worker 시간 감소 전체를 Fast Path만�
 
 ## Review와 Post-Execution Delivery
 
-기존 Git Worktree 실행 기반은 검토를 위해 workspace를 유지한다. Review·Delivery·Cleanup은 현재 Phase B Graph에 연결되지 않았다. Review 모듈은 workspace path,
+기존 Git Worktree 실행 기반은 검토를 위해 workspace를 유지한다. 이 절의 개별 Worktree Review·Delivery·Cleanup은 기존 실행 경로의 기능이다. Review 모듈은 workspace path,
 changed paths, 실제 diff, patch artifact 위치, 존재하는 Worker Result를 표시한다.
 `Continue / Abort`로 확인 완료 여부를 받고, Continue 및 Execution / Verification 성공과
 patch 보존이 확인된 경우에만 Delivery를 진행한다.
@@ -191,6 +191,14 @@ Executive Reporting을 활성화한 Phase B에서 `finalReview: { confirm }`을 
 산출물을 표시하고 Human 결정을 기다립니다. 구성 시 `configurable.thread_id`를 지정하고 동일 Graph와
 스레드에서 `Command({ resume: action })`으로 선택을 전달합니다. 현재 대상과 선택을 결합한 일회용
 터미널 확인을 거쳐 결과를 Ledger에 기록합니다. [Human Final Review](docs/workflow-architecture.md#phase-b-human-final-review)
+
+### Final Result Delivery
+
+Phase B가 종료된 뒤 호출자가 `runFinalResultDelivery({ finalReviewInput, finalReviewResult })`를 선택적으로 호출합니다.
+현재 정책, Ledger의 수용 기록, 보고서, 최종 통합 Patch를 다시 검증한 뒤 Apply·Commit·Push 각각에 터미널 확인을 받습니다.
+각 단계의 결과는 따로 반환하며 실패 이전에 성공한 Git 작업은 보존합니다.
+전체 Organization CLI 연결은 Step 6에서 다룹니다. [Final Result Delivery](docs/workflow-architecture.md#phase-b-final-result-delivery)
+
 
 ## TaskContract 예시
 

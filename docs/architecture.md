@@ -41,7 +41,7 @@ Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 �
 - Phase A는 Human Goal의 해결 방향을 분석하고 승인한다. System Policy, Staffing 승인, Specialist Authorization과 읽기 전용 분석, Comparison, Assessment·Refinement, CEO Synthesis, Human Direction Review 순서로 진행한다.
 - Phase B는 검증된 Handoff를 받아 업무를 Work Item으로 분해하고 전체 Work Item을 Specialist에게 배정한다. 읽기 Assignment는 분석과 Evidence를 기록한다. 수정 Assignment는 승인된 Read Session에서 계획을 구체화하고, TaskContract Binding과 별도 Write Authorization·Claim을 거쳐 격리된 Worktree에서 구현·검증한다.
 - Application은 역할별 기능을 제공하고 Workflow는 실행 순서·분기·상태를 조정한다. Governance는 승인·권한·기록 무결성을 소유하며 Runtime은 제한된 분석·계획·구현을 수행한다.
-- Phase B는 옵션에 따라 Assignment 결과를 Work Item별로 통합하고, 전체 Work Item의 `FinalResult`를 생성한다. Organization 상위 Graph, 자동 Phase 전환, Evaluation, Rework, Reporting과 Delivery 연결은 후속 범위다.
+- Phase B는 옵션에 따라 Assignment 결과를 Work Item별로 통합하고, 전체 Work Item의 `FinalResult`를 생성한다. Evaluation, Reporting 및 Human Final Review는 옵션으로 연결된다. 최종 변경 반영은 Graph 밖의 호출자가 선택한다. Organization 상위 Graph와 자동 Phase 전환은 후속 범위다.
 
 Codex CLI는 Planner, Specialist, Comparator 및 구현 Runtime을 제공한다. 승인된 수정 실행만
 `task-execution`의 Worktree·Scope·Verification·Artifact 경계를 사용한다. CLI는 Governance 관리만 제공한다.
@@ -165,7 +165,14 @@ Governance가 기존 Lifecycle 조회·출처·공유 검증을 재사용하고,
 
 Governance의 `approval/final-review/`는 보고서, 승인된 Plan, 최종 결과 기록 및 Human 선택을 검증해
 Ledger에 최종 판단을 기록한다. Workflow는 Interruption과 현행 Human Confirmation 호출을 소유하며,
-터미널 Receipt는 State에 저장하지 않는다. 수용 결과는 후속 Delivery 검토의 입력으로 사용된다.
+터미널 Receipt는 State에 저장하지 않는다. 수용 기록은 Delivery의 검토 대상을 식별한다.
+
+#### Phase B Final Result Delivery
+
+Governance의 `resolveAcceptedDeliveryTarget()`은 수용 기록과 보고서의 출처를 다시 검증하고, 승인 Snapshot에
+결합된 Patch를 CLI에 제공한다. CLI는 각 Git 작업에 대한 Human 확인을 받고, Infrastructure는 승인된 Base·트리·
+Push 대상에 작업을 제한한다. Phase B는 수용 판단에서 끝나며 호출자가 이후 반영 여부를 선택한다.
+[Final Result Delivery 흐름](workflow-architecture.md#phase-b-final-result-delivery)
 
 #### 승인 Snapshot과 선행 변경을 반영한 실행 기준
 
@@ -202,7 +209,7 @@ Assessment에 전달한다. Synthesis 제안은 Human Direction Review에서 확
 
 | 소유자 | 현재 책임 | 경계 |
 | --- | --- | --- |
-| Human / CLI adapter | Governance 관리 및 승인 입력. Review / Delivery / Cleanup 모듈은 후속 연결용 | application 내부 flow / Domain 검증을 소유하지 않음 |
+| Human / CLI adapter | Governance 관리 및 승인 입력. Workflow 호출자용 Final Result Delivery와 개별 Worktree 도구 | application 내부 flow / Domain 검증을 소유하지 않음 |
 | Governance application | System Policy·위임·승인 근거·Scope와 Authorization·Reservation·Claim | 상태 조회나 Schema parsing을 승인·실행 권한으로 해석하지 않음 |
 | Phase A Workflow | Staffing과 승인 Scope의 분석부터 Human Direction Review까지 조정 | Governance 정책·v2 Evidence·v3 참조 검증을 재구현하지 않음 |
 | LangGraph Runtime Foundation | Phase A/B의 State, 조건부 실행 및 Phase A Human Direction Interrupt / Resume | 실행·반복·분기는 Graph가, 기능·정책 검증은 Application이 소유. State는 Governance Ledger나 전체 Phase A 완료를 대체하지 않음 |

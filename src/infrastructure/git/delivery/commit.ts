@@ -50,17 +50,60 @@ export function stagePaths(repositoryRoot: string, paths: string[]): void {
   }
 }
 
-export function commitChanges(repositoryRoot: string, message: string): string {
-  try {
-    execFileSync("git", ["commit", "-m", message], {
-      cwd: repositoryRoot,
-      stdio: "pipe",
-    });
-    return execFileSync("git", ["rev-parse", "HEAD"], {
+export function commitChanges(
+  repositoryRoot: string,
+  message: string,
+  expected?: { branch: string; base: string; tree: string }
+): string {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, {
       cwd: repositoryRoot,
       encoding: "utf8",
       stdio: "pipe",
-    }).trim();
+    }).trimEnd();
+  try {
+    if (!expected) {
+      git("commit", "-m", message);
+      return git("rev-parse", "HEAD");
+    }
+    const ref = `refs/heads/${expected.branch}`;
+    const assertUnchanged = () => {
+      if (
+        git("symbolic-ref", "HEAD") !== ref ||
+        git("rev-parse", "HEAD") !== expected.base ||
+        git("write-tree") !== expected.tree
+      )
+        throw new Error("Staged content or HEAD changed before commit.");
+    };
+    assertUnchanged();
+    // The object is constructed from the approved tree. A concurrent ref
+    // update cannot attach it to a different parent or advance another branch.
+    const signing = git(
+      "config",
+      "--type=bool",
+      "--default=false",
+      "--get",
+      "commit.gpgsign"
+    );
+    const sha = git(
+      "commit-tree",
+      expected.tree,
+      "-p",
+      expected.base,
+      ...(signing === "true" ? ["-S"] : []),
+      "-m",
+      message
+    );
+    assertUnchanged();
+    git(
+      "update-ref",
+      "-m",
+      "commit: accepted final result",
+      ref,
+      sha,
+      expected.base
+    );
+    return sha;
   } catch (cause) {
     throw new Error(
       "Unable to commit execution changes. Working tree changes were preserved.",

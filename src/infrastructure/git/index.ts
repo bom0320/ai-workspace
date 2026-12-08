@@ -13,6 +13,7 @@ export { applyPatch, PatchApplyError } from "./delivery/patch.js";
 export { stagePaths, commitChanges } from "./delivery/commit.js";
 export {
   getCurrentBranch,
+  getPushDestination,
   pushCurrentBranch,
   PushBlockedError,
 } from "./delivery/push.js";
@@ -30,3 +31,7 @@ export {
 export { applyWorkspacePatch } from "./workspace/apply-workspace-patch.js";
 export { retainExecutionCommit } from "./workspace/derive-execution-commit.js";
 export { getPatchPaths } from "./workspace/patch-paths.js";
+export {
+  assertDeliveryRepositoryIdle,
+  verifyDeliveryChanges,
+} from "./delivery/verify-changes.js";

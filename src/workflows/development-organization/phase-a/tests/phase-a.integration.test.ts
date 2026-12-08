@@ -1,3 +1,5 @@
+import { runFinalResultDelivery } from "@/cli/commands/delivery/index.js";
+import * as deliveryPrompts from "@/cli/prompts/delivery/index.js";
 import {
   prepareFinalReviewConfirmation,
   finalizeFinalReview,
@@ -152,7 +154,12 @@ async function inspectStaffingCheckpoint(
 }
 
 // Real receipts, signed storage and Git; only controlling-terminal I/O is fake.
-const terminal = vi.hoisted(() => ({ home: "", line: "", offset: 0 }));
+const terminal = vi.hoisted(() => ({
+  home: "",
+  line: "",
+  offset: 0,
+  decide: undefined as ((text: string) => boolean) | undefined,
+}));
 vi.mock("node:os", async (original) => ({
   ...(await original<typeof import("node:os")>()),
   homedir: () => terminal.home,
@@ -179,7 +186,8 @@ vi.mock("node:fs", async (original) => {
       if (fd !== 999 || typeof text !== "string")
         throw new Error("Unexpected terminal descriptor");
       const token = /Type Approve ([a-f0-9-]+)/.exec(text)![1];
-      terminal.line = `Approve ${token}\n`;
+      terminal.line =
+        terminal.decide?.(text) === false ? "Skip\n" : `Approve ${token}\n`;
       terminal.offset = 0;
       return text.length;
     },
@@ -1895,6 +1903,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     let ceoOutput;
     let executiveReport;
     let finalReviewResult;
+    let finalReviewInput;
     if (withDelegation) {
       if (handoff?.status !== "completed")
         throw new Error(JSON.stringify(handoff));
@@ -2032,6 +2041,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       ceoOutput = state.ceoEvaluation;
       executiveReport = state.executiveReport;
       finalReviewResult = state.finalReviewResult;
+      finalReviewInput = state.finalReviewInput;
     } else {
       // Seed a historical decomposition to test handoff and reservation rejection.
       registerWorkDecomposition({
@@ -2049,6 +2059,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       ceoEvaluation: ceoOutput,
       executiveReport,
       finalReviewResult,
+      finalReviewInput,
       handoff,
       decision,
       workItems,
@@ -2127,6 +2138,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
   it.each([
     "completed",
     "completed:tampered",
+    "completed:delivery",
+    "completed:delivery-push-drift",
+    "completed:delivery-push-failed",
+    "completed:delivery-push-skip",
     "dependency-pending",
     "scope-failure",
     "read-to-write",
@@ -2136,7 +2151,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
   ] as const)(
     "runs a multi-Specialist two-Work-Item workflow through final integration (%s)",
     async (scenario) => {
-      const mode = scenario === "completed:tampered" ? "completed" : scenario;
+      const mode = scenario.startsWith("completed:") ? "completed" : scenario;
 
       const within = mode === "within-write";
       const derived =
@@ -2525,6 +2540,185 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         )
           throw new Error(JSON.stringify({ handoff, assignmentPlanResult }));
         const { plan } = assignmentPlanResult;
+        if (scenario.startsWith("completed:delivery")) {
+          const { finalReviewInput, finalReviewResult } = output;
+          if (!finalReviewInput || finalReviewResult?.status !== "accepted")
+            throw new Error("Missing accepted delivery input");
+          if (finalResult?.status !== "write-integrated")
+            throw new Error("Missing write result");
+          const input = { finalReviewInput, finalReviewResult };
+          const patchPath = join(
+            finalResult.artifacts.directory,
+            "changes.patch"
+          );
+          const patch = readFileSync(patchPath);
+          const base = git("rev-parse", "HEAD");
+          const prompts: string[] = [];
+          const message = vi.spyOn(deliveryPrompts, "askCommitMessage");
+          try {
+            terminal.decide = (text) => {
+              prompts.push(text);
+              return true;
+            };
+            expect(
+              await runFinalResultDelivery({
+                ...input,
+                finalReviewResult: {
+                  status: "accepted",
+                  record: { ...finalReviewResult.record, id: "a".repeat(64) },
+                },
+              })
+            ).toMatchObject({ eligibility: "blocked" });
+            expect(
+              await runFinalResultDelivery({
+                ...input,
+                finalReviewInput: {
+                  ...finalReviewInput,
+                  planId: "a".repeat(64),
+                },
+              })
+            ).toMatchObject({ eligibility: "blocked" });
+            expect(
+              await runFinalResultDelivery({
+                ...input,
+                finalReviewInput: {
+                  ...finalReviewInput,
+                  report: {
+                    ...finalReviewInput.report,
+                    limitations: ["altered"],
+                  },
+                },
+              })
+            ).toMatchObject({ eligibility: "blocked" });
+            writeFileSync(join(root, "human.txt"), "keep");
+            expect((await runFinalResultDelivery(input)).apply.status).toBe(
+              "blocked"
+            );
+            expect(readFileSync(join(root, "human.txt"), "utf8")).toBe("keep");
+            rmSync(join(root, "human.txt"));
+            expect(prompts).toHaveLength(0);
+
+            terminal.decide = () => false;
+            expect((await runFinalResultDelivery(input)).apply.status).toBe(
+              "skipped"
+            );
+            terminal.decide = () => {
+              writeFileSync(patchPath, "tampered after approval");
+              return true;
+            };
+            expect((await runFinalResultDelivery(input)).apply).toMatchObject({
+              status: "failed",
+            });
+            expect(git("status", "--porcelain")).toBe("");
+            writeFileSync(patchPath, patch);
+
+            if (scenario === "completed:delivery") {
+              message.mockResolvedValue("not a conventional commit");
+              terminal.decide = () => true;
+              expect((await runFinalResultDelivery(input)).commit?.status).toBe(
+                "blocked"
+              );
+              expect(git("rev-parse", "HEAD")).toBe(base);
+              expect(git("status", "--porcelain")).not.toBe("");
+              git("restore", "--worktree", "--", ...targets);
+
+              message.mockResolvedValue("docs: deliver accepted result");
+              for (const mutation of ["skip", "worktree", "index"] as const) {
+                terminal.decide = (text) => {
+                  if (!/^Commit accepted/m.test(text)) return true;
+                  if (mutation === "skip") return false;
+                  if (mutation === "worktree")
+                    writeFileSync(join(root, targets[0]), "unapproved change");
+                  else git("add", "--", targets[0]);
+                  return true;
+                };
+                const attempted = await runFinalResultDelivery(input);
+                expect(attempted.commit?.status).toBe(
+                  mutation === "skip" ? "skipped" : "failed"
+                );
+                expect(attempted.push).toBeUndefined();
+                expect(git("rev-parse", "HEAD")).toBe(base);
+                expect(git("status", "--porcelain")).not.toBe("");
+                if (mutation === "worktree")
+                  expect(readFileSync(join(root, targets[0]), "utf8")).toBe(
+                    "unapproved change"
+                  );
+                if (mutation === "index") {
+                  expect(git("diff", "--cached", "--name-only")).toBe(
+                    targets[0]
+                  );
+                  git("restore", "--staged", "--", targets[0]);
+                }
+                git("restore", "--worktree", "--", ...targets);
+              }
+              git("commit", "--allow-empty", "-m", "docs: unrelated commit");
+              expect((await runFinalResultDelivery(input)).apply.status).toBe(
+                "blocked"
+              );
+              git("update-ref", "HEAD", base);
+            }
+
+            const remote = join(home, "delivery.git");
+            const branch = git("branch", "--show-current");
+            git("init", "--bare", "--quiet", remote);
+            git("remote", "add", "origin", remote);
+            git("push", "--set-upstream", "origin", branch);
+            terminal.decide = (text) => {
+              prompts.push(text);
+              if (/^Push accepted/m.test(text)) {
+                if (scenario === "completed:delivery-push-skip") return false;
+                if (scenario === "completed:delivery-push-drift")
+                  git(
+                    "config",
+                    "remote.origin.pushurl",
+                    join(home, "other.git")
+                  );
+              }
+              return true;
+            };
+            if (scenario === "completed:delivery-push-failed")
+              git("config", "remote.origin.pushurl", join(home, "missing.git"));
+            message.mockResolvedValue("docs: deliver accepted result");
+            const delivered = await runFinalResultDelivery(input);
+            const head = git("rev-parse", "HEAD");
+            expect(delivered).toMatchObject({
+              eligibility: "ready",
+              apply: { status: "applied" },
+              commit: { status: "committed", commitSha: head },
+              push: {
+                status:
+                  scenario === "completed:delivery-push-drift"
+                    ? "blocked"
+                    : scenario === "completed:delivery-push-failed"
+                      ? "failed"
+                      : scenario === "completed:delivery-push-skip"
+                        ? "skipped"
+                        : "pushed",
+              },
+            });
+            expect(
+              prompts.map(
+                (text) => /^(Apply|Commit|Push) accepted/m.exec(text)?.[1]
+              )
+            ).toEqual(["Apply", "Commit", "Push"]);
+            expect(git("rev-parse", "HEAD^")).toBe(base);
+            expect(
+              git("--git-dir", remote, "rev-parse", `refs/heads/${branch}`)
+            ).toBe(scenario === "completed:delivery" ? head : base);
+            expect(git("log", "-1", "--format=%s")).toBe(
+              "docs: deliver accepted result"
+            );
+            expect(git("status", "--porcelain")).toBe("");
+            expect((await runFinalResultDelivery(input)).apply.status).toBe(
+              "blocked"
+            );
+          } finally {
+            terminal.decide = undefined;
+            message.mockRestore();
+            writeFileSync(patchPath, patch);
+          }
+          return;
+        }
         if (mode === "completed") {
           expect(ceoAgent).toHaveBeenCalledOnce();
           expect(output.ceoEvaluation).toMatchObject({
@@ -2681,6 +2875,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             readiness: "not-ready",
           });
         else expect(output.ceoEvaluation).toBeUndefined();
+        if (mode === "scope-failure")
+          expect(await runFinalResultDelivery(output)).toMatchObject({
+            eligibility: "blocked",
+          });
         if (mode === "scope-failure")
           expect(output.finalReviewResult).toMatchObject({
             status: "accepted",
@@ -3378,6 +3576,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         ceoEvaluation,
         executiveReport,
         finalReviewResult,
+        finalReviewInput,
       } = await planExecutionItems(true, 2, [], "README.md", {
         codexMode: true,
         assignmentIntegration: integrates,
@@ -3486,6 +3685,19 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             "wrong-binding": "denied",
           }[finalChoice ?? "accept"]
         );
+      if (mode === "read-integrated") {
+        expect(
+          await runFinalResultDelivery({ finalReviewInput, finalReviewResult })
+        ).toMatchObject({
+          eligibility:
+            finalReviewResult?.status === "accepted"
+              ? "not-needed"
+              : finalReviewResult?.status === "rejected" ||
+                  finalReviewResult?.status === "deferred"
+                ? "not-requested"
+                : "blocked",
+        });
+      }
       expect(specialistCalls).toHaveLength(shares ? 2 : 1);
       if (shares) {
         const context = JSON.parse(

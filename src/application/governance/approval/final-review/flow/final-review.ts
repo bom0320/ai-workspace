@@ -29,7 +29,10 @@ export type FinalReviewResult =
   | { status: "rejected" | "deferred"; record: FinalReview }
   | { status: "confirmation-required" | "denied"; reason: string };
 
-function validateSubject(raw: unknown, ledger: GovernanceLedger) {
+export function validateFinalReviewSubject(
+  raw: unknown,
+  ledger: GovernanceLedger
+) {
   const { report, ...input } = inputSchema.parse(raw);
   const evaluation = report.evaluation;
   const { binding } = report;
@@ -113,7 +116,7 @@ function validateSubject(raw: unknown, ledger: GovernanceLedger) {
 // Internal writer. Called only from Phase B immediately after verified reporting.
 export function prepareFinalReview(raw: unknown) {
   return withGovernanceLedger((ledger, save) => {
-    const verified = validateSubject(raw, ledger);
+    const verified = validateFinalReviewSubject(raw, ledger);
     const { entry, binding, subject, final, report } = verified;
     const patch =
       final?.result.status === "write-integrated"
@@ -136,7 +139,7 @@ function requirePendingReview(
   ledger: GovernanceLedger
 ) {
   const action = finalReviewActionSchema.parse(actionInput);
-  const verified = validateSubject(raw, ledger);
+  const verified = validateFinalReviewSubject(raw, ledger);
   const review = verified.entry.finalReviews?.find(
     ({ id }) => id === action.reviewId
   );

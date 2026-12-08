@@ -234,7 +234,7 @@ Step 8의 입력은 Step 7.2의 `ApprovedDecision`이다. 기존 Governance 조�
 | 4 | 10 | Work Execution Contract | Work Item은 목표·산출물·의존성만 정의. 직접 Work Item 실행을 차단하며 Read·Write 실행은 Assignment 권한을 통해 연결 | Implemented |
 | 5 | 10 | Multi-Specialist Capability & Governed Execution | Specialist가 배정된 개발 업무와 결과를 소유하고 기존 Codex Worktree Runtime을 재사용 | Implemented |
 | 6 | 11 | Verification & Review | Step 4.1 Result Review를 옵션으로 연결. 산출물·Evidence·기존 완료 기준과 미완료를 검토 | Result Review Implemented |
-| 7 | 11 | CEO Evaluation | Step 4.2에서 Continue / Rework / Reassign / Escalate / Complete 판단. 실제 후속 실행은 Step 4.3 | Implemented |
+| 7 | 11 | CEO Evaluation | 초기 행동 분류를 Step 3.2에서 Lifecycle 종합 평가로 교체 | Implemented |
 | 8 | 12 | Human Change Review & Delivery | Human 변경 검토와 Apply / Commit / Push 경계 | Planned |
 | 9 | 12 | CEO Executive Report | 수행 결과·판단 근거·검증·미해결 사항 보고 | Planned |
 | 10 | 13 | Phase B E2E & Evaluation | Type A — Single Work, Type B — Independent Works, Type C — Dependent Works 및 혼합 계획 검증. CEO 판단 품질과 Runtime 안정성 분리 평가 | Planned |
@@ -283,9 +283,16 @@ Assignment Planning은 등록된 분해 제안의 전체 Work Item을 사용한�
 
 ### Step 4.2 CEO Evaluation
 
-옵션 설정 시 기존 Result Review와 확인된 실행 출처를 사용해 조직의 후속 행동 하나를 판단한다.
-[판단과 권한 경계](workflow-architecture.md#phase-b-ceo-evaluation). 실제 재계획·재배정·재실행,
-Human 요청과 Delivery는 후속 단계에서 다룬다.
+초기 Step 4.2는 후속 행동 분류를 구현했다. Step 3.2에서 최초 목표부터 통합 결과까지 종합하는
+Lifecycle Evaluation으로 교체했다. 여섯 평가 영역과 기록 기반의 발견 사항, 교훈, 한계 및 인계
+준비 상태를 반환한다. [평가와 권한 경계](workflow-architecture.md#phase-b-ceo-evaluation).
+Executive Report와 Human Final Review·Delivery는 후속 범위다.
+
+### Human Governance & Autonomy — Phase B Governance 경계
+
+Step 3.1은 등록 전 Context와 선행 범위, 읽기·수정 비용을 검증하고 제한적인 Proposal Revision을
+허용한다. Step 3.2는 기존 검증 결과를 Lifecycle 평가에 재사용한다. Phase B에서 운영 범위를
+바꿔야 할 경우 기존 Workflow를 종료한다.
 
 ### Development Organization 실행 경로 일원화
 
@@ -472,7 +479,7 @@ Scope의 유효성 기준은 구분해서 유지한다. 신규 교체·철회는
 - 필요한 Repository 실행 업무는 기존 v1 Planner / TaskDraft / TaskContract로 구체화하며 승인된 방향과
   Human Constraints를 보존한다. 모든 분석·설계·리뷰 업무에 TaskDraft를 강제하지 않는다.
 - 여러 직원의 실행 결과·Verification / Review·Evidence로 CEO가 진행과 실패를 평가하고
-  Continue / Rework / Reassign / Escalate / Complete를 통제한다. 재작업·재배치에도 필요한 재승인을 적용한다.
+  조직 전체의 의사결정·운영·성과를 평가한다. 후속 실행은 별도 Governance 경계에서 다룬다.
 - 실제 다중 직원 실행과 변경사항 통합을 검증한다. 병렬 Writing Worker나 Worktree 통합·충돌 해결은
   현재 기능으로 가정하지 않고, 선택한 실행·통합 방식과 그 한계를 명시한다.
 - LangGraph State 전체를 Specialist에게 전달하지 않는다. Phase A의 비교 단위에서는 같은 Snapshot / Goal과

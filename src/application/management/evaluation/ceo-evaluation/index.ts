@@ -3,10 +3,11 @@ export { ceoEvaluationSchema } from "./data-flow/output.js";
 export type {
   CeoEvaluation,
   CeoEvaluationReference,
-  CeoEvaluationTarget,
+  CeoEvaluationAssessment,
 } from "./data-flow/output.js";
 export type {
   CeoEvaluationAgent,
   CeoEvaluationContext,
+  CeoLifecycleSource,
 } from "./protocol/ceo-evaluation.js";
 export { runCeoEvaluation } from "./flow/run-ceo-evaluation.js";

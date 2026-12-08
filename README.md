@@ -173,10 +173,10 @@ Assignment Coordinator가 공유 동시성 한도 아래 개별 Assignment를 �
 
 ### CEO Evaluation
 
-Result Review가 활성화된 Phase B Graph에서 `ceoEvaluation: true`를 설정하면 승인된 목표 안에서의
-후속 행동을 한 번 판단하고 `ceoEvaluation` State에 기록한다. CEO는 기존 Review 근거를 사용하며
-후속 업무를 실행할 권한은 별도 단계에서 발급한다.
-[CEO Evaluation의 판단 및 검증 경계](docs/workflow-architecture.md#phase-b-ceo-evaluation)
+Result Review가 활성화된 Phase B에서 `ceoEvaluation: true`를 설정하면 최초 목표부터 실행·통합 결과까지
+여섯 영역을 한 번 종합 평가합니다. 평가 근거, 성과·문제·위험, 교훈, 한계와 Human 검토 준비 상태를
+`ceoEvaluation`에 기록합니다. 실행과 통합이 미완료된 경우에도 검증된 근거로 평가할 수 있습니다.
+[CEO Evaluation의 평가 및 검증 경계](docs/workflow-architecture.md#phase-b-ceo-evaluation)
 
 ## TaskContract 예시
 

@@ -280,3 +280,41 @@ it("accepts different structurally valid dependencies for the same access combin
     );
   }
 });
+
+it("revises one rejected candidate with the original work and failure reason", async () => {
+  const invalid = { ...assignment, specialistId: "unapproved" };
+  const agent = vi
+    .fn()
+    .mockResolvedValueOnce([invalid])
+    .mockResolvedValueOnce([assignment]);
+  expect((await createAssignmentPlan(input, agent)).status).toBe("prepared");
+  expect(agent).toHaveBeenCalledTimes(2);
+  expect(agent.mock.calls[1][0]).toMatchObject({
+    workItems: [workItem],
+    revision: {
+      previousProposal: [invalid],
+      reason: expect.stringContaining("Specialist"),
+    },
+  });
+});
+
+it("does not request a revision when current Governance cannot be verified", async () => {
+  const existing = vi.mocked(getAssignmentPlanContext).getMockImplementation()!(
+    handoff,
+    proposal
+  );
+  vi.mocked(getAssignmentPlanContext)
+    .mockReturnValueOnce(existing)
+    .mockImplementationOnce(() => {
+      throw new Error("Governance changed");
+    });
+  const agent = vi
+    .fn()
+    .mockResolvedValue([{ ...assignment, specialistId: "unapproved" }]);
+  await expect(createAssignmentPlan(input, agent)).resolves.toMatchObject({
+    status: "denied",
+    failure: "provenance",
+  });
+  expect(agent).toHaveBeenCalledOnce();
+  expect(registerAssignmentPlan).not.toHaveBeenCalled();
+});

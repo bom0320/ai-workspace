@@ -70,9 +70,9 @@ AI Workspace가 소유하는 Decision Assurance는 근거와 검증의 범위·�
 Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 독립 Graph API로 제공된다.
 
 - Phase A는 Human Goal의 해결 방향을 분석하고 승인한다. System Policy, Staffing 승인, Specialist Authorization과 읽기 전용 분석, Comparison, Assessment·Refinement, CEO Synthesis, Human Direction Review 순서로 진행한다.
-- Phase B는 검증된 Handoff를 받아 Work Item을 분해·선택하고 Specialist에게 배정한다. 읽기 Assignment는 분석과 Evidence를 기록한다. 수정 Assignment는 승인된 Read Session에서 계획을 구체화하고, TaskContract Binding과 별도 Write Authorization·Claim을 거쳐 격리된 Worktree에서 구현·검증한다.
+- Phase B는 검증된 Handoff를 받아 업무를 Work Item으로 분해하고 전체 업무를 Specialist에게 배정한다. 읽기 Assignment는 분석과 Evidence를 기록한다. 수정 Assignment는 승인된 Read Session에서 계획을 구체화하고, TaskContract Binding과 별도 Write Authorization·Claim을 거쳐 격리된 Worktree에서 구현·검증한다.
 - Application은 역할별 기능을 제공하고 Workflow는 실행 순서·분기·상태를 조정한다. Governance는 승인·권한·기록 무결성을 소유하며 Runtime은 제한된 분석·계획·구현을 수행한다.
-- Organization 상위 Graph, 자동 Phase 전환, Integration, Evaluation, Rework, Reporting과 Delivery 연결은 후속 범위다.
+- Phase B는 통합, Result Review 및 선택적 CEO Lifecycle Evaluation을 지원한다. 상위 Organization Graph, 자동 Phase 전환, 재작업 실행, Executive Report와 Delivery 연결은 후속 범위다.
 
 ## What AI Workspace is NOT
 
@@ -227,10 +227,10 @@ v3는 Concern별 Agreement / Conflict / Trade-off와 Gap을 구조화하고 원�
 비교 불가능성도 표시한다. 이는 분류나 요약의 의미적 정확성 증명이 아니며 합의·종합·해결을 수행하지 않는다.
 
 v4의 recommendation은 원래 Decision / Evidence / Verification까지 추적 가능해야 한다.
-v4는 CEO가 판단·종합 이후에도 개발 업무 분해·배치·진행 평가·재작업·보고를 맡고 LangGraph.js가
-전체 workflow를 실행하도록 설계한다. Authority / Staffing 기반 schema, Context Discovery와 CEO Staffing
-Adapter / Loop와 제한된 정책 검증·Proposal Finalization, 승인 Scope의 순차 Decision·Comparison 연결은 구현되어 있다. Synthesis, Phase B 실행 조정과 전체 Workflow는 아직
-미구현이며 후속 Domain / protocol과 실행 연결은 단계적으로 정한다.
+CEO는 분석·종합과 업무 분해·배정을 맡고, 최종 CEO Evaluation에서 최초 목표와 의사결정,
+운영 효율, 통제 및 성과를 검증 가능한 기록으로 설명한다. 여기서 생성한 구조화된 평가를
+향후 Executive Report가 소비한다. Phase B는 Phase A의 공동 승인 안에서 실행하며, 변경된
+목표나 확대된 권한이 필요하면 그 이유를 기록하고 종료한다.
 
 ### 5. Human Governance
 

@@ -33,7 +33,7 @@ Application의 책임은 조직의 역할과 실행 경계에 따라 나뉜다.
 | `task-execution/` | 소비된 Write Claim으로 Worktree 실행, Scope·Verification·Artifact 처리 |
 | `integration/` | 검증된 Assignment 및 Work Item 산출물을 각각 WorkItemResult와 FinalResult로 통합 |
 
-Phase A와 Phase B의 Graph는 각 기능의 순서와 상태를 소유한다. 예전 Work Item 직접 실행 진입점은 제거했고, 기존 Work Item Source·Reservation의 Ledger 검증과 실행 예산·중복 차단은 유지한다. CEO Evaluation은 옵션으로 조직의 다음 행동을 판단한다. 실제 후속 행동은 별도 단계에서 실행한다.
+Phase A와 Phase B의 Graph는 각 기능의 순서와 상태를 소유한다. 예전 Work Item 직접 실행 진입점은 제거했고, 기존 Work Item Source·Reservation의 Ledger 검증과 실행 예산·중복 차단은 유지한다. CEO Evaluation은 옵션으로 조직 Lifecycle의 운영과 성과를 종합 평가한다.
 
 
 Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 독립 Graph API로 제공된다.
@@ -148,10 +148,10 @@ State에 보존한다. 성공한 최종 통합은 의존 순서의 Work Item Dig
 
 #### Phase B CEO Evaluation
 
-Management의 `evaluation/ceo-evaluation/`은 기존 검토 결과에 기반해 후속 행동 하나를 판단한다.
-Governance는 원본 Plan과 FinalResult, Review 참조 및 현재 공유 권한을 읽기 전용으로 확인한다.
-Graph는 판단을 Plan과 실제 Review Digest에 연결해 State에 저장한다. Reservation·Claim과 실행 예산은
-이 단계에서 변경하지 않는다.
+Management의 `evaluation/ceo-evaluation/`은 최초 목표, Phase A 의사결정 및 승인, Phase B 운영과
+결과를 한 번 종합 평가한다. Governance는 등록·승인 기록에서 공유 가능한 구조와 측정 지표를 구성하고,
+실행·통합·Review 출처를 대조한다. 기존 완료 조건은 정상 결과 인계 준비 상태의 필수 조건이다.
+평가 결과는 Plan·Review·Context Digest와 연결되며 Phase B의 운영 경계는 공동 승인 상태로 고정된다.
 [CEO Evaluation 계약과 실행 순서](workflow-architecture.md#phase-b-ceo-evaluation)
 
 #### 승인 Snapshot과 선행 변경을 반영한 실행 기준
@@ -367,11 +367,9 @@ Trade-off, Unresolved Issues를 검토하고 근거 부족 시 Human에게 Escal
 진입 조건은 [Phase Handoff 계약](workflow-architecture.md#4-phase-a--phase-b-handoff-contract)을 따른다.
 업무 분해·Planning·실행·검증·진행 평가·Human Review / Delivery·보고를 구분한다.
 
-CEO는 Phase A 이후에도 업무 의존성, 진행 상태, 실패와 산출물·Evidence를 검토하며 Continue / Rework /
-Reassign / Escalate / Complete를 판단한다. Harness는 두 Phase 전체에서 Context / Authority / Scope /
-Budget / Evidence / Verification / Human Approval을 통제한다. 재작업·재배치는 기존 승인 범위 안에서만
-진행하며 범위를 바꾸면 필요한 승인과 Authorization을 다시 거쳐야 한다. Reject / 승인 대기 / validation
-실패 시 실행하지 않고, Override도 변경 내용에 대한 검증과 필요한 승인을 충족해야 한다.
+CEO는 Phase A의 승인 방향과 위임 안에서 업무 계획을 준비하고, 전체 실행과 Result Review 이후
+의사결정과 운영 성과를 평가한다. 재계획과 재배정은 각각 Management 및 실행 관리의 책임이다.
+Phase B가 범위 변경을 필요로 하면 종료하며, Human은 변경된 조건으로 새 Workflow를 시작할 수 있다.
 
 Phase A Specialist는 읽기 전용 분석을 수행한다. Phase B는 승인된 Assignment를 동시성 한도에서 실행하고,
 별도 Write 권한으로 구현한 결과를 Work Item 및 Plan 단위로 통합한다. 자동 충돌 해결, 의존 업무의 자동
@@ -1244,7 +1242,7 @@ Planning의 현재 종료 처리는 단순하다. `buildTaskContract`는 데이�
 
 ### 7.6 Current Source Layout
 
-테스트는 구현 파일과 함께 배치한다. CEO Evaluation은 옵션으로 조직의 다음 행동을 판단한다. 실제 후속 행동은 별도 단계에서 실행한다.
+테스트는 구현 파일과 함께 배치한다. CEO Evaluation은 옵션으로 조직 Lifecycle의 운영과 성과를 종합 평가한다.
 
 ```text
 src/

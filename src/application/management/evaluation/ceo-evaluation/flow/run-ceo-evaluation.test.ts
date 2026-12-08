@@ -99,6 +99,18 @@ const context: CeoEvaluationContext = {
     },
   ],
   resultReview: input.resultReview,
+  sources: [
+    { id: "goal", category: "goal", availability: "available", data: {} },
+    {
+      id: "comparison",
+      category: "comparison",
+      availability: "limited",
+      data: {},
+    },
+    { id: "review", category: "review", availability: "available", data: {} },
+    { id: "metrics", category: "metrics", availability: "available", data: {} },
+  ],
+  limitations: ["Lifecycle duration and tokens were not measured."],
   canComplete: false,
   delegation: {
     expiresAt: date,
@@ -108,45 +120,112 @@ const context: CeoEvaluationContext = {
     writeScopeCount: 1,
   },
 };
-const pending = {
-  action: "continue",
-  rationale: "The assigned work can start.",
-  targets: [
-    {
-      kind: "work",
-      workItemId: "work",
-      assignmentId: "assignment",
-      reason: "No completed execution is recorded.",
+const uncertain = {
+  status: "undetermined",
+  rationale: "Evidence is limited.",
+  references: [],
+};
+const assessment = {
+  summary: "The lifecycle is incomplete.",
+  assessments: {
+    goalAlignment: {
+      status: "satisfactory",
+      rationale: "The registered goal is preserved.",
+      references: [{ kind: "lifecycle", sourceId: "goal" }],
     },
-  ],
-  references: [{ kind: "observation", index: 0 }],
-  uncertainties: [],
+    decisionQuality: uncertain,
+    organizationalEffectiveness: uncertain,
+    executionEfficiency: {
+      ...uncertain,
+      references: [{ kind: "lifecycle", sourceId: "metrics" }],
+    },
+    governanceAndRisk: uncertain,
+    outcomeReadiness: uncertain,
+  },
+  findings: [],
+  lessonsLearned: [],
+  limitations: [],
+  readiness: "undetermined",
 };
 beforeEach(() => {
   vi.mocked(prepareCeoEvaluationContext).mockReset().mockReturnValue(context);
 });
 afterEach(() => vi.useRealTimers());
 
-it("binds a continue judgment to the Plan and exact Review", async () => {
-  const agent = vi.fn().mockResolvedValue(pending);
+it("evaluates an incomplete lifecycle once and binds the output to the verified inputs", async () => {
+  const agent = vi.fn().mockResolvedValue(assessment);
   await expect(runCeoEvaluation(input, agent)).resolves.toMatchObject({
     status: "evaluated",
-    action: "continue",
     planId: input.planId,
     reviewDigest: governanceDigest(input.resultReview),
+    contextDigest: governanceDigest(context),
+    readiness: "undetermined",
+    assessments: assessment.assessments,
+    limitations: context.limitations,
   });
   expect(agent).toHaveBeenCalledExactlyOnceWith(context);
 });
 
 it.each([
-  { ...pending, references: [{ kind: "observation", index: 3 }] },
-  { ...pending, targets: [{ ...pending.targets[0], workItemId: "other" }] },
-  { ...pending, targets: [{ ...pending.targets[0], assignmentId: "other" }] },
-  { ...pending, targets: [...pending.targets, ...pending.targets] },
-  { ...pending, action: "complete", targets: [] },
-  { ...pending, action: "escalate" },
-  { ...pending, planId: "forged" },
-])("blocks unsupported judgments %#", async (candidate) => {
+  { ...assessment, action: "complete" },
+  {
+    ...assessment,
+    readiness: "ready-for-review",
+    assessments: {
+      ...assessment.assessments,
+      outcomeReadiness: {
+        ...uncertain,
+        status: "satisfactory",
+        references: [{ kind: "lifecycle", sourceId: "review" }],
+      },
+    },
+  },
+  {
+    ...assessment,
+    assessments: { ...assessment.assessments, executionEfficiency: undefined },
+  },
+  {
+    ...assessment,
+    assessments: {
+      ...assessment.assessments,
+      decisionQuality: {
+        status: "satisfactory",
+        rationale: "Guess",
+        references: [{ kind: "lifecycle", sourceId: "comparison" }],
+      },
+    },
+  },
+  {
+    ...assessment,
+    assessments: {
+      ...assessment.assessments,
+      goalAlignment: {
+        ...assessment.assessments.goalAlignment,
+        references: [{ kind: "lifecycle", sourceId: "another-plan" }],
+      },
+    },
+  },
+  {
+    ...assessment,
+    lessonsLearned: [
+      {
+        description: "Invalid source",
+        references: [{ kind: "observation", index: 999 }],
+      },
+    ],
+  },
+  {
+    ...assessment,
+    assessments: {
+      ...assessment.assessments,
+      outcomeReadiness: {
+        ...uncertain,
+        status: "concern",
+        references: [{ kind: "observation", index: 0 }],
+      },
+    },
+  },
+])("rejects invalid lifecycle output %#", async (candidate) => {
   await expect(
     runCeoEvaluation(input, async () => candidate)
   ).resolves.toMatchObject({
@@ -155,73 +234,31 @@ it.each([
   });
 });
 
-it.each(["rework", "reassign", "escalate"] as const)(
-  "allows grounded %s",
-  async (action) => {
-    const finding = {
-      requirementId: "assignment:0:objective",
-      workItemId: "work",
-      assignmentId: "assignment",
-      status: "unsatisfied" as const,
-      description:
-        "Assignment requires accessibility expertise not covered by the current role.",
-      evidence: [{ sourceId: "execution" }],
-    };
-    const resultReview = {
-      ...input.resultReview,
-      status: "unsatisfied" as const,
-      findings: [finding],
-      observations: [
+it("accepts a grounded adverse lifecycle assessment and blocking finding", async () => {
+  const references = [{ kind: "observation", index: 0 }];
+  await expect(
+    runCeoEvaluation(input, async () => ({
+      ...assessment,
+      readiness: "not-ready",
+      assessments: {
+        ...assessment.assessments,
+        outcomeReadiness: {
+          status: "concern",
+          rationale: "Work remains pending.",
+          references,
+        },
+      },
+      findings: [
         {
-          ...input.resultReview.observations![0],
-          status: "failed",
-          failure: action === "escalate" ? "authority" : "execution",
+          area: "outcomeReadiness",
+          kind: "unresolved",
+          description: "Required execution is pending.",
+          references,
+          blocksReadiness: true,
         },
       ],
-    };
-    vi.mocked(prepareCeoEvaluationContext).mockReturnValue({
-      ...context,
-      resultReview,
-      assignments: [{ ...context.assignments[0], status: "failed" }],
-    });
-    await expect(
-      runCeoEvaluation({ ...input, resultReview }, async () => ({
-        ...pending,
-        action,
-        references: [
-          { kind: "finding", requirementId: finding.requirementId },
-          { kind: "observation", index: 0 },
-        ],
-      }))
-    ).resolves.toMatchObject({ status: "evaluated", action });
-  }
-);
-
-it("never retries failed work with continue or treats review failure as implementation failure", async () => {
-  vi.mocked(prepareCeoEvaluationContext).mockReturnValue({
-    ...context,
-    assignments: [{ ...context.assignments[0], status: "failed" }],
-  });
-  await expect(
-    runCeoEvaluation(input, async () => pending)
-  ).resolves.toMatchObject({
-    status: "blocked",
-    failure: "invalid-evaluation",
-  });
-  const resultReview = { ...input.resultReview, failure: "timeout" as const };
-  vi.mocked(prepareCeoEvaluationContext).mockReturnValue({
-    ...context,
-    resultReview,
-  });
-  await expect(
-    runCeoEvaluation({ ...input, resultReview }, async () => ({
-      ...pending,
-      action: "rework",
     }))
-  ).resolves.toMatchObject({
-    status: "blocked",
-    failure: "invalid-evaluation",
-  });
+  ).resolves.toMatchObject({ status: "evaluated", readiness: "not-ready" });
 });
 
 it("blocks cross-Plan reuse or stale sharing before invoking the agent", async () => {

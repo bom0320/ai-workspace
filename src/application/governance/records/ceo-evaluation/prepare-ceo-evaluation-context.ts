@@ -1,3 +1,5 @@
+import { buildCeoLifecycleSources } from "./build-ceo-lifecycle-sources.js";
+import { assignmentExecutionBudget } from "../assignment-plans/prepare-assignment-context.js";
 import type {
   CeoEvaluationContext,
   CeoEvaluationInput,
@@ -23,6 +25,7 @@ export function prepareCeoEvaluationContext(
 ): CeoEvaluationContext {
   return withGovernanceLedger((ledger) => {
     const { handoff, planId, resultReview } = input;
+    const recorded = resolveRecordedAssignmentPlan(ledger, handoff, planId);
     const {
       plan,
       entry,
@@ -30,7 +33,7 @@ export function prepareCeoEvaluationContext(
       decomposition,
       context,
       synthesisProposal,
-    } = resolveRecordedAssignmentPlan(ledger, handoff, planId);
+    } = recorded;
     const paths = [...new Set(input.sharePaths ?? [])].sort();
     const policy = currentPolicyForExecutionGrant(
       entry,
@@ -326,13 +329,15 @@ export function prepareCeoEvaluationContext(
         checkShare([...paths, ...earlierChanges.map(({ path }) => path)]);
       }
     }
-    const used =
-      (entry.assignmentExecutions ?? []).filter(
-        ({ delegationId }) => delegationId === delegation.id
-      ).length +
-      (entry.executionReservations ?? []).filter(
-        ({ delegationId }) => delegationId === delegation.id
-      ).length;
+    const budget = assignmentExecutionBudget({ entry, delegation, policy });
+    const lifecycle = buildCeoLifecycleSources(recorded, canSharePath, {
+      records,
+      integrations,
+      finalStatus: final?.result.status,
+      reviewStatus: resultReview.status,
+      reviewDigest: governanceDigest(resultReview),
+      ...budget,
+    });
     const coveredFinal =
       !!final &&
       sources.size > 0 &&
@@ -351,6 +356,7 @@ export function prepareCeoEvaluationContext(
       workItems,
       assignments,
       resultReview,
+      ...lifecycle,
       finalStatus: final?.result.status,
       canComplete:
         coveredFinal &&
@@ -373,13 +379,7 @@ export function prepareCeoEvaluationContext(
           )),
       delegation: {
         expiresAt: delegation.grant.expiresAt,
-        remainingExecutions: Math.max(
-          0,
-          Math.min(
-            policy.budget.maxExecutions,
-            delegation.grant.budget.maxExecutions
-          ) - used
-        ),
+        remainingExecutions: budget.remainingExecutions,
         maxTimeoutMs: Math.min(
           policy.budget.maxTimeoutMs,
           delegation.grant.budget.maxTimeoutMs

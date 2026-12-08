@@ -1,3 +1,4 @@
+import { isExecutionScopeContained } from "../../policy/execution/execution-system-policy.js";
 import {
   deriveAssignmentContextRequest,
   validateAssignmentContextRequest,
@@ -17,6 +18,7 @@ import type { AssignmentPlan } from "./assignment-plan.js";
 import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 import {
   prepareAssignmentContext,
+  assignmentExecutionBudget,
   resolveAssignmentStaffing,
   resolveProposalContext,
   type Handoff,
@@ -24,7 +26,10 @@ import {
 } from "./prepare-assignment-context.js";
 
 export class AssignmentRegistrationError extends Error {
-  constructor(public readonly failure: "provenance" | "proposal" | "ledger") {
+  constructor(
+    public readonly failure: "provenance" | "proposal" | "ledger",
+    public readonly revisionReason?: string
+  ) {
     super("Assignment Plan could not be registered.");
   }
 }
@@ -45,11 +50,19 @@ function assertAssignments(
   });
   if (reason) throw new Error(reason);
   for (const { rationale, contextRequest } of assignments) {
-    if (contextRequest)
-      validateAssignmentContextRequest(
-        contextRequest,
-        context.effectiveScopes.readScopes
-      );
+    if (contextRequest) {
+      try {
+        validateAssignmentContextRequest(
+          contextRequest,
+          context.effectiveScopes.readScopes
+        );
+      } catch {
+        throw new AssignmentRegistrationError(
+          "proposal",
+          "An Assignment Context request has invalid paths or exceeds approved read scopes."
+        );
+      }
+    }
     if (!rationale?.sources?.length) continue;
     validateAnalysisReferences(context.context, rationale.sources);
     for (const source of rationale.sources)
@@ -100,10 +113,40 @@ export function registerAssignmentPlan(
               context.effectiveScopes.readScopes
             );
           if (!contextRequest)
-            throw new Error("No authorized initial Context for Assignment.");
+            throw new AssignmentRegistrationError(
+              "proposal",
+              "An Assignment needs authorized initial Context."
+            );
           return { ...assignment, contextRequest };
         });
-      failure = "ledger";
+      if (prepareContexts) {
+        for (const assignment of assignments) {
+          const item = context.decomposition.workItems.find(
+            ({ id }) => id === assignment.workItemId
+          )!;
+          const predecessors = assignments.filter(
+            ({ id, workItemId }) =>
+              assignment.dependsOn.includes(id) ||
+              item.dependsOn.includes(workItemId)
+          );
+          const requested = predecessors.flatMap(
+            ({ contextRequest }) => contextRequest!.readScopes
+          );
+          if (
+            !isExecutionScopeContained(
+              { readScopes: requested, writeScopes: [] },
+              {
+                readScopes: assignment.contextRequest!.readScopes,
+                writeScopes: [],
+              }
+            )
+          )
+            throw new AssignmentRegistrationError(
+              "proposal",
+              "A dependent Assignment must cover its predecessors’ planned read scopes."
+            );
+        }
+      }
       const subject = {
         decompositionBinding: context.decomposition.binding,
         staffingBinding: context.staffingBinding,
@@ -116,12 +159,27 @@ export function registerAssignmentPlan(
       };
       const plan = { ...subject, id: governanceDigest(subject) };
       if (!context.entry.assignmentPlans?.some(({ id }) => id === plan.id)) {
+        if (prepareContexts) {
+          const required = assignments.reduce(
+            (total, assignment) =>
+              total + (assignment.repositoryAccessCeiling === "write" ? 2 : 1),
+            0
+          );
+          const { remainingExecutions } = assignmentExecutionBudget(context);
+          if (required > remainingExecutions)
+            throw new AssignmentRegistrationError(
+              "proposal",
+              `The Plan requires ${required} executions and only ${remainingExecutions} remain. Read costs one and Write costs two.`
+            );
+        }
+        failure = "ledger";
         (context.entry.assignmentPlans ??= []).push(plan);
         save();
       }
       return structuredClone(plan);
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof AssignmentRegistrationError) throw error;
     throw new AssignmentRegistrationError(failure);
   }
 }

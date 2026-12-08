@@ -201,11 +201,8 @@ Dependency Resolution, 선행 결과 공유, ExecutionBase는 [Execution 내부 
 구현 범위를 구분한다.
 
 ```text
-FinalResult → Verification & Review → CEO Progress Evaluation
-  ├─ Continue → 다음 실행 가능 업무
-  ├─ Rework / Reassign → 재계획 또는 재배치 및 필요한 재검증·재승인
-  ├─ Escalate → Human 판단 대기
-  └─ Complete → Human Change Review & Delivery → CEO Executive Report
+Execution / Integration → Result Review → CEO Lifecycle Evaluation
+  → Executive Report → Human Final Review & Delivery (후속)
 ```
 
 #### Phase B Result Review
@@ -244,8 +241,7 @@ Acceptance Criteria다. 결과는 `satisfied`, `unsatisfied`, `undetermined` 중
 있거나 기록된 최종 통합 근거가 빠지면 전체 충족을 확정할 수 없다. Harness의 `observations`에는
 Ledger 사실과 Workflow 보고를 구분해 실행 실패·의존성 대기·패치 충돌·누락 업무를 보존한다.
 불일치는 Ledger를 우선한다. 충돌 경로는 원본 출처와 공유 범위를 확인하며 자유 텍스트 오류는 제외한다.
-Reference 검증은 출처와 대상의 일치만 확인한다. 후속 행동은
-CEO Evaluation에서 결정한다.
+Reference 검증은 출처와 대상의 일치만 확인한다. 결과 검토는 CEO Lifecycle Evaluation의 입력으로 사용한다.
 
 #### Phase B CEO Evaluation
 
@@ -255,20 +251,25 @@ Review 다음 Node에서 한 번 호출하고 결과를 `ceoEvaluation` State에
 ```text
 run-result-review → run-ceo-evaluation
   → Plan·FinalResult·Review 참조 및 현재 공유 권한 검증
-  → Context-only CEO 판단 → Action·대상·근거 검증 → ceoEvaluation → END
+  → Context-only Lifecycle 평가 → 영역·근거·준비 상태 검증 → ceoEvaluation → END
 ```
 
-CEO에게는 승인된 목표와 방향, 등록된 업무와 실행 상태, 기존 ResultReview, 최종 통합 상태,
-공유 권한과 남은 실행 예산을 공급한다. Review에서 기록한 공유 범위 Digest를 동일 설정과 대조하고,
-현재 유효한 실행 위임·정책 및 출처별 읽기 범위를 재검증한다. Patch, Worker 출력, Ledger와 저장소
-절대 경로는 Context에 포함하지 않는다. Review는 같은 Workflow 내부 결과로 소비한다.
-`reviewDigest`는 사용한 Review 식별자이며 원본 Review의 독립적인 서명이 아니다.
+CEO는 최초 목표와 승인 방향, Phase A Staffing·분석·Comparison·Refinement·Synthesis의 확인 가능한
+기록, Phase B 분해·배정·실행·통합 및 Result Review를 바탕으로 여섯 영역을 한 번 평가한다.
+평가 영역은 Goal Alignment, Decision Quality, Organizational Effectiveness, Execution Efficiency,
+Governance & Risk, Outcome & Readiness다.
 
-하나의 판단으로 `continue`, `rework`, `reassign`, `escalate`, `complete` 중 하나를 제안한다.
-Harness는 Review 근거와 대상의 소속·선행 관계, 계속 진행 가능 상태와 완료 조건을 확인한다.
-`complete`는 등록된 전체 분해 업무가 선택되어 필수 실행과 요구사항이 완료되고, 검증된
-최종 통합과 공유 가능한 근거가 있을 때만 허용한다. 승인 범위 밖의 문제만 Human 개입 후보로
-삼으며 실행 권한 부여, 재실행, Human 요청 생성 및 Delivery는 후속 단계에 속한다.
+Governance는 동일 Plan의 승인 출처, 최종 통합, 검토 참조와 현재 공유 권한을 대조한다. Phase A의
+자유 텍스트와 원본 파일·Patch·Worker 출력은 공유하지 않는다. Evidence 위치는 원래 Assignment에
+허용된 경로이면서 현재 정책·위임과 명시적 `sharePaths`에 포함된 경우에만 제공한다. 예약·Claim·준비·완료는
+별개 지표로 구분하며, 기록에서 확인할 수 있는 예약부터 Claim까지의 간격만 제공한다. 전체 실행 시간·비용·토큰과
+영속화되지 않은 중간 판단은 평가의 한계에 남긴다.
+
+평가에는 종합 요약, 영역별 판단, 발견 사항, 교훈, 한계, 인계 준비 상태를 기록한다. Lifecycle 참조는
+Plan과 실제 Review에 귀속되며, `contextDigest`는 사용한 평가 입력을 식별한다. Result Review는 같은
+Workflow의 검증된 입력으로 사용한다. `ready-for-review`는 기존 `canComplete` 조건과 만족스러운
+결과 평가를 모두 충족해야 한다. 미완료·부정적 평가는 그대로 보고할 수 있다. `blocked`는 입력,
+출처, 공유 권한 또는 평가 실패를 나타낸다. Phase B에는 추가 Human 승인 요청이나 후속 실행 분기가 없다.
 
 #### CEO Work Decomposition
 
@@ -320,7 +321,7 @@ CEO Work Decomposition의 종료점은 업무와 의존성의 제안이다. 계�
 
 **후속 검증.** 기존 Step 4.3의 직접 실행 통합 사례는 새 경로의 거부·무예약·무실행, 초안 보존 및 구형 Ledger 거부 사례로 교체했다. Assignment Authorization과 Runtime이 연결되면 유효한 Reservation과 Budget·중복 제어, 저장 실패의 원자성, 권한 만료·철회·Snapshot drift, 승인된 Context와 Evidence, Worker Scope·Verification·Timeout·Artifact, 검증된 결과에 따른 선행 Work Item 진행을 새 진입점에서 검증한다.
 
-**Phase B Planning과 Execution.** `workDecomposition`은 Agent와 Timeout 설정을 받는다. `assignmentPlanning: true` 또는 주입 Agent가 설정되면 `plan-assignments`가 전체 분해 제안을 사용해 계획을 등록한다. `assignmentExecution: {}` 또는 `maxConcurrentRuns` 설정으로 실행을 활성화한다. Coordinator는 Ledger의 Plan에서 실행 요청을 구성하고 공유 동시성 한도에서 `executeAssignment()`를 호출한다.
+**Phase B Planning과 Execution.** `workDecomposition`은 Agent와 Timeout 설정을 받는다. `assignmentPlanning: true` 또는 주입 Agent가 설정되면 `plan-assignments`가 전체 분해 제안을 사용해 계획을 등록한다. `assignmentExecution: {}` 또는 `maxConcurrentRuns` 설정으로 실행을 활성화한다. Coordinator는 Ledger의 Plan에서 실행 요청을 구성하고 공유 동시성 한도에서 `executeAssignment()`를 호출한다. 등록 시 선행 배정의 계획 Read Scope 포함 관계와 잔여 예산을 검증한다. Read는 1회, Write는 2회로 계산한다. 수정 가능한 제안 오류에는 같은 CEO Agent로 한 차례 Revision을 허용하며 두 호출에 공통 시간 상한을 적용한다. Governance 검증 실패 시 중단한다.
 
 **Step 5.3.1 계약 교체.** Assignment Planning은 선택된 Work Item과 승인된 Specialist 후보, 정책과 위임의 공통 접근 상한을 받는다. 각 Assignment는 `specialistId`와 `repositoryAccessCeiling`을 가진다. 선택한 모든 Work Item을 배정한다. 하나의 Work Item에 read만, write만, 또는 두 상한을 혼합해 배정할 수 있다. read/write는 업무 범위의 상한이며 실제 수정·Shell·Runtime 권한은 별도 승인에서 결정한다.
 

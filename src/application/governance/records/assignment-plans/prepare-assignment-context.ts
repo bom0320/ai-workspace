@@ -153,16 +153,8 @@ export function getAssignmentPlanContext(handoff: Handoff, proposal: Proposal) {
         },
       ])
     );
-    const budget = Math.min(
-      context.delegation.grant.budget.maxExecutions,
-      context.policy.budget.maxExecutions
-    );
-    const consumed = [
-      ...(context.entry.executionReservations ?? []),
-      ...(context.entry.assignmentExecutions ?? []),
-    ].filter(
-      ({ delegationId }) => delegationId === context.delegation.id
-    ).length;
+    const { maxExecutions, remainingExecutions } =
+      assignmentExecutionBudget(context);
     return structuredClone({
       specialists: [...specialists.values()],
       analysis: {
@@ -184,8 +176,8 @@ export function getAssignmentPlanContext(handoff: Handoff, proposal: Proposal) {
         shellCommands: context.delegation.grant.shellCommands.filter(
           (command) => context.policy.shellCommands.includes(command)
         ),
-        maxExecutions: budget,
-        remainingExecutions: Math.max(0, budget - consumed),
+        maxExecutions,
+        remainingExecutions,
         maxTimeoutMs: Math.min(
           context.delegation.grant.budget.maxTimeoutMs,
           context.policy.budget.maxTimeoutMs
@@ -195,4 +187,26 @@ export function getAssignmentPlanContext(handoff: Handoff, proposal: Proposal) {
       repositoryAccessCeilings: context.repositoryAccessCeilings,
     });
   });
+}
+
+export function assignmentExecutionBudget({
+  entry,
+  delegation,
+  policy,
+}: Pick<
+  ReturnType<typeof prepareAssignmentContext>,
+  "entry" | "delegation" | "policy"
+>) {
+  const maxExecutions = Math.min(
+    delegation.grant.budget.maxExecutions,
+    policy.budget.maxExecutions
+  );
+  const consumed = [
+    ...(entry.executionReservations ?? []),
+    ...(entry.assignmentExecutions ?? []),
+  ].filter(({ delegationId }) => delegationId === delegation.id).length;
+  return {
+    maxExecutions,
+    remainingExecutions: Math.max(0, maxExecutions - consumed),
+  };
 }

@@ -20,6 +20,8 @@ export type CeoEvaluationContext = {
     status: "pending" | "prepared" | "in-progress" | "completed" | "failed";
   }[];
   resultReview: ResultReview;
+  sources: CeoLifecycleSource[];
+  limitations: string[];
   finalStatus?: "read-integrated" | "write-integrated";
   canComplete: boolean;
   delegation: {
@@ -34,3 +36,23 @@ export type CeoEvaluationContext = {
 export type CeoEvaluationAgent = (
   context: CeoEvaluationContext
 ) => Promise<unknown>;
+
+export type CeoLifecycleSource = {
+  id: string;
+  category:
+    | "goal"
+    | "staffing"
+    | "analysis"
+    | "comparison"
+    | "synthesis"
+    | "approval"
+    | "decomposition"
+    | "plan"
+    | "execution"
+    | "integration"
+    | "review"
+    | "metrics"
+    | "governance";
+  availability: "available" | "limited" | "unavailable";
+  data: Record<string, unknown>;
+};

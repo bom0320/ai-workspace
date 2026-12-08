@@ -1944,13 +1944,53 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     uncertainties: [],
   });
 
-  const proposeCompletion: CeoEvaluationAgent = async () => ({
-    action: "complete",
-    rationale: "The reviewed goal and requirements are satisfied.",
-    targets: [],
-    references: [{ kind: "finding", requirementId: "goal" }],
-    uncertainties: [],
-  });
+  const evaluateLifecycle: CeoEvaluationAgent = async (context) => {
+    const undetermined = {
+      status: "undetermined",
+      rationale: "Only structural details are available.",
+      references: [],
+    };
+    return {
+      summary:
+        "The lifecycle was assessed against the recorded goal and results.",
+      assessments: {
+        goalAlignment: {
+          status: "satisfactory",
+          rationale: "The approved goal was preserved.",
+          references: [
+            {
+              kind: "lifecycle",
+              sourceId: context.sources.find(
+                ({ category }) => category === "goal"
+              )!.id,
+            },
+          ],
+        },
+        decisionQuality: undetermined,
+        organizationalEffectiveness: undetermined,
+        executionEfficiency: undetermined,
+        governanceAndRisk: undetermined,
+        outcomeReadiness: context.canComplete
+          ? {
+              status: "satisfactory",
+              rationale: "The reviewed requirements are satisfied.",
+              references: [
+                {
+                  kind: "lifecycle",
+                  sourceId: context.sources.find(
+                    ({ category }) => category === "review"
+                  )!.id,
+                },
+              ],
+            }
+          : undetermined,
+      },
+      findings: [],
+      lessonsLearned: [],
+      limitations: [],
+      readiness: context.canComplete ? "ready-for-review" : "not-ready",
+    };
+  };
 
   it.each([
     "completed",
@@ -2024,20 +2064,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           });
           return satisfyWithSuppliedEvidence(context);
         }
-        if (mode === "dependency-pending")
-          expect(context.observations).toEqual(
-            expect.arrayContaining([
-              expect.objectContaining({
-                origin: "workflow",
-                assignmentId: "edit-second",
-                reason: "dependency-scope",
-              }),
-              expect.objectContaining({
-                level: "final",
-                missingWorkItemIds: ["second"],
-              }),
-            ])
-          );
         if (mode === "scope-failure")
           expect(context.observations).toEqual(
             expect.arrayContaining([
@@ -2061,11 +2087,39 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         };
       });
       const ceoAgent = vi.fn<CeoEvaluationAgent>(async (context) => {
-        expect(context.finalStatus).toBe("write-integrated");
-        expect(context.canComplete).toBe(true);
+        expect(context.canComplete).toBe(mode === "completed");
+        expect(
+          context.sources.find(({ category }) => category === "staffing")
+        ).toMatchObject({
+          availability: "available",
+          data: { specialistIds: expect.any(Array) },
+        });
+        expect(
+          context.sources.find(({ category }) => category === "metrics")
+        ).toMatchObject({
+          data: {
+            analysis: { reserved: 2, claimed: 2, recordedDecisions: 2 },
+            execution: {
+              reserved: 5,
+              claimed: 5,
+              preparedWrites: 2,
+              verifiedWrites: mode === "completed" ? 2 : 1,
+            },
+          },
+        });
+        expect(
+          context.sources.find(({ category }) => category === "analysis")
+        ).toMatchObject({
+          availability: "limited",
+          data: {
+            decisions: expect.arrayContaining([
+              expect.objectContaining({ sharedEvidence: [] }),
+            ]),
+          },
+        });
         expect(JSON.stringify(context)).not.toContain(root);
         expect(JSON.stringify(context)).not.toContain("diff --git");
-        return proposeCompletion(context);
+        return evaluateLifecycle(context);
       });
       try {
         const output = await planExecutionItems(true, 5, [], paths.first, {
@@ -2078,7 +2132,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           secondDependsOnFirst:
             mode === "dependency-pending" || (derived && !within),
           assignmentIntegration: true,
-          ...(mode === "completed" && { ceoEvaluation: { agent: ceoAgent } }),
+          ...((mode === "completed" || mode === "scope-failure") && {
+            ceoEvaluation: { agent: ceoAgent },
+          }),
           ...(["completed", "dependency-pending", "scope-failure"].includes(
             mode
           ) && {
@@ -2310,6 +2366,17 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           workItemResults,
           finalResult,
         } = output;
+        if (mode === "dependency-pending") {
+          expect(assignmentPlanResult).toMatchObject({
+            status: "denied",
+            failure: "proposal",
+            reason: expect.stringContaining("predecessors"),
+          });
+          expect(assignmentExecutionResult).toBeUndefined();
+          expect(peakCalls).toBe(0);
+          expect(reviewAgent).not.toHaveBeenCalled();
+          return;
+        }
         if (
           handoff?.status !== "completed" ||
           assignmentPlanResult?.status !== "prepared"
@@ -2320,7 +2387,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           expect(ceoAgent).toHaveBeenCalledOnce();
           expect(output.ceoEvaluation).toMatchObject({
             status: "evaluated",
-            action: "complete",
+            readiness: "ready-for-review",
           });
           const unused = vi.fn<CeoEvaluationAgent>();
           await expect(
@@ -2356,7 +2423,12 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             )
           ).resolves.toMatchObject({ status: "blocked", failure: "source" });
           expect(unused).not.toHaveBeenCalled();
-        } else expect(output.ceoEvaluation).toBeUndefined();
+        } else if (mode === "scope-failure")
+          expect(output.ceoEvaluation).toMatchObject({
+            status: "evaluated",
+            readiness: "not-ready",
+          });
+        else expect(output.ceoEvaluation).toBeUndefined();
 
         if (
           ["completed", "dependency-pending", "scope-failure"].includes(mode)
@@ -2384,9 +2456,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         for (const result of [...(workItemResults ?? []), finalResult])
           if (result?.status === "write-integrated")
             artifacts.add(result.artifacts.directory);
-        expect(records).toHaveLength(
-          mode === "dependency-pending" ? 3 : mode === "write-to-read" ? 4 : 5
-        );
+        expect(records).toHaveLength(mode === "write-to-read" ? 4 : 5);
         const predecessorAuthorizations = records.filter(
           ({ execution }) => "predecessorDigest" in execution
         );
@@ -2404,9 +2474,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           new Set(plan.assignments.map(({ specialistId }) => specialistId)).size
         ).toBe(2);
         expect(workerPaths.sort()).toEqual(
-          mode === "dependency-pending" || mode === "write-to-read"
-            ? [paths.first]
-            : [...targets].sort()
+          mode === "write-to-read" ? [paths.first] : [...targets].sort()
         );
         expect(
           workItemResults
@@ -2432,26 +2500,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         expect(new Set(listRoots(after.tree))).toEqual(
           new Set([...listRoots(baseline!.tree), ...workerWorktrees])
         );
-        if (mode === "dependency-pending") {
-          expect(
-            records.every(
-              ({ request }) => request.assignmentId !== "edit-second"
-            )
-          ).toBe(true);
-          expect(assignmentExecutionResult).toMatchObject({
-            pendingAssignments: [
-              {
-                assignmentId: "edit-second",
-                workItemId: "second",
-                reason: "dependency-scope",
-              },
-            ],
-          });
-          expect(finalResult).toMatchObject({
-            status: "pending",
-            missingWorkItemIds: ["second"],
-          });
-        } else if (mode === "scope-failure") {
+        if (mode === "scope-failure") {
           expect(assignmentExecutionResult).toMatchObject({ status: "failed" });
           expect(finalResult).toMatchObject({ status: "failed" });
           expect(
@@ -2706,17 +2755,21 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
   it("prepares a provenance-bound Assignment Plan without starting execution", async () => {
     const assignmentAgent = vi.fn<
       Exclude<PhaseBGraphOptions["assignmentPlanning"], true | undefined>
-    >(async ({ specialists }) =>
-      specialists.map(({ id }, index) => ({
+    >(async ({ specialists, revision }) => {
+      const assignments = specialists.map(({ id }, index) => ({
         id: `assignment-${index}`,
         workItemId: "first",
         specialistId: id,
-        repositoryAccessCeiling: "read",
+        repositoryAccessCeiling: "read" as const,
         objective: "Assess the existing wording",
         deliverable: "Evidence-linked findings",
         dependsOn: [],
-      }))
-    );
+      }));
+      return revision
+        ? assignments
+        : [...assignments, { ...assignments[0], id: "extra-read" }];
+    });
+
     const { handoff, assignmentPlanResult, decision, workItems } =
       await planExecutionItems(true, 1, [], "README.md", {
         assignmentAgent,
@@ -2727,6 +2780,15 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       assignmentPlanResult?.status !== "prepared"
     )
       throw new Error(JSON.stringify(assignmentPlanResult));
+    expect(assignmentAgent).toHaveBeenCalledTimes(2);
+    expect(assignmentAgent.mock.calls[1][0].revision).toMatchObject({
+      previousProposal: expect.arrayContaining([
+        expect.objectContaining({ id: "extra-read" }),
+      ]),
+      reason: expect.stringContaining(
+        "requires 2 executions and only 1 remain"
+      ),
+    });
     const { plan } = assignmentPlanResult;
     const approval = governance.getApprovedDecision(handoff.decision.id);
     const preparedContext = withGovernanceLedger((ledger) =>
@@ -3028,7 +3090,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         assignmentIntegration: integrates,
         ...(mode === "read-integrated" && {
           onlySelectedWorkItems: true,
-          ceoEvaluation: { agent: proposeCompletion },
+          ceoEvaluation: { agent: evaluateLifecycle },
           resultReview: {
             sharePaths: ["README.md"],
             agent: satisfyWithSuppliedEvidence,
@@ -3104,7 +3166,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       if (mode === "read-integrated")
         expect(ceoEvaluation).toMatchObject({
           status: "evaluated",
-          action: "complete",
+          readiness: "ready-for-review",
           reviewDigest: governanceRecords.governanceDigest(resultReview),
         });
       expect(specialistCalls).toHaveLength(shares ? 2 : 1);
@@ -3415,13 +3477,15 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         timeoutMs: 15_000,
       };
       const prompts: string[] = [];
+      const executions = mode === "budget" ? 1 : mode === "inspection" ? 4 : 2;
       const {
         assignmentPlanResult,
         assignmentExecutionResult,
         handoff,
         workItemResults,
         finalResult,
-      } = await planExecutionItems(true, mode === "budget" ? 1 : 2, [], path, {
+      } = await planExecutionItems(true, executions, [], path, {
+        ...(mode === "inspection" && { policyMaxExecutions: 4 }),
         codexMode: true,
         assignmentIntegration: mode === "write-completed",
         directoryScope: true,
@@ -3599,6 +3663,17 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         },
       });
       if (mode === "deadline") vi.mocked(Date.now).mockRestore();
+      if (mode === "budget") {
+        expect(assignmentPlanResult).toMatchObject({
+          status: "denied",
+          failure: "proposal",
+          reason: expect.stringContaining("Write costs two"),
+        });
+        expect(assignmentExecutionResult).toBeUndefined();
+        expect(prompts).toHaveLength(0);
+        return;
+      }
+
       if (
         handoff?.status !== "completed" ||
         assignmentPlanResult?.status !== "prepared"
@@ -3646,7 +3721,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       }
       const failures = {
         outside: "validation",
-        budget: "budget",
         blocked: "planning-blocked",
         "invalid-scope": "validation",
         forbidden: "validation",
@@ -3674,13 +3748,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       };
       const failure = failures[mode];
       expect(prompts).toHaveLength(
-        mode === "budget"
-          ? 0
-          : mode === "round-limit"
-            ? 4
-            : mode === "inspection"
-              ? 2
-              : 1
+        mode === "round-limit" ? 4 : mode === "inspection" ? 2 : 1
       );
       expect(readFileSync(join(root, path), "utf8")).toBe("Original content\n");
       if (failure) {
@@ -4075,7 +4143,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         workItems,
         assignmentPlanResult,
         assignmentExecutionResult,
-      } = await planExecutionItems(true, 1, [], "README.md", {
+      } = await planExecutionItems(true, 6, [], "README.md", {
+        policyMaxExecutions: 6,
         assignmentAgent,
         specialistCount: 2,
         codexMode: true,
@@ -4173,12 +4242,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           assignmentId: permit.assignmentId,
         })
       ).toThrow("duplicate");
-      expect(() =>
-        governance.reserveAssignmentExecution(handoff, {
-          ...readRequest,
-          assignmentId: prepared.plan.assignments[1].id,
-        })
-      ).toThrow("budget");
       expect(() =>
         governance.claimAssignmentExecution(handoff, {
           ...permit,

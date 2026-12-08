@@ -12,7 +12,10 @@ import {
   ceoEvaluationInputSchema,
   type CeoEvaluationInput,
 } from "../data-flow/input.js";
-import { ceoJudgmentSchema, type CeoEvaluation } from "../data-flow/output.js";
+import {
+  ceoLifecycleAssessmentSchema,
+  type CeoEvaluation,
+} from "../data-flow/output.js";
 import type {
   CeoEvaluationAgent,
   CeoEvaluationContext,
@@ -72,15 +75,6 @@ export async function runCeoEvaluation(
       "Result Review sources or sharing authority could not be verified."
     );
   }
-  if (
-    !resultReview.findings.length &&
-    !resultReview.observations?.length &&
-    !resultReview.sources.some(({ digest }) => digest)
-  )
-    return blocked(
-      "insufficient-review",
-      "Result Review contains no usable judgment evidence."
-    );
   if (Buffer.byteLength(JSON.stringify(context), "utf8") > 128 * 1024)
     return blocked(
       "context-limit",
@@ -106,15 +100,24 @@ export async function runCeoEvaluation(
     clearTimeout(timer);
   }
   try {
-    const judgment = ceoJudgmentSchema.parse(
+    const evaluation = ceoLifecycleAssessmentSchema.parse(
       typeof result === "string" ? JSON.parse(result) : result
     );
-    validateCeoEvaluation(judgment, context);
-    return { ...judgment, status: "evaluated", planId, reviewDigest };
+    validateCeoEvaluation(evaluation, context);
+    return {
+      ...evaluation,
+      limitations: [
+        ...new Set([...context.limitations, ...evaluation.limitations]),
+      ],
+      status: "evaluated",
+      contextDigest: governanceDigest(context),
+      planId,
+      reviewDigest,
+    };
   } catch {
     return blocked(
       "invalid-evaluation",
-      "CEO action, targets or evidence did not validate."
+      "CEO lifecycle assessment or its evidence did not validate."
     );
   }
 }

@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { executionAssignmentsSchema } from "@/contracts/management/execution-assignment.js";
+import {
+  executionAssignmentsSchema,
+  type ExecutionAssignment,
+} from "@/contracts/management/execution-assignment.js";
 import type { getAssignmentPlanContext } from "@/application/governance/index.js";
 import type { WorkItem } from "@/contracts/management/work-item.js";
 
@@ -7,6 +10,7 @@ export type AssignmentPlanningContext = ReturnType<
   typeof getAssignmentPlanContext
 > & {
   workItems: WorkItem[];
+  revision?: { previousProposal: ExecutionAssignment[]; reason: string };
   repositoryAccessGuidance: { read: string; write: string };
 };
 

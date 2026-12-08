@@ -1,7 +1,10 @@
 import { buildExecutiveReport } from "@/application/management/reporting/executive-report/index.js";
 import type { PhaseBNodeInput, PhaseBNodeOutput } from "../../../data-flow.js";
 
-export function createBuildExecutiveReportNode(sharePaths?: readonly string[]) {
+export function createBuildExecutiveReportNode(
+  sharePaths?: readonly string[],
+  finalReview = false
+) {
   const paths = sharePaths?.slice();
   return ({
     handoff,
@@ -15,14 +18,19 @@ export function createBuildExecutiveReportNode(sharePaths?: readonly string[]) {
       !ceoEvaluation
     )
       return {};
+    const input = {
+      handoff,
+      planId: assignmentPlanResult.plan.id,
+      resultReview,
+      sharePaths: paths,
+    };
+    const executiveReport = buildExecutiveReport({ ...input, ceoEvaluation });
     return {
-      executiveReport: buildExecutiveReport({
-        handoff,
-        planId: assignmentPlanResult.plan.id,
-        resultReview,
-        ceoEvaluation,
-        sharePaths: paths,
-      }),
+      executiveReport,
+      ...(finalReview &&
+        executiveReport.status === "reported" && {
+          finalReviewInput: { ...input, report: executiveReport },
+        }),
     };
   };
 }

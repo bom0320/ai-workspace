@@ -35,6 +35,9 @@ vi.mock("@/application/governance/index.js", async () => ({
   executionDelegationSchema: (
     await import("@/application/governance/approval/execution-delegation/model/execution-delegation.js")
   ).executionDelegationSchema,
+  finalReviewActionSchema: (
+    await import("@/application/governance/approval/final-review/model/final-review.js")
+  ).finalReviewActionSchema,
   finalResultSchema: (
     await import("@/application/governance/records/final-results/model/final-result-record.js")
   ).finalResultSchema,
@@ -722,5 +725,11 @@ it("requires Result Review to enable CEO Evaluation", () => {
 it("requires CEO Evaluation when Executive Reporting is enabled", () => {
   expect(() => createPhaseBGraph({ executiveReporting: true })).toThrow(
     "Executive Reporting requires CEO Evaluation."
+  );
+});
+
+it("requires Executive Reporting when Human Final Review is enabled", () => {
+  expect(() => createPhaseBGraph({ finalReview: true })).toThrow(
+    "Human Final Review requires Executive Reporting."
   );
 });

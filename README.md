@@ -185,6 +185,13 @@ Result Review가 활성화된 Phase B에서 `ceoEvaluation: true`를 설정하�
 보고서는 추가 모델 호출 없이 생성하며, 실패 기록과 확인할 수 없는 근거도 구분합니다.
 [Executive Reporting 계약](docs/workflow-architecture.md#phase-b-executive-reporting)
 
+### Human Final Review
+
+Executive Reporting을 활성화한 Phase B에서 `finalReview: { confirm }`을 설정하면 검증된 보고서와
+산출물을 표시하고 Human 결정을 기다립니다. 구성 시 `configurable.thread_id`를 지정하고 동일 Graph와
+스레드에서 `Command({ resume: action })`으로 선택을 전달합니다. 현재 대상과 선택을 결합한 일회용
+터미널 확인을 거쳐 결과를 Ledger에 기록합니다. [Human Final Review](docs/workflow-architecture.md#phase-b-human-final-review)
+
 ## TaskContract 예시
 
 ```json

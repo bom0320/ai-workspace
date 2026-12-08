@@ -1,3 +1,7 @@
+import {
+  prepareFinalReviewConfirmation,
+  finalizeFinalReview,
+} from "@/application/governance/approval/final-review/flow/final-review.js";
 import { buildExecutiveReport } from "@/application/management/reporting/executive-report/index.js";
 import {
   runCeoEvaluation,
@@ -1724,6 +1728,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       resultReview,
       ceoEvaluation,
       executiveReporting,
+      finalChoice,
       onlySelectedWorkItems = false,
       specialistCount = 1,
       selectedIds = ["first"],
@@ -1745,6 +1750,14 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       resultReview?: PhaseBGraphOptions["resultReview"];
       ceoEvaluation?: PhaseBGraphOptions["ceoEvaluation"];
       executiveReporting?: boolean;
+      finalChoice?:
+        | "accept"
+        | "reject"
+        | "defer"
+        | "missing"
+        | "forged"
+        | "wrong-binding"
+        | "tampered";
       onlySelectedWorkItems?: boolean;
     } = {}
   ) {
@@ -1881,11 +1894,36 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     let reviewOutput;
     let ceoOutput;
     let executiveReport;
+    let finalReviewResult;
     if (withDelegation) {
       if (handoff?.status !== "completed")
         throw new Error(JSON.stringify(handoff));
       beforePhaseB?.(review.proposal.direction.text);
-      const state = await createPhaseBGraph({
+      let restorePatch: (() => void) | undefined;
+      const confirm = vi.fn(
+        (request: governance.FinalReviewConfirmationRequest) => {
+          if (finalChoice === "forged") return { token: "forged" };
+          const receipt = confirmHumanAction(request.binding, "Final Review");
+          if (finalChoice === "tampered") {
+            const stored = withGovernanceLedger((ledger) =>
+              Object.values(ledger.repositories)
+                .flatMap((entry) => entry.finalResults ?? [])
+                .find(({ result }) => result.planId === request.review.planId)
+            );
+            if (stored?.result.status !== "write-integrated")
+              throw new Error("Missing write artifact");
+            const path = join(
+              stored.result.artifacts.directory,
+              "changes.patch"
+            );
+            const bytes = readFileSync(path);
+            restorePatch = () => writeFileSync(path, bytes);
+            writeFileSync(path, "changed after confirmation");
+          }
+          return receipt;
+        }
+      );
+      const graph = createPhaseBGraph({
         workDecomposition: { agent },
         ...(assignmentAgent && {
           assignmentPlanning: assignmentAgent,
@@ -1896,7 +1934,92 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         resultReview,
         ceoEvaluation,
         executiveReporting,
-      }).invoke({ handoff });
+        ...(finalChoice && {
+          finalReview: finalChoice === "missing" ? true : { confirm },
+        }),
+      });
+      const config = { configurable: { thread_id: "final-review-test" } };
+      let state = await graph.invoke(
+        { handoff },
+        finalChoice ? config : undefined
+      );
+      if (finalChoice) {
+        const presentation = state.finalReview;
+        const reviewInput = state.finalReviewInput;
+        if (!presentation || !reviewInput)
+          throw new Error(JSON.stringify(state.finalReviewResult));
+        expect(
+          (await graph.getState(config)).tasks.some(
+            (task) => task.interrupts.length > 0
+          )
+        ).toBe(true);
+        expect(confirm).not.toHaveBeenCalled();
+        if (
+          presentation.report.facts.finalResult?.status === "write-integrated"
+        )
+          expect(presentation.patch).toContain("diff --git");
+        else expect(presentation.patch).toBeUndefined();
+        const { id: reviewId, binding } = presentation.review;
+        const action = {
+          action:
+            finalChoice === "reject" || finalChoice === "defer"
+              ? finalChoice
+              : "accept",
+          reviewId,
+          binding: finalChoice === "wrong-binding" ? "0".repeat(64) : binding,
+        };
+        expect(() =>
+          prepareFinalReviewConfirmation(
+            {
+              ...reviewInput,
+              report: {
+                ...reviewInput.report,
+                limitations: ["Changed report"],
+              },
+            },
+            action
+          )
+        ).toThrow();
+        expect(() =>
+          prepareFinalReviewConfirmation(
+            {
+              ...reviewInput,
+              planId: "0".repeat(64),
+            },
+            action
+          )
+        ).toThrow();
+        expect(() =>
+          prepareFinalReviewConfirmation(
+            { ...reviewInput, sharePaths: [] },
+            action
+          )
+        ).toThrow();
+        try {
+          state = await graph.invoke(new Command({ resume: action }), config);
+        } finally {
+          restorePatch?.();
+        }
+        expect(confirm).toHaveBeenCalledTimes(
+          finalChoice === "missing" || finalChoice === "wrong-binding" ? 0 : 1
+        );
+        const resolution = state.finalReviewResult;
+        if (resolution && "record" in resolution) {
+          expect(finalizeFinalReview(reviewInput, action).status).toBe(
+            "denied"
+          );
+          await graph
+            .invoke(new Command({ resume: action }), config)
+            .catch(() => undefined);
+          expect(confirm).toHaveBeenCalledTimes(1);
+          const stored = withGovernanceLedger((ledger) =>
+            Object.values(ledger.repositories)
+              .flatMap((entry) => entry.finalReviews ?? [])
+              .filter(({ id }) => id === reviewId)
+          );
+          expect(stored).toEqual([resolution.record]);
+        }
+      }
       expect(state.handoffResult?.status).toBe("accepted");
       if (state.workDecompositionResult?.status !== "proposed")
         throw new Error(JSON.stringify(state.workDecompositionResult));
@@ -1908,6 +2031,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       reviewOutput = state.resultReview;
       ceoOutput = state.ceoEvaluation;
       executiveReport = state.executiveReport;
+      finalReviewResult = state.finalReviewResult;
     } else {
       // Seed a historical decomposition to test handoff and reservation rejection.
       registerWorkDecomposition({
@@ -1924,6 +2048,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       resultReview: reviewOutput,
       ceoEvaluation: ceoOutput,
       executiveReport,
+      finalReviewResult,
       handoff,
       decision,
       workItems,
@@ -2001,6 +2126,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
 
   it.each([
     "completed",
+    "completed:tampered",
     "dependency-pending",
     "scope-failure",
     "read-to-write",
@@ -2009,7 +2135,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "within-write",
   ] as const)(
     "runs a multi-Specialist two-Work-Item workflow through final integration (%s)",
-    async (mode) => {
+    async (scenario) => {
+      const mode = scenario === "completed:tampered" ? "completed" : scenario;
+
       const within = mode === "within-write";
       const derived =
         within || mode === "write-to-write" || mode === "write-to-read";
@@ -2142,6 +2270,12 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           ...((mode === "completed" || mode === "scope-failure") && {
             ceoEvaluation: { agent: ceoAgent },
             executiveReporting: true,
+            finalChoice:
+              mode === "completed"
+                ? scenario === "completed:tampered"
+                  ? "tampered"
+                  : "accept"
+                : "accept",
           }),
           ...(["completed", "dependency-pending", "scope-failure"].includes(
             mode
@@ -2504,6 +2638,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           } finally {
             writeFileSync(patch, original);
           }
+          expect(output.finalReviewResult).toMatchObject({
+            status: scenario === "completed:tampered" ? "denied" : "accepted",
+          });
           const unused = vi.fn<CeoEvaluationAgent>();
           await expect(
             runCeoEvaluation(
@@ -2544,6 +2681,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             readiness: "not-ready",
           });
         else expect(output.ceoEvaluation).toBeUndefined();
+        if (mode === "scope-failure")
+          expect(output.finalReviewResult).toMatchObject({
+            status: "accepted",
+          });
         if (mode === "scope-failure")
           expect(output.executiveReport).toMatchObject({
             status: "reported",
@@ -2841,6 +2982,19 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           ).resolves.toMatchObject({ status: "blocked", failure: "artifact" });
           expect(unusedCeo).not.toHaveBeenCalled();
 
+          expect(() =>
+            withGovernanceLedger((ledger, save) => {
+              const { entry } = resolveRecordedAssignmentPlan(
+                ledger,
+                handoff,
+                plan.id
+              );
+              delete entry.finalResults;
+              save();
+            })
+          ).toThrow("Invalid Final Review record");
+
+          // Simulate a historical Ledger predating both records.
           withGovernanceLedger((ledger, save) => {
             const { entry } = resolveRecordedAssignmentPlan(
               ledger,
@@ -2848,6 +3002,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               plan.id
             );
             delete entry.finalResults;
+            delete entry.finalReviews;
             save();
           });
           await expect(
@@ -3187,6 +3342,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
   it.each([
     "read",
     "read-integrated",
+    "read-integrated:reject",
+    "read-integrated:defer",
+    "read-integrated:missing",
+    "read-integrated:forged",
+    "read-integrated:wrong-binding",
     "read-cross-item",
     "bad-evidence",
     "drift",
@@ -3195,7 +3355,13 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "save-failure",
   ] as const)(
     "runs a requested Phase B Specialist read with %s",
-    async (mode) => {
+    async (scenario) => {
+      const [base, action] = scenario.split(":");
+      const mode = (base ?? scenario) as
+        Exclude<typeof scenario, `${string}:${string}`> | "read-integrated";
+      const finalChoice = action as
+        "reject" | "defer" | "missing" | "forged" | "wrong-binding" | undefined;
+
       const cross = mode === "read-cross-item";
       const integrates = mode === "read-integrated" || cross;
       const shares = mode === "read" || cross;
@@ -3211,6 +3377,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         resultReview,
         ceoEvaluation,
         executiveReport,
+        finalReviewResult,
       } = await planExecutionItems(true, 2, [], "README.md", {
         codexMode: true,
         assignmentIntegration: integrates,
@@ -3218,6 +3385,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           onlySelectedWorkItems: true,
           ceoEvaluation: { agent: evaluateLifecycle },
           executiveReporting: true,
+          finalChoice: finalChoice ?? "accept",
           resultReview: {
             sharePaths: ["README.md"],
             agent: satisfyWithSuppliedEvidence,
@@ -3307,6 +3475,17 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             },
           },
         });
+      if (mode === "read-integrated")
+        expect(finalReviewResult?.status).toBe(
+          {
+            accept: "accepted",
+            reject: "rejected",
+            defer: "deferred",
+            missing: "confirmation-required",
+            forged: "denied",
+            "wrong-binding": "denied",
+          }[finalChoice ?? "accept"]
+        );
       expect(specialistCalls).toHaveLength(shares ? 2 : 1);
       if (shares) {
         const context = JSON.parse(

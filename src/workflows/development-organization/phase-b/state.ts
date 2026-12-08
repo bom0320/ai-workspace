@@ -1,3 +1,9 @@
+import type {
+  FinalReviewInput,
+  FinalReviewResult,
+  FinalReviewConfirmationRequest,
+} from "@/application/governance/index.js";
+import { finalReviewActionSchema } from "@/application/governance/index.js";
 import type { ExecutiveReport } from "@/application/management/reporting/executive-report/index.js";
 import { ceoEvaluationSchema } from "@/application/management/evaluation/ceo-evaluation/index.js";
 import { resultReviewSchema } from "@/application/management/evaluation/result-review/index.js";
@@ -30,6 +36,12 @@ export const phaseBState = new StateSchema({
   assignmentPlanResult: z.custom<AssignmentPlanningOutput>().optional(),
   workDecompositionResult: workDecompositionResultSchema.optional(),
   workItemResults: z.array(z.custom<AssignmentIntegrationOutput>()).optional(),
+  finalReviewInput: z.custom<FinalReviewInput>().optional(),
+  finalReview: z
+    .custom<Omit<FinalReviewConfirmationRequest, "action" | "binding">>()
+    .optional(),
+  finalReviewAction: finalReviewActionSchema.optional(),
+  finalReviewResult: z.custom<FinalReviewResult>().optional(),
   executiveReport: z.custom<ExecutiveReport>().optional(),
   ceoEvaluation: ceoEvaluationSchema.optional(),
   resultReview: resultReviewSchema.optional(),

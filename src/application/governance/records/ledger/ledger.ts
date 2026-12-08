@@ -1,3 +1,8 @@
+import {
+  finalReviewSchema,
+  finalReviewBinding,
+  finalActionBinding,
+} from "../../approval/final-review/model/final-review.js";
 import { finalResultRecordSchema } from "../final-results/model/final-result-record.js";
 import { hasValidFinalResultRecord } from "../final-results/model/final-result-provenance.js";
 import { workItemIntegrationRecordSchema } from "../work-items/model/work-item-integration.js";
@@ -72,6 +77,7 @@ export const governanceLedgerSchema = z
             .array(executionDecompositionSchema)
             .optional(),
           assignmentPlans: z.array(assignmentPlanSchema).optional(),
+          finalReviews: z.array(finalReviewSchema).optional(),
           finalResults: z.array(finalResultRecordSchema).optional(),
           workItemIntegrations: z
             .array(workItemIntegrationRecordSchema)
@@ -105,6 +111,7 @@ export const governanceLedgerSchema = z
     const delegationIds = new Set<string>();
     const executionApprovalIds = new Set<string>();
     const staffingConfirmationIds = new Set<string>();
+    const finalConfirmationIds = new Set<string>();
     const directionConfirmationCounts = new Map<string, number>();
     for (const entry of Object.values(ledger.repositories)) {
       for (const { approval } of [...entry.systems, ...entry.delegations])
@@ -150,6 +157,63 @@ export const governanceLedgerSchema = z
             message: "Invalid Assignment Plan binding.",
           });
         planIds.add(id);
+      }
+      const finalReviewIds = new Set<string>();
+      for (const {
+        id,
+        binding,
+        resolution,
+        ...subject
+      } of entry.finalReviews ?? []) {
+        const plan = entry.assignmentPlans?.find(
+          ({ id }) => id === subject.planId
+        );
+        const decomposition = entry.executionDecompositions?.find(
+          ({ binding }) => binding === plan?.decompositionBinding
+        );
+        const delegation = entry.executionDelegations?.find(
+          ({ id }) => id === subject.delegationId
+        );
+        const final = entry.finalResults?.find(
+          ({ digest }) => digest === subject.finalResultDigest
+        );
+        const action =
+          resolution &&
+          (
+            {
+              accepted: "accept",
+              rejected: "reject",
+              deferred: "defer",
+            } as const
+          )[resolution.status];
+        if (
+          finalReviewIds.has(id) ||
+          id !== binding ||
+          finalReviewBinding(subject) !== binding ||
+          !plan ||
+          decomposition?.approvedDecisionId !== subject.decisionId ||
+          delegation?.approvedDecisionId !== subject.decisionId ||
+          (subject.finalResultDigest &&
+            (!final ||
+              final.result.planId !== plan.id ||
+              final.delegationId !== delegation.id)) ||
+          (resolution &&
+            action &&
+            (finalConfirmationIds.has(resolution.confirmation.id) ||
+              staffingConfirmationIds.has(resolution.confirmation.id) ||
+              directionConfirmationCounts.has(resolution.confirmation.id) ||
+              resolution.confirmation.uid !== process.getuid?.() ||
+              Date.parse(resolution.confirmation.confirmedAt) >
+                Date.parse(resolution.resolvedAt) ||
+              resolution.confirmationBinding !==
+                finalActionBinding({ reviewId: id, binding, action })))
+        )
+          context.addIssue({
+            code: "custom",
+            message: "Invalid Final Review record or confirmation binding.",
+          });
+        finalReviewIds.add(id);
+        if (resolution) finalConfirmationIds.add(resolution.confirmation.id);
       }
       const assignmentKeys = new Set<string>();
       const workItemPlans = new Map<string, string>();

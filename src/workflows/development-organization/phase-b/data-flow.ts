@@ -3,7 +3,21 @@ import type { PhaseBState } from "./state.js";
 export const phaseBDataFlow = {
   "run-work-decomposition": {
     input: ["handoff"],
-    output: ["handoffResult", "workDecompositionResult"],
+    output: [
+      "handoffResult",
+      "workDecompositionResult",
+      "assignmentPlanResult",
+      "assignmentExecutionResult",
+      "workItemResults",
+      "finalResult",
+      "resultReview",
+      "ceoEvaluation",
+      "executiveReport",
+      "finalReviewInput",
+      "finalReview",
+      "finalReviewAction",
+      "finalReviewResult",
+    ],
   },
   "plan-assignments": {
     input: ["handoff", "handoffResult", "workDecompositionResult"],
@@ -23,7 +37,19 @@ export const phaseBDataFlow = {
   },
   "build-executive-report": {
     input: ["handoff", "assignmentPlanResult", "resultReview", "ceoEvaluation"],
-    output: ["executiveReport"],
+    output: ["executiveReport", "finalReviewInput"],
+  },
+  "prepare-final-review": {
+    input: ["finalReviewInput"],
+    output: ["finalReview", "finalReviewResult"],
+  },
+  "human-final-review": {
+    input: ["finalReview"],
+    output: ["finalReviewAction", "finalReviewResult"],
+  },
+  "finalize-final-review": {
+    input: ["finalReviewInput", "finalReviewAction"],
+    output: ["finalReviewResult"],
   },
   "run-result-review": {
     input: [

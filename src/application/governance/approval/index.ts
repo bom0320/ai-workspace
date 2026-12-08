@@ -56,3 +56,14 @@ export {
   type ExecutionDelegation,
   type ExecutionDelegationRequest,
 } from "./execution-delegation/model/execution-delegation.js";
+export {
+  finalReviewActionSchema,
+  finalReviewSchema,
+  type FinalReview,
+  type FinalAcceptanceRecord,
+} from "./final-review/model/final-review.js";
+export type {
+  FinalReviewInput,
+  FinalReviewResult,
+  FinalReviewConfirmationRequest,
+} from "./final-review/flow/final-review.js";

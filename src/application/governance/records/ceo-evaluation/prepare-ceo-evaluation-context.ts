@@ -1,3 +1,4 @@
+import type { GovernanceLedger } from "../ledger/ledger.js";
 import { buildCeoLifecycleSources } from "./build-ceo-lifecycle-sources.js";
 import { assignmentExecutionBudget } from "../assignment-plans/prepare-assignment-context.js";
 import type {
@@ -31,15 +32,19 @@ export function prepareCeoEvaluationContext(
 
 export function prepareExecutiveReportContext(
   input: CeoEvaluationInput,
-  recover: boolean
+  recover: boolean,
+  ledger?: GovernanceLedger
 ) {
   try {
-    return { ...resolveLifecycle(input, true), reviewIssue: undefined };
+    return {
+      ...resolveLifecycle(input, true, false, ledger),
+      reviewIssue: undefined,
+    };
   } catch (error) {
     if (!recover) throw error;
     const issue =
       error instanceof CeoEvaluationContextError ? error.failure : "source";
-    const reduced = resolveLifecycle(input, true, true);
+    const reduced = resolveLifecycle(input, true, true, ledger);
     return { ...reduced, reviewIssue: issue };
   }
 }
@@ -47,9 +52,10 @@ export function prepareExecutiveReportContext(
 function resolveLifecycle(
   input: CeoEvaluationInput,
   reporting = false,
-  omitReview = false
+  omitReview = false,
+  currentLedger?: GovernanceLedger
 ) {
-  return withGovernanceLedger((ledger) => {
+  const resolve = (ledger: GovernanceLedger) => {
     const { handoff, planId } = input;
     const resultReview: CeoEvaluationInput["resultReview"] = omitReview
       ? {
@@ -479,5 +485,6 @@ function resolveLifecycle(
       finalSummary,
       finalArtifactIssue,
     };
-  });
+  };
+  return currentLedger ? resolve(currentLedger) : withGovernanceLedger(resolve);
 }

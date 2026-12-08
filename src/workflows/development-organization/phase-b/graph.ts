@@ -1,3 +1,9 @@
+import { prepareFinalReviewNode } from "./features/governance/nodes/final-review/prepare-final-review.js";
+import { humanFinalReview } from "./features/governance/nodes/final-review/human-final-review.js";
+import {
+  createFinalizeFinalReviewNode,
+  type ConfirmFinalReview,
+} from "./features/governance/nodes/final-review/finalize-final-review.js";
 import { createBuildExecutiveReportNode } from "./features/reporting/nodes/build-executive-report.js";
 import type { CeoEvaluationAgent } from "@/application/management/evaluation/ceo-evaluation/index.js";
 import { createRunCeoEvaluationNode } from "./features/evaluation/nodes/run-ceo-evaluation.js";
@@ -6,7 +12,7 @@ import {
   type ResultReviewAgent,
 } from "@/application/management/evaluation/result-review/index.js";
 import { createRunResultReviewNode } from "./features/evaluation/nodes/run-result-review.js";
-import { END, START, StateGraph } from "@langchain/langgraph";
+import { END, START, StateGraph, MemorySaver } from "@langchain/langgraph";
 import { z } from "zod";
 import type { RunWorkDecompositionOptions } from "@/application/management/work-decomposition/index.js";
 import type { AssignmentPlanAgent } from "@/application/management/allocation/execution-assignment/index.js";
@@ -50,6 +56,16 @@ const phaseBGraphOptionsSchema = z.strictObject({
     ])
     .optional(),
   executiveReporting: z.boolean().optional(),
+  finalReview: z
+    .union([
+      z.literal(true),
+      z.strictObject({
+        confirm: z
+          .custom<ConfirmFinalReview>((value) => typeof value === "function")
+          .optional(),
+      }),
+    ])
+    .optional(),
   assignmentIntegration: z.boolean().optional(),
   workItemIntegration: z.boolean().optional(),
   assignmentPlanning: z
@@ -82,6 +98,7 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
     resultReview,
     ceoEvaluation,
     executiveReporting,
+    finalReview,
   } = parsed.data;
 
   if (assignmentExecution && !assignmentPlanning)
@@ -101,6 +118,9 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
 
   if (executiveReporting && !ceoEvaluation)
     throw new Error("Executive Reporting requires CEO Evaluation.");
+
+  if (finalReview && !executiveReporting)
+    throw new Error("Human Final Review requires Executive Reporting.");
 
   const afterResults = resultReview ? "run-result-review" : END;
   return new StateGraph({ state: phaseBState, input: phaseBInput })
@@ -126,7 +146,16 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
     .addNode(
       "build-executive-report",
       createBuildExecutiveReportNode(
-        typeof resultReview === "object" ? resultReview.sharePaths : undefined
+        typeof resultReview === "object" ? resultReview.sharePaths : undefined,
+        !!finalReview
+      )
+    )
+    .addNode("prepare-final-review", prepareFinalReviewNode)
+    .addNode("human-final-review", humanFinalReview)
+    .addNode(
+      "finalize-final-review",
+      createFinalizeFinalReviewNode(
+        typeof finalReview === "object" ? finalReview.confirm : undefined
       )
     )
     .addEdge(START, "run-work-decomposition")
@@ -189,7 +218,28 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
           : END,
       ["build-executive-report", END]
     )
-    .addEdge("build-executive-report", END)
-    .compile()
+    .addConditionalEdges(
+      "build-executive-report",
+      () => (finalReview ? "prepare-final-review" : END),
+      ["prepare-final-review", END]
+    )
+    .addConditionalEdges(
+      "prepare-final-review",
+      (state) =>
+        state.finalReview && !state.finalReviewResult
+          ? "human-final-review"
+          : END,
+      ["human-final-review", END]
+    )
+    .addConditionalEdges(
+      "human-final-review",
+      (state) =>
+        state.finalReviewAction && !state.finalReviewResult
+          ? "finalize-final-review"
+          : END,
+      ["finalize-final-review", END]
+    )
+    .addEdge("finalize-final-review", END)
+    .compile(finalReview ? { checkpointer: new MemorySaver() } : undefined)
     .withConfig({ recursionLimit: Number.MAX_SAFE_INTEGER });
 }

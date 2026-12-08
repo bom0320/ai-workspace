@@ -81,7 +81,7 @@ Organization은 Domain 검증을 Graph의 조건문으로 다시 구현하지 �
 | 명시적 생략 | 실행하지 않은 이유와 후속 진행 가능 여부를 구분. 현재 Stage 4의 단일 비교는 skipped / insufficient-decisions이며 실행 성공과는 다름. 다른 생략 계약은 후속 검토 |
 
 Phase A 승인 대기·거부·Escalation·실패는 Phase B 진입 조건을 충족하지 않는다.
-Phase B의 `Complete`라는 CEO 판단 역시 Harness의 검증과 Human Change Review / Delivery를 대신하지 않는다.
+Phase B의 CEO Lifecycle Evaluation은 인계 준비 상태를 평가한다. 최종 수용 판단은 Human Final Review에서 기록하며, 변경 반영 권한은 Governed Delivery에서 별도로 다룬다.
 
 ## 3. Phase별 책임
 
@@ -187,7 +187,8 @@ PhaseBHandoff
   → integrate-work-items
   → run-result-review (옵션)
   → run-ceo-evaluation (옵션)
-  → build-executive-report (옵션) → END
+  → build-executive-report (옵션)
+  → prepare-final-review → human-final-review → finalize-final-review (옵션) → END
 ```
 
 기본 Graph는 Work Decomposition까지 실행한다. 분해 제안이 성공하고 배정 계획이 활성화되면
@@ -203,7 +204,7 @@ Dependency Resolution, 선행 결과 공유, ExecutionBase는 [Execution 내부 
 
 ```text
 Execution / Integration → Result Review → CEO Lifecycle Evaluation
-  → Executive Report → Human Final Review & Delivery (마지막 두 단계는 후속 범위)
+  → Executive Report → Human Final Review → Governed Delivery (후속 범위)
 ```
 
 #### Phase B Result Review
@@ -283,6 +284,25 @@ Digest와 검증된 최종 통합 기록의 Digest, Snapshot 커밋, Work Item �
 Fingerprint를 연결한다. 변경 경로는 기존 공유 범위에 속하는 항목만 제공한다. 평가가 차단된 경우에도
 독립적으로 검증할 수 있는 사실과 차단 원인을 담고, 검증 실패한 근거는 제외한다. 현재 공유 권한이
 확인되지 않으면 보고서를 차단한다. 결과는 `executiveReport` State로 반환하며 승인이나 Delivery 권한을 발급하지 않는다.
+
+#### Phase B Human Final Review
+
+`finalReview: true` 또는 `finalReview: { confirm }`은 Executive Reporting을 요구한다.
+같은 Graph 인스턴스와 `configurable.thread_id`에서 검토 중단을 재개한다.
+
+1. `prepare-final-review`가 보고서 전체 Digest를 승인된 Plan 및 검증된 최종 결과 기록과 결합한다.
+   변경이 있는 경우 공유 범위에서 검증 가능한 전체 Patch를 준비한다.
+2. `human-final-review`가 보고서·Patch·Review 바인딩을 제공하고 Accept, Reject, Defer 선택을 받는다.
+3. `finalize-final-review`가 Ledger Lock 밖에서 선택에 대한 일회용 Human Confirmation을 받은 뒤,
+   현재 보고서·공유 권한·산출물과 바인딩을 재검증하고 판단을 기록한다.
+
+Read-only 결과와 신뢰할 수 있는 미완료 보고서도 검토할 수 있다. 미완료 보고서의 수용은 정상 인계 준비 상태나
+Delivery 권한을 바꾸지 않는다. Defer로 현재 실행은 종료된다. 체크포인트는 프로세스 내에 유지되며 재시작 복구는
+제공 범위에 포함되지 않는다.
+
+터미널 호스트는 Interrupt의 검토 자료를 `collectFinalReviewAction()`에 전달하고, 선택이 있으면
+`Command({ resume: action })`으로 재개할 수 있다. Graph의 `confirm` 옵션에는
+`confirmFinalReviewAtTerminal()`을 연결한다. 최종 판단은 `finalReviewResult`에 반환된다.
 
 #### CEO Work Decomposition
 

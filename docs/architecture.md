@@ -161,6 +161,12 @@ Governance가 기존 Lifecycle 조회·출처·공유 검증을 재사용하고,
 보고서는 검증된 사실과 기존 검토·평가를 구분하며, 검토할 산출물을 Digest 및 Snapshot으로 식별한다.
 [Executive Reporting 계약](workflow-architecture.md#phase-b-executive-reporting)
 
+#### Phase B Human Final Review
+
+Governance의 `approval/final-review/`는 보고서, 승인된 Plan, 최종 결과 기록 및 Human 선택을 검증해
+Ledger에 최종 판단을 기록한다. Workflow는 Interruption과 현행 Human Confirmation 호출을 소유하며,
+터미널 Receipt는 State에 저장하지 않는다. 수용 결과는 후속 Delivery 검토의 입력으로 사용된다.
+
 #### 승인 Snapshot과 선행 변경을 반영한 실행 기준
 
 승인 Snapshot C0는 Ledger와 Plan의 승인 기준이다. Governance가 검증된 선행 Write의 Patch를

@@ -15,11 +15,25 @@ export function createRunWorkDecompositionNode(
   }: PhaseBNodeInput<"run-work-decomposition">): Promise<
     PhaseBNodeOutput<"run-work-decomposition">
   > => {
+    const reset = {
+      assignmentPlanResult: undefined,
+      assignmentExecutionResult: undefined,
+      workItemResults: undefined,
+      finalResult: undefined,
+      resultReview: undefined,
+      ceoEvaluation: undefined,
+      executiveReport: undefined,
+      finalReviewInput: undefined,
+      finalReview: undefined,
+      finalReviewAction: undefined,
+      finalReviewResult: undefined,
+    };
     let approved: ReturnType<typeof verifyPhaseBHandoff>;
     try {
       approved = verifyPhaseBHandoff(phaseBHandoffSchema.parse(handoff));
     } catch {
       return {
+        ...reset,
         handoffResult: {
           status: "denied",
           reason:
@@ -37,6 +51,7 @@ export function createRunWorkDecompositionNode(
     if (workDecompositionResult.status === "proposed")
       registerWorkDecomposition(workDecompositionResult);
     return {
+      ...reset,
       workDecompositionResult,
       handoffResult: {
         status: "accepted",

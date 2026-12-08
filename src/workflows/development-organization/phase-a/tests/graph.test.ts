@@ -27,7 +27,7 @@ import {
   type PhaseAState,
   type DecisionComparisonStageResult,
 } from "../state.js";
-import { developmentOrganizationState } from "../../state.js";
+import { developmentOrganizationInput } from "../../state.js";
 import type { SpecialistDecisionsWorkflowResult } from "../state.js";
 import {
   runAuthorizedSpecialistDecision,
@@ -222,7 +222,7 @@ describe("Phase A Staffing Approval execution", () => {
   });
 
   it("keeps Organization inputs separate from Phase A stage state", () => {
-    expect(Object.keys(developmentOrganizationState.fields)).toEqual([
+    expect(Object.keys(developmentOrganizationInput.fields)).toEqual([
       "goal",
       "repositoryPath",
     ]);

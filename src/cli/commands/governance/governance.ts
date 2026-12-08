@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import {
   approveStaffingProposal,
   configureHumanDelegation,
+  configureExecutionSystemPolicy,
   configureStaffingSystemPolicy,
 } from "@/application/governance/index.js";
 import {
@@ -17,7 +18,11 @@ function readGovernanceCommand(args: string[]) {
     return JSON.parse(readFileSync(file, "utf8"));
   };
   const input =
-    action === "revoke" ? null : load(action === "delegate" ? extra : path);
+    action === "revoke"
+      ? null
+      : load(
+          action === "delegate" || action === "setup-execution" ? extra : path
+        );
   return { action, path, input };
 }
 
@@ -31,9 +36,13 @@ function executeGovernanceCommand(
     if (!path) throw new Error("Repository is required.");
     return configureHumanDelegation(path, input, receipt);
   }
+  if (action === "setup-execution") {
+    if (!path) throw new Error("Repository is required.");
+    return configureExecutionSystemPolicy(path, input, receipt);
+  }
   if (action === "approve") return approveStaffingProposal(input);
   throw new Error(
-    "Use governance setup <system.json> | delegate <repository> <policy.json> | revoke <repository> | approve <proposal.json>."
+    "Use governance setup <system.json> | setup-execution <repository> <policy.json> | delegate <repository> <policy.json> | revoke <repository> | approve <proposal.json>."
   );
 }
 
@@ -42,8 +51,23 @@ export async function runGovernanceCli(args: string[]): Promise<number> {
   try {
     const command = readGovernanceCommand(args);
     let result = executeGovernanceCommand(command);
-    if (result.status === "approval-required" && command.action !== "approve") {
-      const review = formatGovernanceReview(result);
+    if (
+      result.status === "confirmation-required" ||
+      (result.status === "approval-required" && command.action !== "approve")
+    ) {
+      const review =
+        result.status === "approval-required"
+          ? formatGovernanceReview(result)
+          : JSON.stringify(
+              {
+                repository: result.repositoryRoot,
+                version: result.version,
+                policy: result.policy,
+                workerModeNotice: result.workerModeNotice,
+              },
+              null,
+              2
+            );
       const receipt = confirmHumanAction(result.binding, review);
       if (!receipt) {
         console.log(

@@ -1,12 +1,14 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { runOrganization } from "./commands/organization/index.js";
 import { runGovernanceCli } from "./commands/governance/index.js";
 
 export async function runCli(args: string[]): Promise<number> {
   if (args[0] === "governance") return runGovernanceCli(args.slice(1));
+  if (args[0] === "organization") return runOrganization(args.slice(1));
   console.error(
-    "Use governance <command> for policy and approval administration. Run Development Organization phases through the Workflow API."
+    "Use governance <command> for policy administration or organization --help to run Development Organization."
   );
   return 1;
 }

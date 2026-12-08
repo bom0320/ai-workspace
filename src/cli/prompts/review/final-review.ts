@@ -4,7 +4,10 @@ import {
   type FinalReview,
   type FinalReviewConfirmationRequest,
 } from "@/application/governance/index.js";
-import { confirmHumanAction } from "@/infrastructure/terminal/index.js";
+import {
+  confirmHumanAction,
+  sanitizeTerminalText,
+} from "@/infrastructure/terminal/index.js";
 import { formatFinalReview } from "../../presenters/governance/final-review.js";
 
 export async function collectFinalReviewAction(
@@ -19,10 +22,7 @@ export async function collectFinalReviewAction(
     output: process.stdout,
   });
   try {
-    const reviewText = formatFinalReview(presentation).replace(
-      /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,
-      (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`
-    );
+    const reviewText = sanitizeTerminalText(formatFinalReview(presentation));
     const response = await reader.question(
       `${reviewText}\nAccept / Reject / Defer: `
     );

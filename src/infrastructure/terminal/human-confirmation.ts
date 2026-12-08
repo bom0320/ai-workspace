@@ -10,6 +10,13 @@ const receipts = new WeakMap<
   { binding: string; uid: number; confirmedAt: string; id: string }
 >();
 
+export function sanitizeTerminalText(text: string): string {
+  return text.replace(
+    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`
+  );
+}
+
 export function confirmHumanAction(
   binding: string,
   review: string
@@ -20,10 +27,7 @@ export function confirmHumanAction(
     fd = openSync("/dev/tty", "r+");
     if (!isatty(fd)) return null;
     const token = randomUUID();
-    const visible = review.replace(
-      /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,
-      (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`
-    );
+    const visible = sanitizeTerminalText(review);
     writeSync(
       fd,
       `--- Review data ---\n${visible}\n--- End review ---\nType Approve ${token} to confirm; any other input rejects:\n`

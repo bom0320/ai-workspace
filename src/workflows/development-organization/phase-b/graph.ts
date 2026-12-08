@@ -83,7 +83,10 @@ const phaseBGraphOptionsSchema = z.strictObject({
 
 export type PhaseBGraphOptions = z.infer<typeof phaseBGraphOptionsSchema>;
 
-export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
+export function createPhaseBGraph(
+  options: PhaseBGraphOptions = {},
+  checkpoint: "standalone" | "inherit" = "standalone"
+) {
   const parsed = phaseBGraphOptionsSchema.safeParse(options);
   if (!parsed.success)
     throw new Error(
@@ -240,6 +243,10 @@ export function createPhaseBGraph(options: PhaseBGraphOptions = {}) {
       ["finalize-final-review", END]
     )
     .addEdge("finalize-final-review", END)
-    .compile(finalReview ? { checkpointer: new MemorySaver() } : undefined)
+    .compile(
+      finalReview && checkpoint === "standalone"
+        ? { checkpointer: new MemorySaver() }
+        : undefined
+    )
     .withConfig({ recursionLimit: Number.MAX_SAFE_INTEGER });
 }

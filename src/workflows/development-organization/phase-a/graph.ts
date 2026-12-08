@@ -37,7 +37,10 @@ export type PhaseAGraphOptions = StaffingExecutionOptions &
     assessmentAgent?: AssessmentAgent;
   };
 
-export function createPhaseAGraph(options: PhaseAGraphOptions = {}) {
+export function createPhaseAGraph(
+  options: PhaseAGraphOptions = {},
+  checkpoint: "standalone" | "inherit" = "standalone"
+) {
   const requireHandoff = options.directionApproval !== "direction-only";
 
   // 1. Register Workflow Nodes
@@ -160,6 +163,10 @@ export function createPhaseAGraph(options: PhaseAGraphOptions = {}) {
   // The finite Assignment cursor bounds repetition. LangGraph's default 25 steps
   // must not become an additional Invocation budget; callers may set a lower limit.
   return graph
-    .compile({ checkpointer: new MemorySaver() })
+    .compile(
+      checkpoint === "standalone"
+        ? { checkpointer: new MemorySaver() }
+        : undefined
+    )
     .withConfig({ recursionLimit: Number.MAX_SAFE_INTEGER });
 }

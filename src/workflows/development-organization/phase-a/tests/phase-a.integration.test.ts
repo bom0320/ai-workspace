@@ -1,3 +1,8 @@
+import * as organizationWorkflow from "../../index.js";
+import { runOrganization } from "@/cli/commands/organization/index.js";
+import * as directionPrompts from "@/cli/prompts/review/direction-review.js";
+import * as finalPrompts from "@/cli/prompts/review/final-review.js";
+import { createDevelopmentOrganizationGraph } from "../../index.js";
 import { runFinalResultDelivery } from "@/cli/commands/delivery/index.js";
 import * as deliveryPrompts from "@/cli/prompts/delivery/index.js";
 import {
@@ -1034,7 +1039,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       });
   }
 
-  async function pendingDirection(
+  function prepareDirection(
     count = 2,
     confirmDirection?: import("../graph.js").PhaseAGraphOptions["confirmDirection"],
     executionDelegationProposalAgent?: governance.ExecutionDelegationProposalAgent,
@@ -1050,30 +1055,39 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       "success",
       typoTarget && `Fix typos in ${typoTarget}`
     );
-    const graph = createPhaseAGraph({
+    const graphOptions = {
       ...options,
-      ...(normalWorkflow
-        ? {
-            directionApproval: undefined,
-          }
-        : {}),
+      ...(normalWorkflow && { directionApproval: undefined }),
       confirmDirection,
       executionDelegationProposalAgent,
-    });
-    const config = { configurable: { thread_id: "direction-test" } };
-    const pending = await graph.invoke(
-      {
-        goal: typoTarget
-          ? {
-              ...options.goal,
-              objective: `Fix typos in ${typoTarget}`,
-              constraints: [],
-            }
-          : options.goal,
-        repositoryPath: root,
-      },
-      config
+    };
+    const goal = typoTarget
+      ? {
+          ...options.goal,
+          objective: `Fix typos in ${typoTarget}`,
+          constraints: [],
+        }
+      : options.goal;
+    return { command, graphOptions, goal };
+  }
+
+  async function pendingDirection(
+    count = 2,
+    confirmDirection?: import("../graph.js").PhaseAGraphOptions["confirmDirection"],
+    executionDelegationProposalAgent?: governance.ExecutionDelegationProposalAgent,
+    normalWorkflow = false,
+    typoTarget?: string
+  ) {
+    const { command, graphOptions, goal } = prepareDirection(
+      count,
+      confirmDirection,
+      executionDelegationProposalAgent,
+      normalWorkflow,
+      typoTarget
     );
+    const graph = createPhaseAGraph(graphOptions);
+    const config = { configurable: { thread_id: "direction-test" } };
+    const pending = await graph.invoke({ goal, repositoryPath: root }, config);
     if (!normalWorkflow) expect(pending.directionReview).toBeDefined();
     expect(
       (await graph.getState(config)).tasks.some(
@@ -1742,6 +1756,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       selectedIds = ["first"],
       secondDependsOnFirst = false,
       policyMaxExecutions,
+      organization,
     }: {
       fastPath?: boolean;
       directoryScope?: boolean;
@@ -1767,6 +1782,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         | "wrong-binding"
         | "tampered";
       onlySelectedWorkItems?: boolean;
+      organization?: "satisfied" | "undetermined";
     } = {}
   ) {
     mkdirSync(join(root, "docs"), { recursive: true });
@@ -1807,61 +1823,54 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           }),
         })
       : undefined;
-    const {
-      pending,
-      graph: phaseA,
-      config,
-    } = await pendingDirection(
-      specialistCount,
-      confirmDirection,
-      withDelegation
-        ? async () =>
-            directoryScope
-              ? {
-                  ...delegationDraft,
-                  ...workerMode,
-                  readScopes: scopedPolicy.readScopes,
-                  writeScopes: scopedPolicy.writeScopes,
-                }
-              : { ...delegationDraft, ...workerMode }
-        : undefined,
-      withDelegation,
-      fastPath ? target : undefined
-    );
-    const review = pending.directionReview!;
-    const approved = await phaseA.invoke(
-      new Command({
-        resume:
-          policyVersion === undefined
+    const proposalAgent = withDelegation
+      ? async () =>
+          directoryScope
             ? {
-                reviewId: review.id,
-                binding: review.binding,
-                action: "approve",
+                ...delegationDraft,
+                ...workerMode,
+                readScopes: scopedPolicy.readScopes,
+                writeScopes: scopedPolicy.writeScopes,
               }
-            : {
-                ...delegatedAction(review, policyVersion),
-                executionDelegation: {
-                  ...(directoryScope
-                    ? {
-                        readScopes: scopedPolicy.readScopes,
-                        writeScopes: scopedPolicy.writeScopes,
-                        shellCommands: scopedPolicy.shellCommands,
-                        policyVersion,
-                        expiresAt: delegatedAction(review, policyVersion)
-                          .executionDelegation.expiresAt,
-                      }
-                    : delegatedAction(review, policyVersion)
-                        .executionDelegation),
-                  ...workerMode,
-                  budget: { maxExecutions, maxTimeoutMs: 15_000 },
-                },
-              },
-      }),
-      config
-    );
-    if (approved.directionGovernanceResult?.status !== "approved")
-      throw new Error(JSON.stringify(approved.directionGovernanceResult));
-    const decision = approved.directionGovernanceResult.decision;
+            : { ...delegationDraft, ...workerMode }
+      : undefined;
+
+    const chooseDirection = (review: governance.DirectionReview) =>
+      policyVersion === undefined
+        ? { reviewId: review.id, binding: review.binding, action: "approve" }
+        : {
+            ...delegatedAction(review, policyVersion),
+            executionDelegation: {
+              ...(directoryScope
+                ? {
+                    readScopes: scopedPolicy.readScopes,
+                    writeScopes: scopedPolicy.writeScopes,
+                    shellCommands: scopedPolicy.shellCommands,
+                    policyVersion,
+                    expiresAt: delegatedAction(review, policyVersion)
+                      .executionDelegation.expiresAt,
+                  }
+                : delegatedAction(review, policyVersion).executionDelegation),
+              ...workerMode,
+              budget: { maxExecutions, maxTimeoutMs: 15_000 },
+            },
+          };
+
+    let approved: import("../index.js").PhaseAState | undefined;
+    if (!organization) {
+      const { pending, graph, config } = await pendingDirection(
+        specialistCount,
+        confirmDirection,
+        proposalAgent,
+        withDelegation,
+        fastPath ? target : undefined
+      );
+      approved = await graph.invoke(
+        new Command({ resume: chooseDirection(pending.directionReview!) }),
+        config
+      );
+      beforePhaseB?.(pending.directionReview!.proposal.direction.text);
+    }
     let workItems: import("@/contracts/management/work-item.js").WorkItem[] = [
       "first",
       "second",
@@ -1894,7 +1903,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         return { ...item, sources };
       }),
     });
-    const handoff = approved.phaseACompletion;
+    let handoff = approved?.phaseACompletion;
     let assignmentPlanResult;
     let assignmentExecutionResult;
     let workItemResults;
@@ -1905,9 +1914,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     let finalReviewResult;
     let finalReviewInput;
     if (withDelegation) {
-      if (handoff?.status !== "completed")
-        throw new Error(JSON.stringify(handoff));
-      beforePhaseB?.(review.proposal.direction.text);
       let restorePatch: (() => void) | undefined;
       const confirm = vi.fn(
         (request: governance.FinalReviewConfirmationRequest) => {
@@ -1932,7 +1938,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           return receipt;
         }
       );
-      const graph = createPhaseBGraph({
+      const phaseBOptions: PhaseBGraphOptions = {
         workDecomposition: { agent },
         ...(assignmentAgent && {
           assignmentPlanning: assignmentAgent,
@@ -1946,19 +1952,71 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         ...(finalChoice && {
           finalReview: finalChoice === "missing" ? true : { confirm },
         }),
-      });
+      };
       const config = { configurable: { thread_id: "final-review-test" } };
-      let state = await graph.invoke(
-        { handoff },
-        finalChoice ? config : undefined
-      );
+      const graph = createPhaseBGraph(phaseBOptions);
+      let org:
+        ReturnType<typeof createDevelopmentOrganizationGraph> | undefined;
+      let state: import("../../phase-b/index.js").PhaseBState;
+      if (organization) {
+        const setup = prepareDirection(
+          specialistCount,
+          (request) => {
+            const receipt = confirmDirection(request);
+            beforePhaseB?.(request.review.proposal.direction.text);
+            return receipt;
+          },
+          proposalAgent,
+          true
+        );
+        org = createDevelopmentOrganizationGraph({
+          phaseA: {
+            ...setup.graphOptions,
+            assessmentAgent: async () => ({
+              status: "sufficient",
+              reason: "The scoped analysis is sufficient.",
+              sources: [{ kind: "recommendation", specialistId: "frontend" }],
+            }),
+          },
+          phaseB: phaseBOptions,
+        });
+        await org.invoke(
+          {
+            goal: { ...setup.goal, targetRepository: root },
+            repositoryPath: root,
+          },
+          config
+        );
+        const direction = (await org.getState(config)).tasks.flatMap(
+          ({ interrupts }) => interrupts
+        )[0].value as { review: governance.DirectionReview };
+        const next = await org.invoke(
+          new Command({ resume: chooseDirection(direction.review) }),
+          config
+        );
+        approved = next.phaseA;
+        handoff = next.handoff;
+        expect(next.outcome).toBeUndefined();
+        const snapshot = await org.getState(config, { subgraphs: true });
+        const child = snapshot.tasks[0].state;
+        if (!child || !("values" in child))
+          throw new Error("Missing Phase B checkpoint");
+        state = child.values as import("../../phase-b/index.js").PhaseBState;
+      } else {
+        if (handoff?.status !== "completed")
+          throw new Error(JSON.stringify(handoff));
+        state = await graph.invoke(
+          { handoff },
+          finalChoice ? config : undefined
+        );
+      }
       if (finalChoice) {
         const presentation = state.finalReview;
         const reviewInput = state.finalReviewInput;
         if (!presentation || !reviewInput)
           throw new Error(JSON.stringify(state.finalReviewResult));
         expect(
-          (await graph.getState(config)).tasks.some(
+          (await (org ?? graph).getState(config)).tasks.some(
             (task) => task.interrupts.length > 0
           )
         ).toBe(true);
@@ -2005,7 +2063,21 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           )
         ).toThrow();
         try {
-          state = await graph.invoke(new Command({ resume: action }), config);
+          if (org) {
+            const settled = await org.invoke(
+              new Command({ resume: action }),
+              config
+            );
+            expect(settled.outcome).toMatchObject({
+              phaseB: "started",
+              acceptance: "accepted",
+              goalStatus: organization,
+            });
+            if (!settled.phaseB)
+              throw new Error("Missing Organization Phase B output");
+            state = settled.phaseB;
+          } else
+            state = await graph.invoke(new Command({ resume: action }), config);
         } finally {
           restorePatch?.();
         }
@@ -2017,9 +2089,14 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           expect(finalizeFinalReview(reviewInput, action).status).toBe(
             "denied"
           );
-          await graph
-            .invoke(new Command({ resume: action }), config)
-            .catch(() => undefined);
+          if (org)
+            await org
+              .invoke(new Command({ resume: action }), config)
+              .catch(() => undefined);
+          else
+            await graph
+              .invoke(new Command({ resume: action }), config)
+              .catch(() => undefined);
           expect(confirm).toHaveBeenCalledTimes(1);
           const stored = withGovernanceLedger((ledger) =>
             Object.values(ledger.repositories)
@@ -2044,12 +2121,17 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       finalReviewInput = state.finalReviewInput;
     } else {
       // Seed a historical decomposition to test handoff and reservation rejection.
+      if (approved?.directionGovernanceResult?.status !== "approved")
+        throw new Error(JSON.stringify(approved?.directionGovernanceResult));
       registerWorkDecomposition({
         status: "proposed",
-        approvedDecisionId: decision.id,
+        approvedDecisionId: approved.directionGovernanceResult.decision.id,
         workItems,
       });
     }
+    if (approved?.directionGovernanceResult?.status !== "approved")
+      throw new Error(JSON.stringify(approved?.directionGovernanceResult));
+    const decision = approved.directionGovernanceResult.decision;
     return {
       assignmentPlanResult,
       assignmentExecutionResult,
@@ -2134,6 +2216,330 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       readiness: context.canComplete ? "ready-for-review" : "not-ready",
     };
   };
+
+  it.each([
+    "accept",
+    "reject-direction",
+    "direction-only",
+    "forged-direction",
+    "reject-final",
+    "defer",
+    "incomplete",
+    "dependent",
+    "cli",
+  ] as const)(
+    "coordinates Organization reviews in one thread (%s)",
+    async (scenario) => {
+      writeFileSync(join(root, "README.md"), "Original content\n");
+      git("add", "README.md");
+      git("commit", "-m", "docs: add organization fixture");
+      configure();
+      delegate();
+      const policyVersion = configureExecutionPolicy({
+        ...executionPolicy,
+        workerMode: "codex-worktree",
+      });
+      const calls = runtime();
+      const baseline = git("rev-parse", "HEAD");
+      const directionConfirm = vi.fn(
+        (request: governance.DirectionConfirmationRequest) =>
+          scenario === "forged-direction"
+            ? { token: "forged" }
+            : confirmDirection(request)
+      );
+      const finalConfirm = vi.fn(
+        (request: governance.FinalReviewConfirmationRequest) =>
+          confirmHumanAction(request.binding, "Final Review")
+      );
+      const workItemIds =
+        scenario === "dependent" ? ["first", "second"] : ["first"];
+      const decompose = vi.fn(async () => ({
+        type: "propose" as const,
+        workItems: workItemIds.map((id) => ({
+          id,
+          objective: "Inspect README",
+          deliverable: "Scoped findings",
+          dependsOn: id === "second" ? ["first"] : [],
+        })),
+      }));
+      const graphOptions: organizationWorkflow.DevelopmentOrganizationOptions =
+        {
+          phaseA: {
+            ...options,
+            directionApproval:
+              scenario === "direction-only" ? "direction-only" : "joint",
+            confirmDirection: directionConfirm,
+            assessmentAgent: async () => ({
+              status: "sufficient",
+              reason: "The scoped analysis is sufficient.",
+              sources: [{ kind: "recommendation", specialistId: "frontend" }],
+            }),
+            executionDelegationProposalAgent: async () => ({
+              ...delegationDraft,
+              workerMode: "codex-worktree",
+            }),
+          },
+          phaseB: {
+            workDecomposition: { agent: decompose },
+            assignmentPlanning: async ({ specialists }) =>
+              workItemIds.map((id) => ({
+                id: `review-${id}`,
+                workItemId: id,
+                specialistId: specialists[0].id,
+                objective: "Inspect README",
+                deliverable: "Scoped findings",
+                repositoryAccessCeiling: "read",
+                dependsOn: [],
+                contextRequest: {
+                  readScopes: [{ kind: "file", path: "README.md" }],
+                  initialReadPaths: ["README.md"],
+                },
+              })),
+            resultReview: {
+              sharePaths: ["README.md"],
+              agent:
+                scenario === "incomplete"
+                  ? async () => ({
+                      status: "undetermined",
+                      summary: "Evidence is incomplete.",
+                      findings: [],
+                      uncertainties: ["Acceptance criteria are not confirmed."],
+                    })
+                  : satisfyWithSuppliedEvidence,
+            },
+            ceoEvaluation: { agent: evaluateLifecycle },
+            finalReview: { confirm: finalConfirm },
+          },
+        };
+      if (scenario === "cli") {
+        const createOrganizationForCli =
+          organizationWorkflow.createDevelopmentOrganizationGraph;
+        vi.spyOn(
+          organizationWorkflow,
+          "createDevelopmentOrganizationGraph"
+        ).mockImplementation((cliOptions) =>
+          createOrganizationForCli({
+            phaseA: {
+              ...graphOptions.phaseA,
+              confirmDirection: cliOptions?.phaseA?.confirmDirection,
+            },
+            phaseB: {
+              ...graphOptions.phaseB,
+              finalReview: cliOptions?.phaseB?.finalReview,
+            },
+          })
+        );
+        const chooseDirection = vi
+          .spyOn(directionPrompts, "collectDirectionReviewAction")
+          .mockImplementation(async (review) => ({
+            ...delegatedAction(review, policyVersion),
+            executionDelegation: {
+              ...delegatedAction(review, policyVersion).executionDelegation,
+              workerMode: "codex-worktree",
+            },
+          }));
+        const chooseFinal = vi
+          .spyOn(finalPrompts, "collectFinalReviewAction")
+          .mockImplementation(async ({ review }) => ({
+            action: "accept",
+            reviewId: review.id,
+            binding: review.binding,
+          }));
+        const log = vi
+          .spyOn(console, "log")
+          .mockImplementation(() => undefined);
+        const streams = [process.stdin, process.stdout];
+        const descriptors = streams.map((stream) =>
+          Object.getOwnPropertyDescriptor(stream, "isTTY")
+        );
+        streams.forEach((stream) =>
+          Object.defineProperty(stream, "isTTY", {
+            configurable: true,
+            value: true,
+          })
+        );
+        try {
+          expect(
+            await runOrganization([
+              "--repo",
+              root,
+              "--goal",
+              options.goal.objective,
+              "--share-path",
+              "README.md",
+              "--deliver",
+            ])
+          ).toBe(0);
+          expect(chooseDirection).toHaveBeenCalledOnce();
+          expect(chooseFinal).toHaveBeenCalledOnce();
+          const output = log.mock.calls.map(([line]) =>
+            JSON.parse(String(line))
+          );
+          expect(output[0]).toMatchObject({
+            outcome: { goalStatus: "satisfied", acceptance: "accepted" },
+            human: {
+              reviews: 2,
+              confirmationAttempts: 2,
+              confirmed: 2,
+              waitMs: expect.any(Number),
+            },
+            stages: {
+              "phase-a/run-staffing": {
+                observedRuns: 1,
+                elapsedMs: expect.any(Number),
+              },
+              "phase-b/run-result-review": {
+                observedRuns: 1,
+                elapsedMs: expect.any(Number),
+              },
+            },
+          });
+          expect(output[1]).toMatchObject({
+            delivery: { eligibility: "not-needed" },
+          });
+        } finally {
+          streams.forEach((stream, index) => {
+            const descriptor = descriptors[index];
+            if (descriptor) Object.defineProperty(stream, "isTTY", descriptor);
+            else Reflect.deleteProperty(stream, "isTTY");
+          });
+        }
+        return;
+      }
+      const graph = createDevelopmentOrganizationGraph(graphOptions);
+      const config = { configurable: { thread_id: "organization-test" } };
+      const readInterrupt = async () => {
+        const snapshot = await graph.getState(config);
+        const interrupts = snapshot.tasks.flatMap((task) => task.interrupts);
+        expect(interrupts).toHaveLength(1);
+        return interrupts[0].value;
+      };
+      const input = {
+        goal: { ...options.goal, targetRepository: root },
+        repositoryPath: root,
+      };
+      const pending = await graph.invoke(input, config);
+      expect(pending.outcome).toBeUndefined();
+      expect(decompose).not.toHaveBeenCalled();
+      const direction = await readInterrupt();
+      expect(direction).toMatchObject({ kind: "direction-review" });
+      const review = governance.directionReviewSchema.parse(
+        (direction as { review: unknown }).review
+      );
+      const callsBeforeResume = calls.mock.calls.length;
+
+      const isolated = await graph.invoke(
+        {
+          ...input,
+          goal: { ...input.goal, targetRepository: home },
+        },
+        { configurable: { thread_id: "other-organization" } }
+      );
+      expect(isolated.outcome?.termination.stage).toBe("validate-goal");
+      expect(await readInterrupt()).toEqual(direction);
+
+      const next = await graph.invoke(
+        new Command({
+          resume:
+            scenario === "reject-direction"
+              ? {
+                  action: "reject",
+                  reviewId: review.id,
+                  binding: review.binding,
+                }
+              : scenario === "direction-only"
+                ? {
+                    action: "approve",
+                    reviewId: review.id,
+                    binding: review.binding,
+                  }
+                : {
+                    ...delegatedAction(review, policyVersion),
+                    executionDelegation: {
+                      ...delegatedAction(review, policyVersion)
+                        .executionDelegation,
+                      workerMode: "codex-worktree",
+                      budget: {
+                        maxExecutions: scenario === "dependent" ? 2 : 1,
+                        maxTimeoutMs: 15_000,
+                      },
+                    },
+                  },
+        }),
+        config
+      );
+      expect(directionConfirm).toHaveBeenCalledOnce();
+      if (
+        scenario === "reject-direction" ||
+        scenario === "forged-direction" ||
+        scenario === "direction-only"
+      ) {
+        expect(next.outcome).toMatchObject({
+          phaseB: "not-started",
+          goalStatus: "undetermined",
+          termination: {
+            stage: "human-direction-review",
+            status: scenario === "reject-direction" ? "rejected" : "blocked",
+          },
+        });
+        expect(decompose).not.toHaveBeenCalled();
+        return;
+      }
+      expect(next.outcome).toBeUndefined();
+      expect(next.handoff?.status).toBe("completed");
+      expect(decompose).toHaveBeenCalledOnce();
+      const finalInterrupt = await readInterrupt();
+      expect(finalInterrupt).toMatchObject({ kind: "final-review" });
+      const final = governance.finalReviewSchema.parse(
+        (finalInterrupt as { review: unknown }).review
+      );
+      const callsBeforeFinal = calls.mock.calls.length;
+      const finalAction = {
+        action:
+          scenario === "defer"
+            ? "defer"
+            : scenario === "reject-final"
+              ? "reject"
+              : "accept",
+        reviewId: final.id,
+        binding: final.binding,
+      };
+      const finished = await graph.invoke(
+        new Command({ resume: finalAction }),
+        config
+      );
+      expect(finished.outcome).toMatchObject({
+        phaseB: "started",
+        goalStatus: scenario === "incomplete" ? "undetermined" : "satisfied",
+        acceptance:
+          scenario === "defer"
+            ? "deferred"
+            : scenario === "reject-final"
+              ? "rejected"
+              : "accepted",
+        termination: { stage: "human-final-review" },
+      });
+      expect(finished.phaseB?.finalResult?.status).toBe("read-integrated");
+      expect(calls.mock.calls.length).toBe(
+        callsBeforeResume + workItemIds.length
+      );
+      expect(finished.outcome?.elapsedMs).toEqual({
+        total: expect.any(Number),
+        phaseA: expect.any(Number),
+        phaseB: expect.any(Number),
+      });
+      expect(finished.phaseB?.executiveReport?.status).toBe("reported");
+      expect(finalConfirm).toHaveBeenCalledOnce();
+      expect(calls.mock.calls.length).toBe(callsBeforeFinal);
+      await graph
+        .invoke(new Command({ resume: finalAction }), config)
+        .catch(() => undefined);
+      expect(finalConfirm).toHaveBeenCalledOnce();
+      expect(directionConfirm).toHaveBeenCalledOnce();
+      expect(git("rev-parse", "HEAD")).toBe(baseline);
+    },
+    30_000
+  );
 
   it.each([
     "completed",
@@ -2276,6 +2682,12 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           codexMode: true,
           directoryScope: true,
           detailingContext: true,
+          organization:
+            scenario === "completed:delivery"
+              ? "satisfied"
+              : scenario === "scope-failure"
+                ? "undetermined"
+                : undefined,
           specialistCount: 2,
           policyMaxExecutions: 5,
           selectedIds: within ? ["first"] : ["first", "second"],
@@ -2541,6 +2953,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           throw new Error(JSON.stringify({ handoff, assignmentPlanResult }));
         const { plan } = assignmentPlanResult;
         if (scenario.startsWith("completed:delivery")) {
+          expect(peakCalls).toBe(2);
           const { finalReviewInput, finalReviewResult } = output;
           if (!finalReviewInput || finalReviewResult?.status !== "accepted")
             throw new Error("Missing accepted delivery input");

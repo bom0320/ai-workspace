@@ -12,7 +12,7 @@ Organization 실행·Handoff·State 소유권의 검토 기준은 [Workflow Arch
 | v1 | Goal-to-Task Planning | 과거 구현. 현재는 Phase B Task Detailing에 통합 |
 | v2 | Governed Independent Decision | Implemented |
 | v3 | Agreement / Conflict — Structured Decision Comparison | Implemented |
-| v4 | CEO Governance / AI Organization Orchestration | 진행 중 — Phase A 승인과 Phase B Assignment 실행·검증·결과 통합 연결. 상위 Graph는 후속 범위 |
+| v4 | CEO Governance / AI Organization Orchestration | Phase A·B Organization Graph 및 CLI 연결. 실제 Human + Codex 전체 실행 검증 대기 |
 | v5 | Evaluation | Planned |
 
 ## v0 — Safe Execution
@@ -286,7 +286,13 @@ Assignment Planning은 등록된 분해 제안의 전체 Work Item을 사용한�
 초기 Step 4.2는 후속 행동 분류를 구현했다. Step 3.2에서 최초 목표부터 통합 결과까지 종합하는
 Lifecycle Evaluation으로 교체했다. 여섯 평가 영역과 기록 기반의 발견 사항, 교훈, 한계 및 인계
 준비 상태를 반환한다. [평가와 권한 경계](workflow-architecture.md#phase-b-ceo-evaluation).
-Executive Reporting은 Step 5.1에서 구현했다. Step 5.2는 검증된 보고서와 산출물에 Human Final Review 및 Ledger 판단 기록을 연결한다. Step 5.3은 Graph 외부의 선택적 Final Result Delivery 진입점을 연결한다. Organization CLI 연결은 Step 6 범위다.
+Executive Reporting은 Step 5.1에서 구현했다. Step 5.2는 검증된 보고서와 산출물에 Human Final Review 및 Ledger 판단 기록을 연결한다. Step 5.3은 Graph 외부의 선택적 Final Result Delivery 진입점을 연결한다. Step 6에서 Organization CLI의 선택적 반영을 연결했다.
+
+### Step 6 — Organization Integration & E2E Evaluation
+
+상위 Graph, 공동 승인 Handoff, 두 Human Review, Organization Outcome 및 CLI 진입점을 연결했다.
+자동화 테스트는 실행 경계와 로컬 Git 반영을 검증한다. 실제 Human + Codex E2E와 판단 품질은 별도 확인한다.
+[검증 결과 및 재현 절차](organization-e2e-validation.md)
 
 ### Human Governance & Autonomy — Phase B Governance 경계
 

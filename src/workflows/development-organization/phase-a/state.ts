@@ -25,7 +25,7 @@ import type {
   StaffingApprovalResult,
   StaffingSystemPolicyResult,
 } from "@/application/governance/index.js";
-import { developmentOrganizationState } from "../state.js";
+import { developmentOrganizationInput } from "../state.js";
 
 import { agentDecisionSchema } from "@/application/specialist/analysis/index.js";
 import { comparisonPayloadSchema } from "@/application/management/decision-support/comparison/index.js";
@@ -110,7 +110,7 @@ export const staffingApprovalEvaluationSchema = z.discriminatedUnion("status", [
 
 // Stage results are execution data, not Ledger authority or a final Phase A Outcome.
 export const phaseAState = new StateSchema({
-  ...developmentOrganizationState.fields,
+  ...developmentOrganizationInput.fields,
   specialistDecisionsResult: specialistDecisionsResultSchema.optional(),
   preparedSpecialistRequests: z.array(invokeSpecialistRequestSchema).optional(),
   currentSpecialistIndex: z.number().int().nonnegative().optional(),
@@ -137,7 +137,7 @@ export const phaseAState = new StateSchema({
   // Preflight's trusted comparison inputs are data, never execution authority.
   specialistComparisonContext: z
     .object({
-      goal: developmentOrganizationState.fields.goal,
+      goal: developmentOrganizationInput.fields.goal,
       repositoryCommitSha: z.string(),
     })
     .strict()

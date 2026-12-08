@@ -4,7 +4,7 @@
 Graph 계층을 설명한다. Stage / Node / Application의 설계 판단 기준은
 [Workflow Responsibility Boundaries](workflow-responsibility-boundaries.md)에 둔다. Step 2.5에서는 Organization을 최상위 Graph, Phase A / Phase B를 주요
 Subgraph로 두는 실행 계층을 결정했다. 현재 구현은 Phase A의 Staffing / Approval, Specialist Decisions / Comparison, CEO Synthesis와 선택적 Human Direction Governance까지 통합했으며
-Phase B Graph는 CEO Work Decomposition과 명시적으로 선택된 Work Item의 Detailed Planning을 실행한다. Organization Graph와 Phase 간 자동 연결은 아직 없다.
+Phase B Graph는 CEO Work Decomposition부터 Human Final Review까지 진행한다. Organization Graph는 검증된 공동 승인 Handoff를 통해 Phase를 연결한다.
 
 문서별 기준은 다음과 같다.
 
@@ -51,8 +51,8 @@ CLI는 Governance 관리의 사용자 입력, Human Confirmation 및 결과 출�
 
 ## 2. Organization Workflow Execution Contract
 
-**목표 계약:** 최상위 Organization은 전체 실행의 진입·Phase 전환·종료를 조정한다.
-현재 Organization State만 존재하며 이를 실행하는 Organization Graph는 없다.
+최상위 `createDevelopmentOrganizationGraph()`는 Goal과 Repository의 일치를 확인한 뒤 Phase A를 실행한다.
+완료된 공동 승인 Handoff를 Governance에서 검증한 뒤에만 Phase B를 실행한다.
 
 | 단계 | Organization의 실행 책임 | Application / Governance 경계 |
 | --- | --- | --- |
@@ -63,7 +63,14 @@ CLI는 Governance 관리의 사용자 입력, Human Confirmation 및 결과 출�
 | 전체 종료 | 결과·미완료 사유·Human 판단 필요 여부를 구분해 반환 | 업무 완료 및 보고의 근거를 보존하고 실패를 성공으로 바꾸지 않음 |
 
 Organization은 Domain 검증을 Graph의 조건문으로 다시 구현하지 않는다. Graph는 검증 API의 결과에
-따라 이동한다. Phase 연결 인터페이스와 Organization Result Schema는 아직 정의하지 않았다.
+따라 이동한다. Phase A와 Phase B는 각자의 Graph를 유지하고, 상위 Graph에 포함되면 부모의
+MemorySaver를 상속한다. 두 Human Review는 동일 `thread_id`의 네임스페이스가 구분된 체크포인트에서
+Interrupt·Resume된다. Resume 값은 대상과 선택을 지정하고, 기존 터미널 Receipt는 각 Phase의 Governance가 별도로
+검증한다. 체크포인트는 프로세스 내부에 유지된다.
+
+반환 State는 원본 Goal, `phaseA`, 검증된 `handoff`, `phaseB`, `outcome`을 보존한다. 최종 통합 결과·보고서·
+수용 기록은 Phase B State에서 조회한다. `outcome`은 종료 단계·상태·원인, Phase B 진입 여부, 목표 상태, 수용 여부,
+전체 및 Phase별 경과 시간을 제공한다. 부분 결과를 Human이 수용했더라도 해당 Goal의 달성 여부는 독립적으로 유지된다.
 
 ### 종료 의미와 후속 실행
 
@@ -315,7 +322,7 @@ Apply는 Clean 상태와 승인 Base Commit에서 검증한 Patch 바이트를 G
 비교해 승인된 결과 트리와 일치하는지 확인하고, 승인된 메시지로 만든 커밋을 승인 Branch의 기존 Base에서만 연결한다.
 Push는 해당 커밋이 현재 HEAD에 있으며 확인한 Branch, Remote, Push URL, Upstream이 유지되는 경우에만 수행한다.
 각 작업은 별도의 일회용 터미널 확인을 거친다. 반환값의 `eligibility`, `apply`, `commit`, `push`는 부분 수행 상태를
-표현하며, 이후 단계 실패 시 기존 변경이나 Local Commit을 보존한다. Organization CLI 통합은 Step 6 범위다.
+표현하며, 이후 단계 실패 시 기존 변경이나 Local Commit을 보존한다. Organization CLI는 `--deliver` 옵션과 수용 결과가 모두 있을 때 호출한다.
 
 #### CEO Work Decomposition
 
@@ -699,22 +706,19 @@ Human Direction Review 대상에서는 Synthesis가 제안한 방향과 검증�
 | Phase B | Work Plan, Assignments, Execution, Verification, Progress | Phase B Outcome: 업무 결과·검증·진행 평가·보고에 필요한 결과 |
 
 각 Subgraph는 내부 실행 State를 소유하고, 상위에는 전환·결과 판단에 필요한 데이터만 공개한다.
-Organization State에 모든 Phase의 중간 데이터나 중복 상태 플래그를 합치지 않는다.
-`phaseAOutcome`, `phaseBOutcome`, Organization Result 등은 제안 명칭·의미다.
-현재 코드 필드나 확정된 타입·Schema로 해석하지 않는다.
+Organization State는 Phase별 결과를 아래 필드에 담는다. Phase 내부 채널은 각 Subgraph에 속하며 종료 요약은 `outcome`으로 표현한다.
 
 ### 현재 Phase A StateSchema와 Stage별 결과
 
 | 코드 | 현재 실제 필드 / 관계 |
 | --- | --- |
-| [developmentOrganizationState](../src/workflows/development-organization/state.ts) | `goal`, `repositoryPath`만 정의. 전체 진행 상태·Organization Graph는 없음 |
+| [Organization State](../src/workflows/development-organization/state.ts) | `goal`·`repositoryPath`를 입력으로 받는다. `phaseA`, `handoff`, `phaseB`, `outcome`을 보존한다. |
 | [phaseAState](../src/workflows/development-organization/phase-a/state.ts) | 공통 입력과 `policyLookup`, `staffingResult`, `approvalResult`, `specialistDecisionsResult`, `decisionComparisonResult`, `synthesisResult`와 synthesisAssignments·준비된 요청·현재 Index·수집 Decision·Comparison 입력/결과를 소유 |
 | 같은 파일의 `specialistDecisionsResult` | Stage 3: completed와 비어 있지 않은 AgentDecision[] 또는 failed / preflight·authorization·claim·decision / reason·assignmentId? |
 | 같은 파일의 `decisionComparisonResult` | Stage 4: completed / comparison, skipped / insufficient-decisions, failed / reason. 기존 Comparison Schema 재사용 |
 
 이전 staffingSetupState / staffingSetupOutput의 내부 상태·결과 Schema를 Phase A에 통합했다.
-현재 Graph.invoke는 Phase A State를 반환하며 별도 Output StateSchema는 없다. 향후 Organization에 공개할
-최종 Phase A Output은 해결 방향 승인이 구현될 때 확정한다. 현재 중간 State 전체를 미래 부모의 공개 계약으로 고정하지 않는다.
+개별 Phase A Graph는 Phase A State를 반환한다. 상위 Organization은 그 결과에서 `phaseACompletion`만 Phase 전환의 후보로 읽고 Governance에서 검증한다.
 
 Stage 1의 `staffingResult`는 proposed / failed / escalated를 표현한다. Stage 2의 `approvalResult`는
 approved / delegation-scope-exceeded / denied를 표현한다. 정책 조회 실패는 `policyLookup`에
@@ -773,7 +777,7 @@ Approval / Authorization / Claim / Evidence / Comparison의 호출·정책 소�
 - 중단·재개 및 실패 복구의 독립적인 경계가 필요한가?
 - 실제 실행 단위의 재사용 요구가 존재하는가?
 
-다음은 **결정된 상위 계층과 향후 검토할 내부 책임 구조**다. Organization Graph는 아직 없다. Phase A는 Staffing / Approval과 선택적 후속 Node를 실행하고 현재 Phase B Graph는 선택적 배정·실행·결과 통합까지 지원한다. 아래 내부 항목은 목표 책임을 표시한다.
+다음은 현재 Organization 실행 경계다. Delivery는 상위 Graph가 종료된 뒤 CLI 또는 호출자가 선택한다.
 
 ```text
 DevelopmentOrganizationGraph
@@ -785,19 +789,19 @@ DevelopmentOrganizationGraph
 └── PhaseBGraph
     ├── CEOWorkDecomposition
     ├── AssignmentExecution
-    ├── CEOProgressEvaluation
-    ├── ChangeReviewAndDelivery
-    └── ExecutiveReport
+    ├── Integration / Result Review
+    ├── CEO Lifecycle Evaluation / Executive Report
+    └── Human Final Review
 ```
 
 | 실행 단위 | 현재 판단 / 검토 방향 |
 | --- | --- |
-| Phase A / Phase B | 전체 Lifecycle의 주요 Subgraph 경계로 결정. 현재 두 Phase Graph를 각각 실행할 수 있으며 상위 Organization Graph 연결은 미구현 |
+| Phase A / Phase B | 독립 실행 또는 상위 Organization의 체크포인트를 상속하는 Subgraph로 실행 |
 | Staffing / Approval | 별도 Staffing Setup Graph를 제거하고 Phase A Node 실행 과정으로 통합. CLI 호환성만을 위해 별도 Graph를 유지하지 않음 |
 | Specialist Analysis | 현재 일반 Node와 Phase A Edge로 Preflight·반복·실패·Comparison을 제어. 함수형 Orchestrator와 별도 Subgraph는 없음 |
 | Assignment Execution | Phase B의 업무 모델·권한·검증·반복 및 복구 요구가 정해질 때 검토할 Subgraph 후보 |
 | CEO Synthesis / Human Direction Governance / Progress Evaluation | 우선 일반 Node와 조건부 Edge 관점에서 검토. 독립 실행 요구가 생길 때 분리 여부 판단 |
-| Change Review / Delivery | 승인·Repository 부작용·부분 완료·복구 경계를 근거로 추후 결정 |
+| Human Final Review / Delivery | Final Review에서 Graph를 종료하고, 선택적 Git 반영은 호출자가 별도로 수행 |
 | Executive Report | 옵션으로 실행하는 결정론적 Node. 결과는 Phase B State에 보존 |
 
 기존 Staffing CLI 범위를 보존해야 한다는 요구와 Subgraph가 최선이라는 판단은 구분한다.

@@ -13,9 +13,9 @@ Development Organization의 실행 계약·Phase Handoff·Graph State / Output �
 현재 구현은 v0–v3와 v4 R1/R2 Staffing·Step 3 승인·Step 4 Authorization·Step 5.1–5.4 Decision/Comparison 연결을 포함한다.
 LangGraph.js Minimal Integration Step 1은 정책 조회를, Step 2는 CEO Staffing·Approval 평가 Node와 조건부 Edge를 연결했다.
 Step 2.5는 콜백 기반 Human 확인·최종화를 연결했고, 이후 Staffing Setup Subgraph를 제거해 Policy → Staffing → Approval을 Phase A가 직접 소유하도록 통합했다. CLI의 기존 API도 현재 Phase A Graph를 호출한다.
-Step 3는 승인된 Staffing 결과와 명시적 specialist-decisions 실행 대상에서 Preflight·단일 Specialist·Comparison·완료를 일반 Node로 연결하고 반복·실패 분기를 Phase A Edge로 이전했다. 전체 Organization Graph는 아직 없다. Future responsibility는 현재 runtime이나 추가할 폴더의 명세가 아니다.
+Step 3는 승인된 Staffing 결과와 명시적 specialist-decisions 실행 대상에서 Preflight·단일 Specialist·Comparison·완료를 일반 Node로 연결하고 반복·실패 분기를 Phase A Edge로 이전했다. 당시 연결은 Phase A 내부에 한정되었다.
 Step 6.2는 CEO Synthesis Application과 명시적 ceo-synthesis Graph 실행 대상을 구현했다.
-v4는 진행 중이다. Step 7.2의 해결 방향 Human Governance와 동일 프로세스 Interrupt / Resume는 구현했으며 Phase B·전체 CEO Workflow는 미완성이다.
+현재 Phase A / Phase B와 두 Human Review는 Organization Graph에서 같은 프로세스의 Interrupt·Resume로 진행한다. 실제 Human + Codex 검증 상태는 [Organization E2E 검증](organization-e2e-validation.md)에 기록한다.
 
 ## 2. Current Architecture
 
@@ -41,7 +41,7 @@ Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 �
 - Phase A는 Human Goal의 해결 방향을 분석하고 승인한다. System Policy, Staffing 승인, Specialist Authorization과 읽기 전용 분석, Comparison, Assessment·Refinement, CEO Synthesis, Human Direction Review 순서로 진행한다.
 - Phase B는 검증된 Handoff를 받아 업무를 Work Item으로 분해하고 전체 Work Item을 Specialist에게 배정한다. 읽기 Assignment는 분석과 Evidence를 기록한다. 수정 Assignment는 승인된 Read Session에서 계획을 구체화하고, TaskContract Binding과 별도 Write Authorization·Claim을 거쳐 격리된 Worktree에서 구현·검증한다.
 - Application은 역할별 기능을 제공하고 Workflow는 실행 순서·분기·상태를 조정한다. Governance는 승인·권한·기록 무결성을 소유하며 Runtime은 제한된 분석·계획·구현을 수행한다.
-- Phase B는 옵션에 따라 Assignment 결과를 Work Item별로 통합하고, 전체 Work Item의 `FinalResult`를 생성한다. Evaluation, Reporting 및 Human Final Review는 옵션으로 연결된다. 최종 변경 반영은 Graph 밖의 호출자가 선택한다. Organization 상위 Graph와 자동 Phase 전환은 후속 범위다.
+- Phase B는 옵션에 따라 Assignment 결과를 Work Item별로 통합하고, 전체 Work Item의 `FinalResult`를 생성한다. Evaluation, Reporting 및 Human Final Review는 옵션으로 연결된다. 최종 변경 반영은 Graph 밖의 호출자가 선택한다. Organization 상위 Graph가 검증된 공동 승인 Handoff를 통해 자동 전환한다.
 
 Codex CLI는 Planner, Specialist, Comparator 및 구현 Runtime을 제공한다. 승인된 수정 실행만
 `task-execution`의 Worktree·Scope·Verification·Artifact 경계를 사용한다. CLI는 Governance 관리만 제공한다.
@@ -160,6 +160,14 @@ Management의 `reporting/executive-report/`는 기존 평가와 검증된 Lifecy
 Governance가 기존 Lifecycle 조회·출처·공유 검증을 재사용하고, 최종 쓰기 산출물의 Patch와 검증 기록을 확인한다.
 보고서는 검증된 사실과 기존 검토·평가를 구분하며, 검토할 산출물을 Digest 및 Snapshot으로 식별한다.
 [Executive Reporting 계약](workflow-architecture.md#phase-b-executive-reporting)
+
+#### Organization Lifecycle
+
+`createDevelopmentOrganizationGraph()`는 같은 Goal과 Repository로 Phase A를 시작하고, 현재 공동 승인
+Handoff가 해당 Goal 및 Repository와 일치할 때 Phase B를 실행한다. 두 Phase는 독립 Graph로 유지되며, 상위 실행에서는
+하나의 MemorySaver를 상속해 서로 다른 체크포인트 네임스페이스에서 진행한다. Governance 기록은 권한과 출처의 근거를
+계속 소유한다. 최종 Outcome은 종료 상태, 목표 검토 결과, Human 수용 여부를 각각 제공한다.
+[Organization 실행 계약](workflow-architecture.md#2-organization-workflow-execution-contract)
 
 #### Phase B Human Final Review
 
@@ -350,7 +358,7 @@ Phase B에서는 승인된 방향을 개발 업무로 분해하고 여러 전문
 
 | 항목 | 확정된 결정 | 현재 구현 상태 |
 | --- | --- | --- |
-| Workflow Runtime | LangGraph.js 채택 | Phase A는 Human Direction Review까지 단일 흐름으로 실행한다. Phase B는 승인된 Assignment의 읽기·상세 계획·격리 수정 및 검증을 지원한다. Organization 상위 Graph는 후속 범위다. |
+| Workflow Runtime | LangGraph.js 채택 | Phase A는 Human Direction Review까지 단일 흐름으로 실행한다. Phase B는 승인된 Assignment의 읽기·상세 계획·격리 수정 및 검증을 지원한다. Organization 상위 Graph는 공동 승인 Handoff와 최종 Review까지 연결한다. |
 | Agent Execution Runtime | 기존 Codex 기반 실행 우선 재사용 | v0–v3 integration 및 v4 CEO Staffing Adapter 구현; 전체 조직 실행 연결은 Planned |
 | Domain / Governance | AI Workspace Harness 소유 | 기존 의미를 보존하고 v4 정책·계약은 단계적으로 설계 |
 | Framework Integration / Verification | v4 구현 단계에서 통합·E2E 검증 | 별도 채택 평가 checkpoint / 선행 Runtime Spike 없음 |
@@ -1697,15 +1705,15 @@ LangGraph.js는 최종적으로 Development Organization 전체 실행 Runtime�
 Organization Graph의 Phase 간 순서·데이터 전달과 Phase A Graph의 내부 Node 순서·조건부 분기로 나눈다.
 Runtime Foundation 당시에는 상위 Organization Graph를 도입하지 않고 Phase A부터 연결했다.
 이후 Phase A에 Specialist Decisions / Comparison, CEO Synthesis와 Human Direction Governance를 연결했다.
-상위 Organization Graph는 여전히 미구현이며 Phase 간 실제 연결 책임이 생기는 시점에 구성한다.
+아래 표는 Runtime Foundation 당시의 책임을 기록한다. 현재 Organization 연결은 [Lifecycle 설명](#organization-lifecycle)을 따른다.
 [공식 Graph API](https://docs.langchain.com/oss/javascript/langgraph/graph-api)의 StateSchema / StateGraph / compile / invoke를 사용한다.
 Agent / Model Provider / Tool Calling은 도입하지 않고 기존 Codex 기반 Agent Runtime을 유지한다.
 
 아래 경로는 `src/workflows/development-organization/` 기준이다.
 
-| 파일 | 현재 책임 |
+| 파일 | 당시 책임 |
 | --- | --- |
-| `index.ts`, `state.ts` | Organization State 타입 공개와 원본 GoalSpec·repositoryPath 공통 입력 소유; Organization Graph는 없음 |
+| `index.ts`, `state.ts` | Organization State 타입과 원본 GoalSpec·repositoryPath 공통 입력 공개 |
 | `phase-a/index.ts` | createPhaseAGraph·PhaseAState와 기존 Phase A Workflow 공개 API |
 | `phase-a/state.ts` | 공통 입력·policyLookup / staffingResult / approvalResult / specialistDecisionsResult / decisionComparisonResult; 최종 Phase A Output은 미정 |
 | `phase-a/graph.ts` | 8개 일반 Node 직접 등록, 승인·실행 대상·Specialist 반복·실패에 따른 조건부 Edge 연결, compile |
@@ -1747,7 +1755,7 @@ Phase A 전용 createPhaseAGraph로 바꾸며 기존 factory export를 제거했
 policyLookup으로 모았다. Step 2.5 초기에 중간 채널을 Setup 내부로 분리했으나, 전체 Organization 기준 재검토 후
 별도 Setup Graph / State / Output을 제거하고 당시 Phase A가 중간 상태와 staffingApprovalResult를 소유하도록 통합했다.
 후속 Step 4에서 이 중복 결과와 Collect Node를 제거하고 Entry Point에서만 외부 결과를 변환한다.
-현재 root의 DevelopmentOrganizationState는 공통 입력만 가진다.
+당시 root의 Organization State는 공통 입력만 가졌다.
 runStaffingApproval / runAuthorizedSpecialistDecision 및 현재 CLI 계약은 유지한다. runSpecialistDecisions 함수 API는 제거했으며 호출부는 Phase A Graph 실행으로 이전했다.
 
 설치 버전은 `@langchain/langgraph` 1.7.3 / `@langchain/core` 1.3.7이며 lockfile로 고정한다.
@@ -1755,7 +1763,7 @@ runStaffingApproval / runAuthorizedSpecialistDecision 및 현재 CLI 계약은 �
 TypeScript 5.9.3 / NodeNext를 그대로 사용하며, core의 Node >=20 조건을 Node 23.9.0에서 검증했다.
 패키지의 SDK·checkpoint·LangSmith 전이 dependency가 설치되어도 해당 기능을 연결한 것은 아니다.
 
-별도 Runtime Manager / Provider Registry / 상위 Organization Graph / 재시도·복구·Checkpoint·Interrupt/Resume는 없다.
+Minimal Integration 단계는 개별 Phase 실행과 분기를 먼저 연결했다. 현재 체크포인트 경계는 Organization Lifecycle 설명을 따른다.
 Step 2는 CEO Staffing·Approval 평가를 연결했고 Step 2.5는 콜백 기반 Human 확인과 CLI의 실행 책임을 같은 Graph로 통합했다.
 Step 3는 일반 Specialist Node와 조건부 Edge로 내부 순차 실행·반복·실패·Comparison을 이전하고 함수형 Orchestrator를 제거했다. 대기/재개·Checkpoint·복구는 아직 없다.
 Graph 테스트는 실제 LangGraph 런타임과 모의 Governance API를 조합한다. 기존 Governance의 signed Ledger·정책 검증은

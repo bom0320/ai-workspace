@@ -18,9 +18,27 @@ it.each([
     );
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain(
-      "Run Development Organization phases through the Workflow API."
-    );
+    expect(result.stderr).toContain("organization --help");
   },
   20_000
 );
+
+it("provides an Organization CLI entry point and requires a Goal and repository", () => {
+  const invoke = (...args: string[]) =>
+    spawnSync(
+      process.execPath,
+      ["--import", "tsx", "src/cli/cli.ts", "organization", ...args],
+      { encoding: "utf8", timeout: 15_000 }
+    );
+  const help = invoke("--help");
+  expect(help.status).toBe(0);
+  expect(help.stdout).toContain(
+    "organization --repo <path> --goal <objective>"
+  );
+  const missing = invoke("--repo", ".");
+  expect(missing.status).toBe(1);
+  expect(missing.stderr).toContain("--goal <objective>");
+  const nonInteractive = invoke("--repo", ".", "--goal", "Inspect README");
+  expect(nonInteractive.status).toBe(1);
+  expect(nonInteractive.stderr).toContain("requires an interactive terminal");
+}, 20_000);

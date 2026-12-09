@@ -1,5 +1,8 @@
 import type { ResultReview } from "../../data-flow/output.js";
-import type { ResultReviewContext } from "../../protocol/result-review.js";
+import type {
+  ResultReviewAgentContext,
+  ResultReviewContext,
+} from "../../protocol/result-review.js";
 
 export function distinctReviewRequirements(
   requirements: ResultReviewContext["requirements"]
@@ -12,6 +15,30 @@ export function distinctReviewRequirements(
     seen.add(key);
     return true;
   });
+}
+
+function matchesEvidenceScope(
+  { workItemId, assignmentId }: ResultReviewContext["requirements"][number],
+  source: ResultReview["sources"][number]
+) {
+  return (
+    (!workItemId || source.workItemId === workItemId) &&
+    (!assignmentId || source.assignmentId === assignmentId)
+  );
+}
+
+export function prepareResultReviewAgentContext(
+  context: ResultReviewContext
+): ResultReviewAgentContext {
+  return {
+    ...context,
+    requirements: context.requirements.map((requirement) => ({
+      ...requirement,
+      eligibleSourceIds: context.evidence
+        .filter((source) => matchesEvidenceScope(requirement, source))
+        .map(({ id }) => id),
+    })),
+  };
 }
 
 export function validateResultReviewReferences(
@@ -72,10 +99,7 @@ export function validateResultReviewReferences(
           findingIndex,
           evidenceIndex
         );
-      if (
-        (workItemId && source.workItemId !== workItemId) ||
-        (assignmentId && source.assignmentId !== assignmentId)
-      )
+      if (!matchesEvidenceScope(requirement, source))
         return invalidReference("evidence-scope", findingIndex, evidenceIndex);
       seen.add(sourceId);
       evidence.push(source);

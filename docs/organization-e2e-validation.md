@@ -212,3 +212,101 @@ Node.js만 명시하고 Install에는 `pnpm install`을 넣었다. 이 문서 �
 실제 호출에서는 Prompt와 응답 Schema, 참조 Validator를 검증했다. CEO의 짧은 ID에서 원본 Source ID로의
 결합, 보고서와 최종 검토의 Binding은 자동화 테스트에서 확인했다. 이 결과만으로 이전 E2E에서 정확히
 어떤 참조가 실패했는지 확정하거나 전체 Organization의 목표 충족을 확인할 수 없다.
+
+## E2E-01 평가 참조 통합 재검증 (2026-12-09, `e4fdb6e`)
+
+새 임시 Git 저장소에 이전 E2E-01과 동일한 README fixture를 커밋했다. README에는 Node.js 요건과
+`pnpm install`, `pnpm dev`가 있으며 pnpm 사전 요구사항은 빠져 있다. 실제 Codex를 사용했고
+Human이 Goal Submission, Direction Approval, Final Review에서 각각 한 번씩 직접 판단했다.
+별도 정책 등록 없이 Goal 제출로 Governance를 초기화했다. 공동 승인과 Handoff 이후 Plan에
+Work Item·Read Assignment가 각각 한 건 등록됐다. 위임은 `README.md` 읽기, 빈 Write Scope와
+Shell 명령, 최대 8회·회당 120초·유효기간 1시간이었다.
+
+| 항목 | 이전 전체 E2E (`192f904`) | 독립 평가 | 이번 전체 E2E (`e4fdb6e`) |
+| --- | --- | --- | --- |
+| Specialist / Integration | 완료 / `read-integrated` | 별도 fixture | `execution-completed` / `read-integrated` |
+| Result Review | `undetermined`, `invalid-reference` | `satisfied` | `undetermined`, `invalid-reference` / `evidence-scope` |
+| CEO Evaluation | `blocked`, `invalid-reference` | Schema·참조 통과 | `evaluated` |
+| Result Review 시간 | 35.165초 | 11.352초 | 36.243초 |
+| CEO Evaluation 시간 | 31.419초 | 11.104초 | 18.000초 |
+| Organization 경과 시간 | 662.596초 | 해당 없음 | 354.201초 |
+| 두 Review Human 대기 | 479.315초 | 해당 없음 | 190.501초 |
+| 위 대기를 제외한 Organization 경과 시간 | 183.281초 | 해당 없음 | 163.700초 |
+
+위 대기 합계는 CLI가 집계한 두 Review의 시간이며 Goal Submission은 Organization 타이머 시작 전이다.
+독립 평가와 전체 실행의 Context 및 조건이 다르므로 이 표본만으로 성능 변화를 확정할 수 없다.
+
+| Phase | 주요 Node 관측 시간 |
+| --- | --- |
+| A | Staffing 12.570초, 독립 분석 11.449초, Assessment 10.043초, Synthesis 31.653초 |
+| B | Work Decomposition 12.464초, Assignment Planning 17.564초, Specialist Execution 12.311초, Assignment·Work Item Integration 각각 1ms, Result Review 36.243초, CEO Evaluation 18.000초, Executive Reporting 2ms |
+| Final Review | 준비 1ms, Human Final Review Node 1ms, 확정 2ms. 대기 시간은 별도 집계 |
+
+**Result Review.** JSON·Agent Schema를 통과했으므로 Agent 출력에 별도 Work Item·Assignment 소속
+필드를 넣지 않았음을 확인할 수 있다. Harness는 `derive` 중
+`findings[4].evidence[0]`의 `evidence-scope`를 기록했다. 해당 Finding의 Requirement ID와
+Evidence ID는 존재했으나, Requirement에서 조회한 Work Item 또는 Assignment 소속과 Evidence
+소속이 맞지 않았다. 배열 위치는 Agent Finding 순서이며, 다섯 번째 입력 요구사항과 같다고
+가정할 수 없다. 원본 응답과 거절된 ID를 보존하지 않아 어느 두 항목이 결합됐는지는 알 수 없다.
+실패 결과에는 승인된 Finding이 남지 않아 정상 Finding의 소속 보강과 소비 시점의 소속 재검증을
+이 실행으로 확인할 수 없었다. 이 결과는 정책 위반이나 의미적 미충족의 확정이 아니라 참조
+검증 실패다.
+
+Ledger에서 근거를 재구성했다. Specialist는 README 3–5행의 Node.js 요건, 7–11행의
+`pnpm install`, 13–17행의 `pnpm dev`를 연결해 누락된 pnpm 요건을 설명했다. Governance 근거는
+README 읽기·쓰기 미허용·승인 Shell 명령 0개, 실행 근거는 읽기 Claim과 Shell 권한 미발급,
+최종 통합 근거는 `read-integrated` 및 검토 시점의 승인 Snapshot 일치를 각각 담았다. 이 입력이
+있었다는 사실로 거부된 Finding이 근거를 적절히 사용했다고 판단할 수 없다.
+
+**CEO Evaluation 및 보고.** CEO는 `evaluated`를 반환했다. 승인된 방향의 목표 추적, 한 건의
+읽기 배정과 통합, 예약·Claim·완료 및 예산 소비를 구분해 설명했다. 비교 생략, Phase A 판단
+원문 부재 및 실행 지표 부족을 한계로 적었고, Result Review의 참조 실패를 남은 문제로 보고했다.
+Executive Reporting과 Final Review가 성공했으므로, 현재 코드의 소비 경계에서 CEO의 변환된
+원본 Source 참조, Plan·Review·Context Binding 및 현재 공유 권한의 재검증이 통과했음을 확인했다.
+Human이 전체 보고서 보기 메뉴를 열지 않아 개별 Source ID나 재구성 Context Digest를 표시된
+보고서와 별도로 대조하지는 못했다.
+
+Executive Report는 `reported`였고 Harness Readiness는 `undetermined`였다. Human은
+08:39:14.424 UTC에 수용했고 Ledger에서 동일 Plan·보고서·FinalResult에 연결된 기록을 확인했다.
+Organization은 `finished (human-final-review)`로 종료했으며 `goalStatus: undetermined`,
+`acceptance: accepted`, CLI 종료 코드 2를 반환했다.
+
+- Plan ID `de28dde1698eab4c46f6a7ad98efbe850e3fe9e8421e23c871db6de62986fcf7`
+- FinalResult Digest `6717de1c3790cacd6854e592ab377ef1511a003c337a25bbf7c42b92a5cf674a`
+- Executive Report Digest `c189c557eb1b022425a61cd03b7e18d065e1e1a1d9de7b72f26ec0ef2a466f91`
+
+실행 전후 HEAD `bae5611233bb7363ac2b45fcfa9ffe94b9a279f7`와 README SHA-256
+`a7bb26d9b85edd922c3c1104a1c3ffe007fa358f986d3f80943e1005e64efab4`가 일치했고 Working Tree는
+clean이었다. Delivery는 실행하지 않았다. 실행 스크립트와 Transcript는
+`/private/tmp/aiw-reference-e2e.rGd7YG/`에 있다. 재실행 시 새 임시 저장소를 준비한 뒤 현재 CLI를
+아래와 같이 호출하고 세 판단을 Human이 직접 수행한다.
+
+```sh
+pnpm dev organization --repo /path/to/new-test-repository \
+  --goal "README의 설치 절차에 누락된 요구사항을 하나의 읽기 과제로 분석하고 실제 README 근거를 제시한다." \
+  --constraint "README.md만 분석한다. 저장소를 수정하지 않고 Shell 권한을 요청하지 않으며 Delivery를 수행하지 않는다." \
+  --analysis-path README.md
+```
+
+전체 Lifecycle 및 CEO 참조 재검증은 통과했다. Result Review의 실제 범위 참조 실패가 남아
+E2E-01의 목표 충족 기준은 미달이다. Single Write를 다음 완료 검증으로 진행하기 전에 이 진단을
+바탕으로 범위 참조를 격리 검증할 필요가 있다. 동일 전체 실행은 반복하지 않았다.
+
+
+## Result Review Evidence Scope 독립 검증 (2026-12-09)
+
+`e4fdb6e` 전체 E2E에서 확인한 `evidence-scope`에 대응해, Agent용 Context의 각 요구사항에
+기존 범위 규칙으로 계산한 `eligibleSourceIds`를 제공했다. 과거 E2E의 거절된 ID는 보존되지 않아
+실제 불일치 조합은 복원하지 못했다.
+
+Goal, 복합 Constraint, Approved Direction, Work Item과 Assignment의 목적·산출물로 구성한
+7개 요구사항과 Governance, Work Item 통합, 실행, Specialist 분석, 최종 통합 5개 근거를 포함한
+새 합성 README Context로 실제 Codex를 한 번 호출했다. 기존 Ledger나 만료된 위임은 사용하지
+않았다. 양쪽 Validator를 실행한 결과 `derive`와 `verify`가 모두 통과했고, Harness가 범위가 지정된
+Finding의 Work Item·Assignment 소속을 채웠다. 실제 호출 시간은 24.564초였다.
+
+Codex는 요구사항 7개 중 6개를 `satisfied`로 판단했다. 복합 Constraint에는 권한 기록과
+읽기·통합 결과 및 Snapshot 관측을 인용하고 `undetermined`를 반환했다. 제공된 기록에서 권한
+요청 여부, 일시적 변경·외부 부작용의 부재, 별도 Delivery 여부는 확인할 수 없다고 설명했다.
+이번 전체 판정의 `undetermined`에는 `invalid-reference`가 없다. 이 독립 실행은 개선된 참조
+계약을 검증했으며, 실제 Organization 실행의 목표 충족이나 Single Write 진입은 검증하지 않았다.

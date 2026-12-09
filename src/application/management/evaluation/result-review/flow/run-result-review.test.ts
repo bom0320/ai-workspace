@@ -384,3 +384,112 @@ it("uses recorded authority for a matching constraint and analysis for a read de
     }))
   ).resolves.toMatchObject({ failure: "invalid-schema" });
 });
+
+it("supplies the same scope boundary that derive and verify enforce", async () => {
+  const eligibleContext: ResultReviewContext = {
+    requirements: [
+      { id: "goal", text: "Display a warning" },
+      { id: "constraint:0", text: "Work within the approved scope" },
+      { id: "direction", text: "Keep the existing UI" },
+      { id: "work:0:deliverable", text: "A warning", workItemId: "work" },
+      ...context.requirements,
+      {
+        id: "orphan",
+        text: "Review the other assignment",
+        workItemId: "work",
+        assignmentId: "no-evidence",
+      },
+    ],
+    evidence: [
+      { id: "grant", kind: "governance", content: {} },
+      { id: "final", level: "final", kind: "integration", content: {} },
+      { id: "work-item", kind: "integration", workItemId: "work", content: {} },
+      {
+        id: "sibling",
+        kind: "analysis",
+        workItemId: "work",
+        assignmentId: "sibling",
+        content: {},
+      },
+      { id: "other-work", kind: "analysis", workItemId: "other", content: {} },
+      ...context.evidence,
+    ],
+    limitations: [],
+  };
+  vi.mocked(prepareResultReviewContext).mockReturnValue({
+    context: eligibleContext,
+    inputDigest,
+    sharingAuthorized: true,
+  });
+  const result = await runResultReview(
+    input,
+    async ({ requirements, evidence }) => {
+      expect(evidence).toEqual(eligibleContext.evidence);
+      const global = evidence.map(({ id }) => id);
+      expect(
+        requirements.map(({ eligibleSourceIds }) => eligibleSourceIds)
+      ).toEqual([
+        global,
+        global,
+        global,
+        ["work-item", "sibling", "change", "execution"],
+        ["change", "execution"],
+        [],
+      ]);
+      return {
+        status: "undetermined",
+        summary: "The other assignment has no evidence.",
+        findings: [
+          {
+            requirementId: "work:0:deliverable",
+            status: "satisfied",
+            description:
+              "An analysis from this Work Item supports its outcome.",
+            evidence: [{ sourceId: "sibling" }],
+          },
+          { ...finding, status: "satisfied" },
+          {
+            requirementId: "orphan",
+            status: "undetermined",
+            description: "No evidence belongs to this assignment.",
+            evidence: [],
+          },
+        ],
+        uncertainties: [],
+      };
+    }
+  );
+  expect(result).toMatchObject({ status: "undetermined" });
+  expect(result.failure).toBeUndefined();
+  expect(result.findings).toHaveLength(3);
+  expect(
+    validateResultReviewReferences(result, eligibleContext, "verify").failure
+  ).toBeUndefined();
+  for (const sourceId of [
+    "grant",
+    "final",
+    "work-item",
+    "sibling",
+    "other-work",
+  ]) {
+    const rejected = {
+      ...result,
+      findings: result.findings.map((entry) =>
+        entry.requirementId === finding.requirementId
+          ? { ...entry, evidence: [{ sourceId }] }
+          : entry
+      ),
+    };
+    for (const mode of ["derive", "verify"] as const)
+      expect(
+        validateResultReviewReferences(rejected, eligibleContext, mode)
+      ).toMatchObject({
+        failure: "invalid-reference",
+        referenceIssue: {
+          code: "evidence-scope",
+          findingIndex: 1,
+          evidenceIndex: 0,
+        },
+      });
+  }
+});

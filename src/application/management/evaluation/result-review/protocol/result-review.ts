@@ -12,6 +12,15 @@ export type ResultReviewContext = {
   observations?: ResultReview["observations"];
 };
 
+export type ResultReviewAgentContext = Omit<
+  ResultReviewContext,
+  "requirements"
+> & {
+  requirements: (ResultReviewContext["requirements"][number] & {
+    eligibleSourceIds: string[];
+  })[];
+};
+
 export type ResultReviewAgent = (
-  context: ResultReviewContext
+  context: ResultReviewAgentContext
 ) => Promise<unknown>;

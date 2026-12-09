@@ -270,6 +270,12 @@ Governance는 승인된 범위, 발급된 접근 수준과 Shell 제한, Claim �
 구분하여 실패·대기·패치 충돌·누락 업무를 보존한다. 상태나 보고된 실패 단계가 다르면 Ledger
 기록을 우선한다. Agent Finding은 요구사항 ID와 근거 ID를 인용한다. Harness는 확인된 요구사항에서
 Work Item·Assignment 소속을 채우며, 보고와 인계 시 기록된 소속과 근거 범위를 다시 대조한다.
+Agent용 Context는 각 요구사항에 기존 범위 규칙으로 계산한 `eligibleSourceIds`를 제공한다.
+Evidence 본문은 공통 목록에 한 번 제공하며, 목록의 포함 여부는 인용 범위만 나타낸다.
+Goal과 Constraint 같은 전역 요구사항에는 전체 공유 목록이 허용된다. Work Item 요구사항은 동일
+Work Item의 통합 및 소속 Assignment 근거를, Assignment 요구사항은 동일 Assignment 근거만
+인용할 수 있다. 참조 허용 목록과 사후 Validator는 같은 범위 규칙을 사용한다. 검증된 원본 Context의
+Binding을 유지하며, 전송용 목록에 기존 Context 크기 한도를 적용한다.
 참조 오류에는 실패 유형과 Finding·Evidence의 배열 위치를 포함한다. 근거가 부족한 경우와 잘못된 참조를
 구분하며, 모델이 반환한 미검증 참조 값이나 원문 응답은 보존하지 않는다.
 

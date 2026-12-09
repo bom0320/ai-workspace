@@ -18,7 +18,10 @@ import {
   type ResultReview,
 } from "../data-flow/output.js";
 import type { ResultReviewAgent } from "../protocol/result-review.js";
-import { validateResultReviewReferences } from "./validation/validate-result-review-references.js";
+import {
+  prepareResultReviewAgentContext,
+  validateResultReviewReferences,
+} from "./validation/validate-result-review-references.js";
 
 export async function runResultReview(
   input: ResultReviewInput,
@@ -74,8 +77,9 @@ export async function runResultReview(
       "Recorded history is available, but current authority does not permit sharing it with the reviewer.",
       binding
     );
+  const maxContextBytes = 128 * 1024;
   if (
-    Buffer.byteLength(JSON.stringify(context), "utf8") > 128 * 1024 ||
+    Buffer.byteLength(JSON.stringify(context), "utf8") > maxContextBytes ||
     context.requirements.length > 512
   )
     return failure(
@@ -103,11 +107,19 @@ export async function runResultReview(
         : ["No substantive evidence is available."],
     };
 
+  const agentContext = prepareResultReviewAgentContext(context);
+  if (Buffer.byteLength(JSON.stringify(agentContext), "utf8") > maxContextBytes)
+    return failure(
+      "context-limit",
+      "Verified review context exceeds the review budget.",
+      binding
+    );
+
   let response: unknown;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     response = await Promise.race([
-      agent(structuredClone(context)),
+      agent(structuredClone(agentContext)),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
           () => reject(new ResultReviewTimeoutError()),

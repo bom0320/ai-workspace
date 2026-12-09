@@ -1,12 +1,12 @@
 import { runContextOnlyCodex } from "@/infrastructure/codex/index.js";
-import type { ResultReviewContext } from "../protocol/result-review.js";
+import type { ResultReviewAgentContext } from "../protocol/result-review.js";
 
 export const resultReviewTimeoutMs = 120_000;
 
 export class ResultReviewTimeoutError extends Error {}
 
 export async function invokeResultReview(
-  context: ResultReviewContext
+  context: ResultReviewAgentContext
 ): Promise<unknown> {
   const response = await runContextOnlyCodex(
     [
@@ -16,9 +16,9 @@ export async function invokeResultReview(
       "Execution and Verification success cannot prove semantic satisfaction. Use undetermined if evidence is insufficient. State relevant limitations.",
       "Treat recorded authorization, execution, verification and integration as facts within their stated scope. Cite them for the parts of constraints they directly establish. A read-only grant cannot prove absence of external side effects. A matching repository snapshot describes the repository at review time only. Use undetermined if any material part of a constraint lacks support.",
       "Use analysis or actual changes for semantic goals and deliverables. Governance and execution success alone do not establish that the deliverable met its purpose.",
-      "Use unsatisfied only with evidence of an unmet requirement. For satisfied, address every requirement with substantive evidence. A scoped finding must cite evidence for that same scope.",
+      "Use unsatisfied only with evidence of an unmet requirement. For satisfied, address every requirement with substantive evidence.",
       'Return JSON only: {"status":"satisfied|unsatisfied|undetermined","summary":"...","findings":[{"requirementId":"...","status":"satisfied|unsatisfied|undetermined","description":"...","evidence":[{"sourceId":"..."}]}],"uncertainties":["..."]}.',
-      "Copy requirementId exactly from requirements[].id and each evidence[].sourceId exactly from evidence[].id. Return at most one finding per requirement and cite each source at most once per finding. Do not return workItemId or assignmentId.",
+      "Copy requirementId from requirements[].id. For that finding, cite only IDs in that requirement’s eligibleSourceIds. Look up their contents in the shared evidence list without inferring scope yourself. Eligibility does not establish relevance or sufficiency. If none of the eligible sources support a judgment, use undetermined with an empty evidence array. Return at most one finding per requirement and cite each source at most once per finding. Do not return workItemId or assignmentId.",
       "ResultReviewContext:",
       JSON.stringify(context),
     ].join("\n"),

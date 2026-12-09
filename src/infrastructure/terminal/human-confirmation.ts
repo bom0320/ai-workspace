@@ -21,36 +21,71 @@ export function confirmHumanAction(
   binding: string,
   review: string
 ): HumanConfirmation | null {
+  return (
+    chooseHumanAction(review, [
+      {
+        label: "Approve",
+        resolve: () => ({ action: null, binding }),
+      },
+    ])?.receipt ?? null
+  );
+}
+
+function issueReceipt(binding: string): HumanConfirmation {
+  const receipt = Object.freeze({ token: randomUUID() });
+  receipts.set(receipt, {
+    binding,
+    uid: process.getuid!(),
+    confirmedAt: new Date().toISOString(),
+    id: randomUUID(),
+  });
+  return receipt;
+}
+
+/** Choice and binding are produced in the same controlling-terminal session. */
+export function chooseHumanAction<T>(
+  review: string,
+  choices: readonly {
+    label: string;
+    resolve: (
+      read: (prompt: string) => string | null
+    ) => { action: T; binding: string } | null;
+  }[]
+): { action: T; binding: string; receipt: HumanConfirmation } | null {
   let fd: number | undefined;
   try {
     if (!process.getuid) return null;
-    fd = openSync("/dev/tty", "r+");
-    if (!isatty(fd)) return null;
-    const token = randomUUID();
-    const visible = sanitizeTerminalText(review);
-    writeSync(
-      fd,
-      `--- Review data ---\n${visible}\n--- End review ---\nType Approve ${token} to confirm; any other input rejects:\n`
-    );
-    let line = "";
-    let submitted = false;
-    const byte = Buffer.alloc(1);
-    while (line.length < 128 && readSync(fd, byte, 0, 1, null) === 1) {
-      if (byte[0] === 10) {
-        submitted = true;
-        break;
+    const terminal = openSync("/dev/tty", "r+");
+    fd = terminal;
+    if (!isatty(terminal)) return null;
+    const read = (prompt: string) => {
+      writeSync(terminal, sanitizeTerminalText(prompt));
+      const bytes = [];
+      const byte = Buffer.alloc(1);
+      while (
+        bytes.length < 4096 &&
+        readSync(terminal, byte, 0, 1, null) === 1
+      ) {
+        if (byte[0] === 10)
+          return new TextDecoder("utf-8", { fatal: true })
+            .decode(Uint8Array.from(bytes))
+            .trim();
+        bytes.push(byte[0]);
       }
-      line += byte.toString("utf8");
-    }
-    if (!submitted || line.trim() !== `Approve ${token}`) return null;
-    const receipt = Object.freeze({ token });
-    receipts.set(receipt, {
-      binding,
-      uid: process.getuid(),
-      confirmedAt: new Date().toISOString(),
-      id: randomUUID(),
-    });
-    return receipt;
+      return null;
+    };
+    const value = read(`
+--- Review ---
+${review}
+--- Decision ---
+${choices.map(({ label }, i) => `  ${i + 1}. ${label}`).join("\n")}
+  0. Cancel
+Choose a number: `);
+    if (!value || !/^[1-9]\d*$/.test(value)) return null;
+    const selected = choices[Number(value) - 1]?.resolve(read);
+    return selected
+      ? { ...selected, receipt: issueReceipt(selected.binding) }
+      : null;
   } catch {
     return null;
   } finally {

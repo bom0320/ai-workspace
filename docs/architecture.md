@@ -44,7 +44,7 @@ Development Organization이 현재 실행 모델의 기준이다. 각 Phase는 �
 - Phase B는 옵션에 따라 Assignment 결과를 Work Item별로 통합하고, 전체 Work Item의 `FinalResult`를 생성한다. Evaluation, Reporting 및 Human Final Review는 옵션으로 연결된다. 최종 변경 반영은 Graph 밖의 호출자가 선택한다. Organization 상위 Graph가 검증된 공동 승인 Handoff를 통해 자동 전환한다.
 
 Codex CLI는 Planner, Specialist, Comparator 및 구현 Runtime을 제공한다. 승인된 수정 실행만
-`task-execution`의 Worktree·Scope·Verification·Artifact 경계를 사용한다. CLI는 Governance 관리만 제공한다.
+`task-execution`의 Worktree·Scope·Verification·Artifact 경계를 사용한다. CLI는 Organization 실행과 분리된 Governance 관리 기능을 제공한다.
 
 **과거 기록 호환성.** 기존 Work Item Source 및 Reservation은 Ledger 모델과 records 검증에 보존한다.
 현재 Budget과 중복 실행 검사에 포함하되 활성 실행 요청으로 사용할 수 없다. Work Decomposition은
@@ -162,6 +162,16 @@ Governance가 기존 Lifecycle 조회·출처·공유 검증을 재사용하고,
 [Executive Reporting 계약](workflow-architecture.md#phase-b-executive-reporting)
 
 #### Organization Lifecycle
+
+`pnpm dev`는 대화형 Goal 제출을 시작한다. Governance는 제출한 Goal, 저장소 HEAD, 승인 파일, 향후 제안 가능 범위 및
+현재 정책을 Binding으로 결합한다. 일회용 제출 Receipt 검증 뒤, 누락된 초기 정책을 한 Ledger 트랜잭션에서 생성한다.
+Staffing·Delegation·Execution Policy의 기존 검증 모델은 유지한다. 생성된 Phase B 정책은 운영 상한이며 실제 실행
+위임은 Direction Approval에서 확정한다. 활성 위임이 유효하지 않거나 기존 정책이 제출 범위를 초과하면 실행을 중단한다.
+
+Clack은 터미널 표시와 비승인 입력을 맡는다. 권한을 수반하는 선택은 `/dev/tty`에서 직접 수집해 정확한 Binding의
+불투명하고 일회용인 Receipt를 생성한다. CLI는 Resume에 Action을 전달하고, 확인 콜백은 검증된 Binding과 일치하는
+Receipt를 한 번만 반환한다. 최종 Governance 검증은 현재 정책과 기록, Snapshot 또는 Artifact를 다시 확인한다.
+
 
 `createDevelopmentOrganizationGraph()`는 같은 Goal과 Repository로 Phase A를 시작하고, 현재 공동 승인
 Handoff가 해당 Goal 및 Repository와 일치할 때 Phase B를 실행한다. 두 Phase는 독립 Graph로 유지되며, 상위 실행에서는

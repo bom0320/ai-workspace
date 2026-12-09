@@ -1,80 +1,125 @@
-import { createInterface } from "node:readline/promises";
 import {
   directionActionSchema,
+  prepareDirectionConfirmation,
   type DirectionReview,
-  type DirectionConfirmationRequest,
 } from "@/application/governance/index.js";
 import {
-  confirmHumanAction,
+  chooseHumanAction,
   sanitizeTerminalText,
 } from "@/infrastructure/terminal/index.js";
 
-export async function collectDirectionReviewAction(review: DirectionReview) {
-  const reader = createInterface({
-    input: process.stdin,
-    output: process.stdout,
+export function collectDirectionReviewAction(presentation: DirectionReview) {
+  const { review } = prepareDirectionConfirmation({
+    reviewId: presentation.id,
+    binding: presentation.binding,
+    action: "reject",
   });
-  try {
-    const proposal = review.executionDelegationProposal;
-    const presentation = sanitizeTerminalText(
-      JSON.stringify(
-        {
-          direction: review.proposal,
-          executionDelegation: proposal,
-        },
-        null,
-        2
-      )
-    );
-    const choice = (
-      await reader.question(
-        `${presentation}\nApprove joint delegation / Reject / Revise / Cancel [approve/reject/revise/cancel]: `
-      )
-    )
-      .trim()
-      .toLowerCase();
-    const binding = { reviewId: review.id, binding: review.binding };
-    let action: unknown;
-    if (choice === "reject") action = { ...binding, action: "reject" };
-    if (choice === "revise") {
-      const feedback = await reader.question("Revision feedback: ");
-      action = { ...binding, action: "request-revision", feedback };
-    }
-    if (choice === "approve" && proposal) {
-      const {
-        durationMs,
-        synthesisDigest: _synthesisDigest,
-        rationale: _rationale,
-        sources: _sources,
-        ...bounds
-      } = proposal;
-      action = {
-        ...binding,
-        action: "approve",
-        executionDelegation: {
-          ...bounds,
-          expiresAt: new Date(Date.now() + durationMs).toISOString(),
-        },
-      };
-    }
-    const parsed = directionActionSchema.safeParse(action);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  } finally {
-    reader.close();
-  }
-}
+  const proposal = review.executionDelegationProposal;
+  const bounds =
+    proposal &&
+    ("readScopes" in proposal
+      ? {
+          read: proposal.readScopes.map(({ kind, path }) => `${kind}: ${path}`),
+          write: proposal.writeScopes.map(
+            ({ kind, path }) => `${kind}: ${path}`
+          ),
+        }
+      : { read: [], write: [] });
+  const lines = [
+    "Direction Approval",
+    review.proposal.direction.text,
+    ...review.proposal.rationale.map(({ text }) => `Reason: ${text}`),
+    ...review.proposal.tradeoffs.map(
+      ({ benefit, cost, reason }) =>
+        `Trade-off: ${benefit} / ${cost} — ${reason}`
+    ),
+    ...review.proposal.risks.map(({ text }) => `Risk: ${text}`),
+    ...review.proposal.unresolvedIssues.map(
+      ({ text }) => `Unresolved: ${text}`
+    ),
+    ...(proposal
+      ? [
+          `Requested read scope: ${bounds?.read.join(", ") || "none"}`,
+          `Requested write scope: ${bounds?.write.join(", ") || "none"}`,
+          `Verification commands: ${proposal.shellCommands.join(", ") || "none"}`,
+          `Execution budget: ${proposal.budget.maxExecutions} runs, at most ${proposal.budget.maxTimeoutMs} ms each`,
+          `Delegation duration: ${proposal.durationMs} ms from selection`,
+          `Rationale: ${proposal.rationale}`,
+          ...(proposal.workerMode
+            ? [
+                "Codex may edit in an isolated workspace and execute development commands. Host files may be readable. Scope checks cannot undo side effects.",
+              ]
+            : []),
+        ]
+      : ["Joint execution scope is unavailable."]),
+  ];
+  const resolve = (choice: object) => {
+    const action = directionActionSchema.parse({
+      reviewId: review.id,
+      binding: review.binding,
+      ...choice,
+    });
+    return { action, binding: prepareDirectionConfirmation(action).binding };
+  };
 
-export function confirmDirectionAtTerminal(
-  request: DirectionConfirmationRequest
-) {
-  return confirmHumanAction(
-    request.binding,
-    JSON.stringify(
-      { direction: request.review.proposal, action: request.action },
-      null,
-      2
-    )
-  );
+  for (;;) {
+    let showDetails = false;
+    const selection = chooseHumanAction(lines.join("\n"), [
+      ...(proposal
+        ? [
+            {
+              label: "Approve direction and requested execution scope",
+              resolve: () => {
+                const {
+                  durationMs,
+                  synthesisDigest: _digest,
+                  rationale: _rationale,
+                  sources: _sources,
+                  ...grant
+                } = proposal;
+                return resolve({
+                  action: "approve",
+                  executionDelegation: {
+                    ...grant,
+                    expiresAt: new Date(Date.now() + durationMs).toISOString(),
+                  },
+                });
+              },
+            },
+          ]
+        : []),
+      {
+        label: "Request revision",
+        resolve: (read) => {
+          const feedback = read("Revision feedback: ");
+          return feedback
+            ? resolve({ action: "request-revision", feedback })
+            : null;
+        },
+      },
+      { label: "Reject", resolve: () => resolve({ action: "reject" }) },
+      {
+        label: "View full direction, decision sources and requested scope",
+        resolve: () => {
+          console.log(
+            sanitizeTerminalText(
+              JSON.stringify(
+                {
+                  reviewId: review.id,
+                  binding: review.binding,
+                  proposal: review.proposal,
+                  delegation: proposal,
+                },
+                null,
+                2
+              )
+            )
+          );
+          showDetails = true;
+          return null;
+        },
+      },
+    ]);
+    if (!showDetails) return selection;
+  }
 }

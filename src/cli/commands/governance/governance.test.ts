@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  approveStaffingProposal,
   configureHumanDelegation,
   configureStaffingSystemPolicy,
   type StaffingApprovalResult,
@@ -12,7 +11,6 @@ import { confirmHumanAction } from "@/infrastructure/terminal/index.js";
 import { runGovernanceCli } from "./governance.js";
 
 vi.mock("@/application/governance/index.js", () => ({
-  approveStaffingProposal: vi.fn(),
   configureHumanDelegation: vi.fn(),
   configureStaffingSystemPolicy: vi.fn(),
 }));
@@ -70,33 +68,7 @@ function required(
   } as StaffingApprovalResult;
 }
 describe("Governance CLI Human decision surface", () => {
-  it("reports delegation coverage failure without prompting or retrying", async () => {
-    vi.mocked(approveStaffingProposal).mockReturnValue({
-      status: "delegation-scope-exceeded",
-      reason: "Outside delegated Context",
-    });
-    expect(
-      await runGovernanceCli(["approve", join(root, "proposal.json")])
-    ).toBe(1);
-    expect(confirmHumanAction).not.toHaveBeenCalled();
-    expect(approveStaffingProposal).toHaveBeenCalledExactlyOnceWith(proposal);
-  });
-  it("does not request Human input for an existing delegated approval", async () => {
-    vi.mocked(approveStaffingProposal).mockReturnValue({
-      status: "approved",
-      approval: {},
-      scope: {},
-    } as StaffingApprovalResult);
-    expect(
-      await runGovernanceCli(["approve", join(root, "proposal.json")])
-    ).toBe(0);
-    expect(confirmHumanAction).not.toHaveBeenCalled();
-  });
-  it("does not offer Human override of System Policy denial", async () => {
-    vi.mocked(approveStaffingProposal).mockReturnValue({
-      status: "denied",
-      reason: "System Policy",
-    });
+  it("rejects retired Staffing approval without requesting Human input", async () => {
     expect(
       await runGovernanceCli(["approve", join(root, "proposal.json")])
     ).toBe(1);

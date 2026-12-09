@@ -1,0 +1,108 @@
+import { isCancel, select, text } from "@clack/prompts";
+import { initializeOrganization } from "@/application/governance/index.js";
+import { chooseHumanAction } from "@/infrastructure/terminal/index.js";
+import { codexWorktreeModeNotice } from "@/application/governance/policy/execution/execution-system-policy.js";
+import type { OrganizationInput } from "../../commands/organization/organization-input.js";
+
+export async function collectGoalSubmission(
+  defaults: Partial<OrganizationInput>
+) {
+  const repository =
+    defaults.repositoryPath ??
+    (await text({
+      message: "Repository",
+      defaultValue: process.cwd(),
+    }));
+  if (isCancel(repository)) return null;
+  const objective =
+    defaults.goal?.objective ??
+    (await text({
+      message: "Goal",
+      validate: (value) => (value.trim() ? undefined : "Enter an objective."),
+    }));
+  if (isCancel(objective)) return null;
+  const constraint = defaults.goal
+    ? ""
+    : await text({
+        message: "Constraint (optional)",
+        defaultValue: "",
+      });
+  if (isCancel(constraint)) return null;
+  const suppliedPaths =
+    defaults.analysisPaths ??
+    (await text({
+      message: "Tracked files approved for analysis (comma-separated)",
+      defaultValue: "README.md",
+    }));
+  if (isCancel(suppliedPaths)) return null;
+  const mode =
+    defaults.allowWriteProposal !== undefined
+      ? defaults.allowWriteProposal
+        ? "write"
+        : "read"
+      : await select({
+          message: "Maximum scope for a future proposal",
+          initialValue: "read",
+          options: [
+            { value: "read", label: "Read only" },
+            {
+              value: "write",
+              label:
+                "Allow a separately approved write proposal for these files",
+            },
+          ],
+        });
+  if (isCancel(mode)) return null;
+
+  const submission = {
+    goal: {
+      targetRepository: repository,
+      objective,
+      constraints:
+        defaults.goal?.constraints ??
+        (constraint.trim() ? [constraint] : undefined),
+    },
+    paths: Array.isArray(suppliedPaths)
+      ? suppliedPaths
+      : suppliedPaths
+          .split(",")
+          .map((path) => path.trim())
+          .filter(Boolean),
+    allowWriteProposal: mode === "write",
+    sharePaths: defaults.sharePaths,
+  };
+  const prepared = initializeOrganization(submission);
+  if (prepared.status !== "confirmation-required") return null;
+  const confirm = chooseHumanAction(
+    [
+      "Goal Submission",
+      `Repository: ${prepared.root}`,
+      `Goal: ${submission.goal.objective}`,
+      `Constraints: ${submission.goal.constraints?.join(", ") || "none"}`,
+      `Initial read-only analysis: ${prepared.paths.join(", ")}`,
+      `Review sharing: ${(defaults.sharePaths ?? prepared.paths).join(", ") || "none"} (subject to policy)`,
+      "Initial analysis does not authorize file changes or shell commands.",
+      submission.allowWriteProposal
+        ? `A separate Direction Approval can authorize changes to these files. ${codexWorktreeModeNotice}`
+        : "Phase B is limited to read-only work.",
+      prepared.reuse
+        ? "Existing compatible policies will be reused."
+        : "Missing policies will be initialized within this scope. A new analysis delegation lasts 24 hours.",
+    ].join("\n"),
+    [
+      {
+        label: "Submit Goal and authorize this initial scope",
+        resolve: () => ({ action: submission, binding: prepared.binding }),
+      },
+    ]
+  );
+  if (!confirm) return null;
+  const result = initializeOrganization(confirm.action, confirm.receipt);
+  if (result.status !== "ready") return null;
+  return {
+    expectedStaffingPolicyDigest: result.policyDigest,
+    repositoryPath: result.root,
+    goal: { ...submission.goal, targetRepository: result.root },
+    sharePaths: defaults.sharePaths ?? result.paths,
+  };
+}

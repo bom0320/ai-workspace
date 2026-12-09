@@ -6,6 +6,7 @@ import { runGovernanceCli } from "./commands/governance/index.js";
 
 export async function runCli(args: string[]): Promise<number> {
   if (args[0] === "governance") return runGovernanceCli(args.slice(1));
+  if (args.length === 0) return runOrganization([]);
   if (args[0] === "organization") return runOrganization(args.slice(1));
   console.error(
     "Use governance <command> for policy administration or organization --help to run Development Organization."

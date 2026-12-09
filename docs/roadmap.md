@@ -294,6 +294,12 @@ Executive Reporting은 Step 5.1에서 구현했다. Step 5.2는 검증된 보고
 자동화 테스트는 실행 경계와 로컬 Git 반영을 검증한다. 실제 Human + Codex E2E와 판단 품질은 별도 확인한다.
 [검증 결과 및 재현 절차](organization-e2e-validation.md)
 
+### Human Governance & CLI Interaction Lifecycle
+
+기본 대화형 Organization 진입점과 Goal 제출 기반 초기 Governance를 구현했다. 두 Review는 controlling terminal의 한
+선택을 기존 Receipt 검증에 연결한다. 독립 Staffing 승인 CLI와 단일 Worker 결과용 Review·Delivery 도구는 제거했다.
+실제 Human + Codex는 자동화와 별도로 [검증 보고서](organization-e2e-validation.md)에 기록한다.
+
 ### Human Governance & Autonomy — Phase B Governance 경계
 
 Step 3.1은 등록 전 Context와 선행 범위, 읽기·수정 비용을 검증하고 제한적인 Proposal Revision을

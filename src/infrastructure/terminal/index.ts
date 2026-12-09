@@ -1,5 +1,6 @@
 export {
   confirmHumanAction,
+  chooseHumanAction,
   sanitizeTerminalText,
   consumeHumanConfirmation,
   type HumanConfirmation,

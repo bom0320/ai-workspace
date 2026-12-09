@@ -65,8 +65,9 @@ CLI는 Governance 관리의 사용자 입력, Human Confirmation 및 결과 출�
 Organization은 Domain 검증을 Graph의 조건문으로 다시 구현하지 않는다. Graph는 검증 API의 결과에
 따라 이동한다. Phase A와 Phase B는 각자의 Graph를 유지하고, 상위 Graph에 포함되면 부모의
 MemorySaver를 상속한다. 두 Human Review는 동일 `thread_id`의 네임스페이스가 구분된 체크포인트에서
-Interrupt·Resume된다. Resume 값은 대상과 선택을 지정하고, 기존 터미널 Receipt는 각 Phase의 Governance가 별도로
-검증한다. 체크포인트는 프로세스 내부에 유지된다.
+Interrupt·Resume된다. 컨트롤링 터미널의 한 번의 선택으로 Action 및 일회용 Receipt를 만든다. Resume 값은 Action만 전달한다.
+CLI 확인 콜백은 해당 Binding에 대응하는 Receipt를 인메모리에서 한 번 전달하며, 각 Phase의 Governance에서
+현재 기록과 승인 범위를 재검증한다. 체크포인트는 프로세스 내부에 유지된다.
 
 반환 State의 `phaseA`와 `phaseB`는 각 Phase의 `phaseOutcome`이다. 기존 업무 Node가 다음 단계를 선택할 때
 종료 분기라면 종료한 단계를 명시하여 해당 Phase의 마지막 Node로 요약을 전달한다. 성공한 공동 승인 Handoff만
@@ -77,6 +78,10 @@ Interrupt·Resume된다. Resume 값은 대상과 선택을 지정하고, 기존 
 상세는 하위 체크포인트 또는 Governance 기록에서 조회한다. 같은 Graph 인스턴스에서 실행 중인 하위 Task의 체크포인트는 `getState(config, { subgraphs: true })`로 확인한다.
 종료 후에도 같은 `thread_id`에서 확보한 `checkpoint_ns`를 지정하면 해당 Phase의 세부 State를 조회할 수 있다. `outcome`은 종료 단계·상태·원인, Phase B 진입 여부, 목표 상태, 수용 여부,
 전체 및 Phase별 경과 시간을 제공한다. 부분 결과를 Human이 수용했더라도 해당 Goal의 달성 여부는 독립적으로 유지된다.
+
+CLI 정상 경로는 **Goal Submission → Direction Approval → Human Final Review**의 세 판단 시점을 사용한다.
+초기화는 상위 Graph 진입 전에 Goal 제출의 Receipt로 수행한다. 직접 Phase API를 실행하는 호출자는 기존 방식대로
+유효한 정책·위임과 신뢰된 확인 콜백을 준비한다. Revision과 선택적 Delivery에 따른 추가 상호작용은 정상 경로와 구분한다.
 
 ### 종료 의미와 후속 실행
 

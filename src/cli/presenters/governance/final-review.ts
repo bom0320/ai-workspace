@@ -2,16 +2,29 @@ import type { FinalReviewConfirmationRequest } from "@/application/governance/in
 
 export function formatFinalReview({
   report,
-  review,
-  patch,
-}: Pick<
-  FinalReviewConfirmationRequest,
-  "report" | "review" | "patch"
->): string {
+}: Pick<FinalReviewConfirmationRequest, "report">) {
+  const result = report.facts.finalResult;
+  const failed = report.facts.assignments.filter(
+    ({ status }) => status !== "completed"
+  );
   return [
-    `Human Final Review ${review.id}`,
-    "This decision records acceptance, rejection or deferral.",
-    JSON.stringify(report, null, 2),
-    ...(patch === undefined ? [] : ["Verified patch", patch]),
-  ].join("\n");
+    "Final Review",
+    `Goal: ${report.facts.goal.objective}`,
+    `Result Review: ${report.review?.status ?? "unavailable"}`,
+    report.review?.summary,
+    `Integration: ${result?.status ?? "unavailable"}`,
+    `Verification: ${result?.verification?.passed ? "passed" : "no final write verification"}`,
+    `Changed files: ${result?.changedPaths?.join(", ") || "none reported"}`,
+    ...failed.map(({ id, status }) => `Assignment ${id}: ${status}`),
+    `CEO assessment: ${report.evaluation.status === "evaluated" ? report.evaluation.summary : report.evaluation.reason}`,
+    `Handover readiness: ${report.readiness}`,
+    ...(report.evaluation.status === "evaluated"
+      ? report.evaluation.findings.map(
+          ({ kind, description }) => `${kind}: ${description}`
+        )
+      : []),
+    ...report.limitations.map((item) => `Limitation: ${item}`),
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

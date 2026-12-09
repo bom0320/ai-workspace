@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { goalSpecSchema } from "@/contracts/goal.js";
 
 export const organizationUsage =
-  "organization --repo <path> --goal <objective> [--constraint <text>] [--share-path <file>] [--deliver]";
+  "organization --repo <path> --goal <objective> [--constraint <text>] [--analysis-path <file>] [--share-path <file>] [--allow-write-proposal] [--deliver]";
 
 export function parseOrganizationOptions(args: string[]) {
   return parseArgs({
@@ -12,6 +12,8 @@ export function parseOrganizationOptions(args: string[]) {
       repo: { type: "string" },
       goal: { type: "string" },
       constraint: { type: "string", multiple: true },
+      "analysis-path": { type: "string", multiple: true },
+      "allow-write-proposal": { type: "boolean" },
       "share-path": { type: "string", multiple: true },
       deliver: { type: "boolean" },
       help: { type: "boolean" },
@@ -33,7 +35,16 @@ export function readOrganizationInput(
       constraints: values.constraint,
     }),
     sharePaths: values["share-path"],
+    analysisPaths: values["analysis-path"] ?? values["share-path"],
+    allowWriteProposal: values["allow-write-proposal"] ?? false,
   };
 }
 
-export type OrganizationInput = ReturnType<typeof readOrganizationInput>;
+export type OrganizationInput = Pick<
+  ReturnType<typeof readOrganizationInput>,
+  "repositoryPath" | "goal" | "sharePaths"
+> & {
+  analysisPaths?: string[];
+  allowWriteProposal?: boolean;
+  expectedStaffingPolicyDigest?: string;
+};

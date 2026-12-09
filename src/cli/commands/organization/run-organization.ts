@@ -1,3 +1,5 @@
+import { intro, log, outro } from "@clack/prompts";
+import { collectGoalSubmission } from "../../prompts/goal/goal-submission.js";
 import { sanitizeTerminalText } from "@/infrastructure/terminal/index.js";
 import { formatOrganizationResult } from "../../presenters/organization/organization-result.js";
 import { runFinalResultDelivery } from "../delivery/index.js";
@@ -15,7 +17,7 @@ export async function runOrganization(args: string[]): Promise<number> {
       console.log(organizationUsage);
       return 0;
     }
-    if (!options.repo || !options.goal?.trim()) {
+    if (args.length && (!options.repo || !options.goal?.trim())) {
       console.error(organizationUsage);
       return 1;
     }
@@ -25,7 +27,16 @@ export async function runOrganization(args: string[]): Promise<number> {
       );
       return 1;
     }
-    const result = await executeOrganization(readOrganizationInput(options));
+    intro("AI Workspace · Development Organization");
+    const submission = await collectGoalSubmission(
+      args.length ? readOrganizationInput(options) : {}
+    );
+    if (!submission) {
+      outro("Goal submission cancelled.");
+      return 2;
+    }
+    log.success("Organization initialized. Phase A uses read-only analysis.");
+    const result = await executeOrganization(submission);
     if (result.status === "unavailable-review") {
       console.error(
         "Organization stopped at an unsupported or unavailable review."
@@ -40,12 +51,27 @@ export async function runOrganization(args: string[]): Promise<number> {
     }
     const { state, outcome, metrics } = result;
     console.log(formatOrganizationResult(state, outcome, metrics));
+    outro("Organization closed.");
     if (options.deliver && outcome.acceptance === "accepted") {
       const delivery = await runFinalResultDelivery({
         finalReviewInput: state.phaseB?.finalReviewInput,
         finalReviewResult: state.phaseB?.finalReviewResult,
       });
-      console.log(sanitizeTerminalText(JSON.stringify({ delivery }, null, 2)));
+      console.log(
+        sanitizeTerminalText(
+          [
+            `Delivery: ${delivery.eligibility}`,
+            ...(["apply", "commit", "push"] as const).flatMap((name) => {
+              const stage = delivery[name];
+              return stage
+                ? [
+                    `${name}: ${stage.status}${"reason" in stage ? ` (${stage.reason})` : ""}`,
+                  ]
+                : [];
+            }),
+          ].join("\n")
+        )
+      );
       if (
         [delivery.apply, delivery.commit, delivery.push].some(
           (stage) => stage?.status === "failed" || stage?.status === "blocked"
@@ -57,7 +83,9 @@ export async function runOrganization(args: string[]): Promise<number> {
       outcome.goalStatus === "satisfied"
       ? 0
       : 2;
-  } catch {
+  } catch (error) {
+    if (error instanceof Error)
+      console.error(sanitizeTerminalText(error.message));
     console.error(`Organization could not run. ${organizationUsage}`);
     return 1;
   }

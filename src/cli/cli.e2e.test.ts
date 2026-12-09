@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 
 it.each([
-  [],
+  ["governance", "approve", "proposal.json"],
   ["decision", ".", "Review UI", "README.md"],
   ["staffing", ".", "goal.json"],
   ["plan", ".", "Clarify README"],
@@ -18,7 +18,11 @@ it.each([
     );
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("organization --help");
+    expect(result.stderr).toContain(
+      args[0] === "governance"
+        ? "Governance command failed"
+        : "organization --help"
+    );
   },
   20_000
 );
@@ -42,3 +46,13 @@ it("provides an Organization CLI entry point and requires a Goal and repository"
   expect(nonInteractive.status).toBe(1);
   expect(nonInteractive.stderr).toContain("requires an interactive terminal");
 }, 20_000);
+
+it("requires a real terminal for the default interactive Organization command", () => {
+  const result = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "src/cli/cli.ts"],
+    { encoding: "utf8" }
+  );
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("requires an interactive terminal");
+});

@@ -74,12 +74,11 @@ vi.mock("node:fs", async (original) => {
       if (fd !== 999) return actual.writeSync(fd, text);
       terminal.prompts += 1;
       terminal.offset = 0;
-      const token = /Type Approve ([a-f0-9-]+)/.exec(text)![1];
       terminal.line =
         terminal.answer === "approve"
-          ? `Approve ${token}\n`
+          ? "1\n"
           : terminal.answer === "approve-eof"
-            ? `Approve ${token}`
+            ? "1"
             : terminal.answer;
       return text.length;
     },

@@ -1,3 +1,4 @@
+import { governanceDigest } from "@/services/governance-records/index.js";
 import type {
   PhaseANodeInput,
   PhaseANodeOutput,
@@ -5,7 +6,8 @@ import type {
 import { getStaffingSystemPolicy } from "@/application/governance/index.js";
 
 export function loadSystemPolicy(
-  state: PhaseANodeInput<"load-system-policy">
+  state: PhaseANodeInput<"load-system-policy">,
+  expectedDigest?: string
 ): PhaseANodeOutput<"load-system-policy"> {
   // 1. Check Repository Path
   if (!state.repositoryPath?.trim()) {
@@ -44,7 +46,16 @@ export function loadSystemPolicy(
   // This completes policy lookup only, not Phase A or the organization workflow.
   // A fresh invocation cannot reuse downstream results from an earlier run.
   return {
-    policyLookup,
+    policyLookup:
+      expectedDigest &&
+      policyLookup.status === "ready" &&
+      governanceDigest(policyLookup) !== expectedDigest
+        ? {
+            status: "denied",
+            reason:
+              "Staffing policy or delegation changed after Goal submission.",
+          }
+        : policyLookup,
     specialistDecisionsResult: undefined,
     preparedSpecialistRequests: undefined,
     currentSpecialistIndex: undefined,

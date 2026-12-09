@@ -1,3 +1,5 @@
+import type { HumanConfirmation } from "@/infrastructure/terminal/index.js";
+import { log, spinner } from "@clack/prompts";
 import { randomUUID } from "node:crypto";
 import { Command } from "@langchain/langgraph";
 import { z } from "zod";
@@ -10,17 +12,27 @@ import {
   createDevelopmentOrganizationGraph,
   type DevelopmentOrganizationState,
 } from "@/workflows/development-organization/index.js";
-import {
-  collectDirectionReviewAction,
-  confirmDirectionAtTerminal,
-} from "../../prompts/review/direction-review.js";
-import {
-  collectFinalReviewAction,
-  confirmFinalReviewAtTerminal,
-} from "../../prompts/review/final-review.js";
+import { collectDirectionReviewAction } from "../../prompts/review/direction-review.js";
+import { collectFinalReviewAction } from "../../prompts/review/final-review.js";
 
 import { createExecutionMetrics } from "./execution-metrics.js";
 import type { OrganizationInput } from "./organization-input.js";
+
+const progressStages: Record<string, string> = {
+  "run-staffing": "CEO Staffing",
+  "execute-next-specialist": "Independent analysis",
+  "compare-specialist-decisions": "Decision comparison",
+  "assess-analysis": "Analysis assessment",
+  "prepare-refinement": "Analysis refinement",
+  "run-ceo-synthesis": "CEO Synthesis",
+  "run-work-decomposition": "Work decomposition",
+  "plan-assignments": "Assignment planning",
+  "execute-assignment-plan": "Specialist execution",
+  "integrate-work-items": "Final integration",
+  "run-result-review": "Result Review",
+  "run-ceo-evaluation": "CEO Lifecycle Evaluation",
+  "build-executive-report": "Executive Report",
+};
 
 const reviewInterruptSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -39,18 +51,25 @@ export async function executeOrganization({
   goal,
   repositoryPath,
   sharePaths,
+  expectedStaffingPolicyDigest,
 }: OrganizationInput) {
   const metrics = createExecutionMetrics();
+  let confirmation: { binding: string; receipt: HumanConfirmation } | undefined;
+  const take = (binding: string) => {
+    const pending = confirmation;
+    confirmation = undefined;
+    return pending?.binding === binding ? pending.receipt : null;
+  };
   const graph = createDevelopmentOrganizationGraph({
     phaseA: {
+      expectedStaffingPolicyDigest,
       confirmDirection: (request) =>
-        metrics.confirm(() => confirmDirectionAtTerminal(request)),
+        metrics.confirm(() => take(request.binding)),
     },
     phaseB: {
       resultReview: { sharePaths: sharePaths },
       finalReview: {
-        confirm: (request) =>
-          metrics.confirm(() => confirmFinalReviewAtTerminal(request)),
+        confirm: (request) => metrics.confirm(() => take(request.binding)),
       },
     },
   });
@@ -62,7 +81,39 @@ export async function executeOrganization({
       streamMode: "tasks",
       subgraphs: true,
     });
-    for await (const [namespace, event] of stream) observe(namespace, event);
+    const progress =
+      typeof process.stdin.setRawMode === "function" ? spinner() : undefined;
+    let running = false;
+    try {
+      for await (const [namespace, event] of stream) {
+        observe(namespace, event);
+        const label = namespace.length && progressStages[event.name];
+        if (!label) continue;
+        if ("input" in event) {
+          if (!progress) continue;
+          if (!running) progress.start(label);
+          else progress.message(label);
+          running = true;
+          continue;
+        }
+        if (event.interrupts.length) continue;
+        const statuses = Object.values(event.result ?? {}).flatMap((value) =>
+          value &&
+          typeof value === "object" &&
+          "status" in value &&
+          typeof value.status === "string" &&
+          /^[a-z-]+$/.test(value.status)
+            ? [value.status]
+            : []
+        );
+        const message = `${label}: ${event.error ? "failed" : statuses.join(", ") || "returned"}`;
+        if (running) progress?.stop(message, event.error ? 1 : 0);
+        else log.step(message);
+        running = false;
+      }
+    } finally {
+      if (running) progress?.stop("Workflow paused or stopped.");
+    }
     return graph.getState(config);
   };
 
@@ -83,7 +134,12 @@ export async function executeOrganization({
             collectFinalReviewAction({ ...review, patch: review.patch })
           );
     if (!action) return { status: "cancelled", review: review.kind } as const;
-    snapshot = await advance(new Command({ resume: action }));
+    confirmation = { binding: action.binding, receipt: action.receipt };
+    try {
+      snapshot = await advance(new Command({ resume: action.action }));
+    } finally {
+      confirmation = undefined;
+    }
     state = snapshot.values as DevelopmentOrganizationState;
   }
   return {

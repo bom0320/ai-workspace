@@ -58,6 +58,7 @@ export {
 } from "./execution-delegation/model/execution-delegation.js";
 export {
   finalReviewActionSchema,
+  finalActionBinding,
   finalReviewSchema,
   type FinalReview,
   type FinalAcceptanceRecord,

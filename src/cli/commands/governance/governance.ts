@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import {
-  approveStaffingProposal,
+  getStaffingSystemPolicy,
   configureHumanDelegation,
   configureExecutionSystemPolicy,
   configureStaffingSystemPolicy,
@@ -13,12 +13,18 @@ import { formatGovernanceReview } from "../../presenters/governance/approval-rev
 
 function readGovernanceCommand(args: string[]) {
   const [action, path, extra] = args;
+  if (
+    !["setup", "setup-execution", "delegate", "revoke", "status"].includes(
+      action
+    )
+  )
+    throw new Error("Unsupported Governance command.");
   const load = (file: string | undefined): unknown => {
     if (!file) throw new Error("JSON file is required.");
     return JSON.parse(readFileSync(file, "utf8"));
   };
   const input =
-    action === "revoke"
+    action === "revoke" || action === "status"
       ? null
       : load(
           action === "delegate" || action === "setup-execution" ? extra : path
@@ -40,20 +46,20 @@ function executeGovernanceCommand(
     if (!path) throw new Error("Repository is required.");
     return configureExecutionSystemPolicy(path, input, receipt);
   }
-  if (action === "approve") return approveStaffingProposal(input);
+  if (action === "status" && path) return getStaffingSystemPolicy(path, true);
   throw new Error(
-    "Use governance setup <system.json> | setup-execution <repository> <policy.json> | delegate <repository> <policy.json> | revoke <repository> | approve <proposal.json>."
+    "Use governance setup <system.json> | setup-execution <repository> <policy.json> | delegate <repository> <policy.json> | revoke <repository> | status <repository>."
   );
 }
 
-// Explicit commands only; no changes to existing v0-v3 selector/approval gates.
+// Policy changes and revocation are separate from normal Organization runs.
 export async function runGovernanceCli(args: string[]): Promise<number> {
   try {
     const command = readGovernanceCommand(args);
     let result = executeGovernanceCommand(command);
     if (
       result.status === "confirmation-required" ||
-      (result.status === "approval-required" && command.action !== "approve")
+      result.status === "approval-required"
     ) {
       const review =
         result.status === "approval-required"
@@ -78,9 +84,7 @@ export async function runGovernanceCli(args: string[]): Promise<number> {
       result = executeGovernanceCommand(command, receipt);
     }
     console.log(JSON.stringify(result, null, 2));
-    return result.status === "approved" || result.status === "configured"
-      ? 0
-      : 1;
+    return result.status === "ready" || result.status === "configured" ? 0 : 1;
   } catch {
     console.error(
       "Governance command failed; check configuration, trusted records and repository state."

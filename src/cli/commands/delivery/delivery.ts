@@ -20,40 +20,20 @@ import {
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { askCommitMessage } from "../../prompts/delivery/index.js";
 import { prepareDeliveryTarget } from "./delivery-target.js";
-import type { ExecutionResult } from "@/application/task-execution/index.js";
+import { isValidCommitMessage, type CommitResult } from "./commit.js";
 
-import { runApplyCommand, type ApplyResult } from "./apply.js";
-import {
-  runCommitCommand,
-  isValidCommitMessage,
-  type CommitResult,
-} from "./commit.js";
-import { runPushCommand, type PushResult } from "./push.js";
+type ApplyResult =
+  | { status: "applied" | "skipped" }
+  | { status: "blocked" | "failed"; reason: string };
+type PushResult =
+  | { status: "pushed" | "skipped" }
+  | { status: "blocked" | "failed"; reason: string };
 
 export type DeliveryResult = {
   apply: ApplyResult;
   commit?: CommitResult;
   push?: PushResult;
 };
-
-export async function runPostExecutionDelivery({
-  repositoryRoot,
-  executionResult,
-}: {
-  repositoryRoot: string;
-  executionResult: ExecutionResult;
-}): Promise<DeliveryResult> {
-  const apply = await runApplyCommand(repositoryRoot, executionResult);
-  const result: DeliveryResult = { apply };
-  if (apply.status !== "applied") return result;
-  result.commit = await runCommitCommand(
-    repositoryRoot,
-    executionResult.evidence.changedPaths ?? []
-  );
-  if (result.commit.status !== "committed") return result;
-  result.push = await runPushCommand(repositoryRoot, result.commit.commitSha);
-  return result;
-}
 
 /** Explicit caller entry point. Phase B never calls this function. */
 export async function runFinalResultDelivery(
@@ -97,10 +77,21 @@ export async function runFinalResultDelivery(
     }
   ) => {
     const details = { ...stageContext, ...particulars };
-    const { url, ...display } = details;
-    const visible = url
-      ? { ...display, url: url.replace(/(\w+:\/\/)[^/@]+@/, "$1[redacted]@") }
-      : display;
+    const { url, branch, message, commitSha, remote, target } = particulars;
+    const visible = [
+      `Repository: ${root}`,
+      `Branch: ${branch}`,
+      `Base: ${baseCommit}`,
+      `Files: ${paths.join(", ")}`,
+      message && `Commit message: ${message}`,
+      commitSha && `Delivery Commit: ${commitSha}`,
+      remote && `Remote: ${remote}`,
+      target && `Upstream: ${target}`,
+      url &&
+        `Destination: ${url.replace(/(\w+:\/\/)[^/@]+@/, "$1[redacted]@")}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
     const binding = governanceDigest({
       purpose: "final-result-delivery",
       stage,
@@ -109,7 +100,7 @@ export async function runFinalResultDelivery(
     return !!consumeHumanConfirmation(
       confirmHumanAction(
         binding,
-        `${stage} accepted final result\n${JSON.stringify(visible, null, 2)}`
+        `${stage} accepted final result\n${visible}`
       ) ?? undefined,
       binding
     );

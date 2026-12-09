@@ -50,8 +50,7 @@ vi.mock("node:fs", async (original) => {
     },
     writeSync: (fd: number, text: string) => {
       if (fd !== 999) throw new Error("Unexpected terminal descriptor");
-      const token = /Type Approve ([a-f0-9-]+)/.exec(text)![1];
-      terminal.line = `Approve ${token}\n`;
+      terminal.line = "1\n";
       terminal.offset = 0;
       return text.length;
     },

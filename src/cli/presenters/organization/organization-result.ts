@@ -12,31 +12,31 @@ export function formatOrganizationResult(
 ) {
   const report = phaseB?.executiveReport;
   return sanitizeTerminalText(
-    JSON.stringify(
-      {
-        goal,
-        outcome,
-        phases: {
-          phaseA: phaseA && {
-            staffingRounds: phaseA.staffingRounds,
-            analysisDecisions: phaseA.analysisDecisions,
-            assessment: phaseA.assessment,
-            direction: phaseA.direction,
-          },
-          phaseB: phaseB && {
-            handoff: phaseB.handoff,
-            execution: phaseB.execution,
-            integration: phaseB.finalResult?.status,
-            review: phaseB.review,
-            readiness:
-              report?.status === "reported" ? report.readiness : undefined,
-          },
-        },
-        ...metrics,
-        ...(report?.status === "reported" && { executiveReport: report }),
-      },
-      null,
-      2
-    )
+    [
+      "Organization Outcome",
+      `Goal: ${goal.objective}`,
+      `Execution: ${outcome.termination.status} (${outcome.termination.stage})`,
+      outcome.termination.reason,
+      `Goal achievement: ${outcome.goalStatus}`,
+      `Human acceptance: ${outcome.acceptance}`,
+      `Elapsed time: ${outcome.elapsedMs.total} ms`,
+      `Human reviews: ${metrics.human.reviews} (wait: ${metrics.human.waitMs} ms)`,
+      phaseA &&
+        `Phase A: ${phaseA.termination.status}; analysis decisions: ${phaseA.analysisDecisions ?? 0}`,
+      phaseB &&
+        `Phase B: ${phaseB.termination.status}; integration: ${phaseB.finalResult?.status ?? "unavailable"}`,
+      report?.status === "reported" &&
+        `Handover readiness: ${report.readiness}`,
+      report?.status === "reported" &&
+        report.evaluation.status === "evaluated" &&
+        `CEO assessment: ${report.evaluation.summary}`,
+      report?.status === "blocked" && `Reporting blocked: ${report.reason}`,
+      ...Object.entries(metrics.stages).map(
+        ([name, timing]) =>
+          `${name}: ${timing.observedRuns} completed event(s), ${timing.elapsedMs} ms observed`
+      ),
+    ]
+      .filter(Boolean)
+      .join("\n")
   );
 }

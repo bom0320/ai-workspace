@@ -75,7 +75,7 @@ export async function runCodexCEO(
           "The draft may request budget.maxTotalAnalysisInvocations for initial analysis and refinements combined. It must be at least budget.maxAgentInvocations and within the supplied System Policy ceiling.",
           "For automatic Staffing, stay within assignmentConstraints.maxTotalAnalysisInvocations when supplied, or within assignmentConstraints.maxAgentInvocations otherwise.",
         ]),
-    "The Harness checks registration, Context access and System Policy budgets before Proposal finalization. These mechanical checks do not prove semantic compliance with all Human Constraints or assignment suitability. For direct Staffing Approval, the Human reviews the full original instructions. Do not generate or modify Harness System Policy.",
+    "The Harness checks registration, Context access and System Policy budgets before Proposal finalization. These mechanical checks do not prove semantic compliance with all Human Constraints or assignment suitability. Do not generate or modify Harness System Policy.",
     'Inspect format: {"type":"inspect","paths":["src/example.ts"],"reason":"Required evidence"}',
     'Escalate format: {"type":"escalate","reason":"Ambiguous Goal","questions":["Which outcome is required?"]}',
     'Propose format: {"type":"propose","draft":{"intent":{"problem":"...","desiredOutcome":"...","considerations":[],"uncertainties":[]},"assignments":[{"specialistId":"candidate-id","objective":"...","contextPaths":["src/example.ts"],"rationale":"..."}],"budget":{"maxAgentInvocations":1},"rationale":"..."}}',

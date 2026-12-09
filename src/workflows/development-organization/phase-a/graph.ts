@@ -32,6 +32,7 @@ import {
 
 export type PhaseAGraphOptions = StaffingExecutionOptions &
   DirectionConfirmationOptions & {
+    expectedStaffingPolicyDigest?: string;
     directionApproval?: "joint" | "direction-only";
     synthesis?: RunSynthesisOptions;
     executionDelegationProposalAgent?: ExecutionDelegationProposalAgent;
@@ -47,7 +48,7 @@ export function createPhaseAGraph(
   // 1. Register Workflow Nodes
   const graph = new StateGraph(phaseAState)
     .addNode("load-system-policy", (state) => ({
-      ...loadSystemPolicy(state),
+      ...loadSystemPolicy(state, options.expectedStaffingPolicyDigest),
       phaseOutcome: undefined,
     }))
     .addNode("run-staffing", createRunStaffingNode(options))

@@ -46,20 +46,22 @@ Phase Handoff 및 Governance 기록은 해당 기능이 소유한다.
 
 ```sh
 pnpm install
-pnpm dev governance setup /path/to/system-policy.json
+pnpm dev
 ```
 
-전체 실행은 승인된 정책을 준비한 뒤 터미널에서 시작합니다.
+대화형 터미널에서 Repository, Goal, 제약, 분석할 파일을 입력합니다. Goal 제출에서 승인한 범위로 초기 Governance를
+준비하고, 현재 유효한 호환 정책과 위임을 재사용합니다. 기본 범위는 읽기 전용입니다. 실행 중에는 Direction Approval과
+Final Review에서 각각 한 번의 판단을 요청합니다. 내부 UUID나 정책 JSON을 입력할 필요가 없습니다.
+
+인자를 미리 채워 실행할 수도 있습니다. 이 방식도 실제 터미널에서 Goal 제출 확인을 거칩니다.
 
 ```sh
-pnpm dev governance delegate /path/to/repository /path/to/delegation-policy.json
-pnpm dev governance setup-execution /path/to/repository /path/to/execution-policy.json
-pnpm dev organization --repo /path/to/repository --goal "README의 설치 설명을 검토" --share-path README.md
+pnpm dev organization --repo /path/to/repository --goal "README의 설치 설명을 검토" --analysis-path README.md
 ```
 
-`--constraint`와 `--share-path`는 반복할 수 있습니다. `--deliver`를 지정하면 Organization 종료 후 기존 Git 반영 절차를
-선택할 수 있습니다. 방향·실행 위임 공동 승인과 최종 판단은 같은 실행에서 별도로 확인합니다. 개별 Phase API도 사용할 수
-있습니다. [CLI 문서](docs/cli-and-human-interface.md) · [Organization E2E 검증](docs/organization-e2e-validation.md)
+`--allow-write-proposal`은 별도의 Direction Approval에서 선택한 파일에 대한 수정 위임을 제안할 수 있게 합니다.
+`--deliver`를 지정한 경우 수용 이후 Apply·Commit·Push를 별도로 확인합니다.
+[CLI 문서](docs/cli-and-human-interface.md) · [Organization E2E 검증](docs/organization-e2e-validation.md)
 
 ## 과거 독립 Decision 검증 기록
 
@@ -124,23 +126,10 @@ Harness 자체 비용은 작았다. Worker 시간 감소 전체를 Fast Path만�
 
 ## Review와 Post-Execution Delivery
 
-기존 Git Worktree 실행 기반은 검토를 위해 workspace를 유지한다. 이 절의 개별 Worktree Review·Delivery·Cleanup은 기존 실행 경로의 기능이다. Review 모듈은 workspace path,
-changed paths, 실제 diff, patch artifact 위치, 존재하는 Worker Result를 표시한다.
-`Continue / Abort`로 확인 완료 여부를 받고, Continue 및 Execution / Verification 성공과
-patch 보존이 확인된 경우에만 Delivery를 진행한다.
-
-| 단계 | Human 선택 | 현재 안전 조건 / 결과 |
-| --- | --- | --- |
-| Review | Continue / Abort | Abort·Review 실패 시 Apply / Commit / Push 없음 |
-| Apply | Apply / Skip | Dirty 원본 차단. `git apply --check` 후 적용. Force / 3way / reset / stash 없음 |
-| Commit | Commit / Skip | 유효한 Conventional Commit 메시지 필요. changedPaths만 stage, 기존 staged 변경 차단 |
-| Push | Push / Skip | Detached HEAD 차단, delivery commit과 HEAD 일치 확인, 기존 remote upstream에만 일반 push |
-| Cleanup | Delete / Keep | Abort·Delivery 실패 후에도 별도 선택. Worktree만 Delete, artifacts는 유지 |
-
-Execution Authorization, Change Review, Apply, Commit, Push 및 Cleanup은 별도 결정이다.
-Commit Skip은 working tree 변경을, Push Skip·실패는 local commit을 유지한다.
-Cleanup Keep·실패나 Delivery 결과가 이미 성공한 Execution의 `passed`를 바꾸지 않는다.
-상세 interaction과 실제 CLI 파일 책임은 [CLI / Human interface](docs/cli-and-human-interface.md)를 참조한다.
+Organization의 Final Review는 보고서와 검증된 변경을 표시합니다. Git 반영은 수용 후 `--deliver`를 요청한 경우에만
+선택할 수 있습니다. Apply는 승인된 기준 Commit의 Clean 상태에서만 진행하며, Commit은 승인된 변경 트리와 메시지를
+검증합니다. Push는 기존 Upstream에 대해서만 수행합니다. Commit을 건너뛰면 적용된 변경을, Push를 건너뛰거나
+실패하면 Local Commit을 유지합니다. 개별 Worker 결과를 직접 반영하는 과거 CLI Wrapper는 제거했습니다.
 
 Commit message는 다음 형태를 사용한다. Subject는 비어 있으면 안 되며 newline은 허용하지 않는다.
 Invalid message는 자동 보정하지 않고 Commit을 차단한다. Upstream 자동 생성과 force push는 하지 않는다.

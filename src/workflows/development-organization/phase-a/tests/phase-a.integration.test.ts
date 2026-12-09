@@ -190,9 +190,7 @@ vi.mock("node:fs", async (original) => {
         return actual.writeSync(fd, text, offset, length, position);
       if (fd !== 999 || typeof text !== "string")
         throw new Error("Unexpected terminal descriptor");
-      const token = /Type Approve ([a-f0-9-]+)/.exec(text)![1];
-      terminal.line =
-        terminal.decide?.(text) === false ? "Skip\n" : `Approve ${token}\n`;
+      terminal.line = terminal.decide?.(text) === false ? "Skip\n" : "1\n";
       terminal.offset = 0;
       return text.length;
     },
@@ -335,6 +333,91 @@ afterEach(() => {
   vi.restoreAllMocks();
   rmSync(root, { recursive: true, force: true });
   rmSync(home, { recursive: true, force: true });
+});
+
+it("binds one Human Goal submission to atomic policy initialization and reuses current scope", () => {
+  const submission = {
+    goal: { ...options.goal, targetRepository: root },
+    paths: ["a.ts"],
+    allowWriteProposal: false,
+  };
+  const pending = governance.initializeOrganization(submission);
+  if (pending.status !== "confirmation-required")
+    throw new Error("Missing Goal confirmation.");
+  expect(() =>
+    governance.initializeOrganization(submission, { token: "forged" })
+  ).toThrow();
+  const screens: string[] = [];
+  terminal.decide = (screen) => {
+    screens.push(screen);
+    return false;
+  };
+  try {
+    expect(
+      confirmHumanAction(pending.binding, "Submit \u001b[2J Goal")
+    ).toBeNull();
+  } finally {
+    terminal.decide = undefined;
+  }
+  expect(screens[0]).toContain("\\u001b[2J");
+  expect(screens[0]).not.toContain("\u001b");
+  expect(
+    withGovernanceLedger(
+      (ledger) => ledger.repositories[governanceDigest(root)]
+    )
+  ).toBeUndefined();
+  const stale = confirmHumanAction(pending.binding, "Submit Goal")!;
+  expect(() =>
+    governance.initializeOrganization(
+      {
+        ...submission,
+        goal: { ...submission.goal, objective: "Altered goal" },
+      },
+      stale
+    )
+  ).toThrow();
+  expect(() => governance.initializeOrganization(submission, stale)).toThrow();
+  const receipt = confirmHumanAction(pending.binding, "Submit Goal")!;
+  const result = governance.initializeOrganization(submission, receipt);
+  expect(result.status).toBe("ready");
+  if (result.status !== "ready") throw new Error("Organization not ready.");
+  expect(result.policyDigest).toBe(
+    governanceDigest(governance.getStaffingSystemPolicy(root, true))
+  );
+  expect(() =>
+    governance.initializeOrganization(submission, receipt)
+  ).toThrow();
+  expect(governance.initializeOrganization(submission)).toMatchObject({
+    reuse: true,
+  });
+  const recorded = withGovernanceLedger(
+    (ledger) => ledger.repositories[governanceDigest(root)]
+  );
+  expect(recorded.systems).toHaveLength(1);
+  expect(recorded.delegations).toHaveLength(1);
+  expect(recorded.executionPolicies?.[0].policy).toMatchObject({
+    readPaths: ["a.ts"],
+    writePaths: [],
+    shellCommands: [],
+  });
+  expect(recorded.executionDelegations).toBeUndefined();
+  expect(() =>
+    governance.initializeOrganization({
+      ...submission,
+      sharePaths: ["other.md"],
+    })
+  ).toThrow();
+  const revoke = governance.configureHumanDelegation(root, null);
+  if (revoke.status !== "approval-required")
+    throw new Error("Missing revoke review.");
+  expect(
+    governance.configureHumanDelegation(
+      root,
+      null,
+      confirmHumanAction(revoke.binding, "Revoke")!
+    )
+  ).toMatchObject({ status: "configured" });
+  expect(() => governance.initializeOrganization(submission)).toThrow();
 });
 
 describe("Real Staffing and Governance composition", () => {
@@ -2249,18 +2332,24 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "incomplete",
     "dependent",
     "cli",
+    "cli-new",
   ] as const)(
     "coordinates Organization reviews in one thread (%s)",
     async (scenario) => {
       writeFileSync(join(root, "README.md"), "Original content\n");
       git("add", "README.md");
       git("commit", "-m", "docs: add organization fixture");
-      configure();
-      delegate();
-      const policyVersion = configureExecutionPolicy({
-        ...executionPolicy,
-        workerMode: "codex-worktree",
-      });
+      const fresh = scenario === "cli-new";
+      if (!fresh) {
+        configure();
+        delegate();
+      }
+      const policyVersion = fresh
+        ? 1
+        : configureExecutionPolicy({
+            ...executionPolicy,
+            workerMode: "codex-worktree",
+          });
       const calls = runtime();
       const baseline = git("rev-parse", "HEAD");
       const directionConfirm = vi.fn(
@@ -2288,17 +2377,43 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         {
           phaseA: {
             ...options,
+            ...(fresh && {
+              agent: async () => ({
+                type: "propose" as const,
+                draft: {
+                  ...draft,
+                  assignments: draft.assignments.map((assignment) => ({
+                    ...assignment,
+                    specialistId: "generalist",
+                    contextPaths: ["README.md"],
+                  })),
+                },
+              }),
+            }),
             directionApproval:
               scenario === "direction-only" ? "direction-only" : "joint",
             confirmDirection: directionConfirm,
             assessmentAgent: async () => ({
               status: "sufficient",
               reason: "The scoped analysis is sufficient.",
-              sources: [{ kind: "recommendation", specialistId: "frontend" }],
+              sources: [
+                {
+                  kind: "recommendation",
+                  specialistId: fresh ? "generalist" : "frontend",
+                },
+              ],
             }),
             executionDelegationProposalAgent: async () => ({
               ...delegationDraft,
-              workerMode: "codex-worktree",
+              ...(fresh
+                ? {
+                    writeScopes: [],
+                    shellCommands: [],
+                    sources: [
+                      { kind: "recommendation", specialistId: "generalist" },
+                    ],
+                  }
+                : { workerMode: "codex-worktree" }),
             }),
           },
           phaseB: {
@@ -2333,7 +2448,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             finalReview: { confirm: finalConfirm },
           },
         };
-      if (scenario === "cli") {
+      if (scenario === "cli" || fresh) {
         const createOrganizationForCli =
           organizationWorkflow.createDevelopmentOrganizationGraph;
         vi.spyOn(
@@ -2344,6 +2459,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             phaseA: {
               ...graphOptions.phaseA,
               confirmDirection: cliOptions?.phaseA?.confirmDirection,
+              expectedStaffingPolicyDigest:
+                cliOptions?.phaseA?.expectedStaffingPolicyDigest,
             },
             phaseB: {
               ...graphOptions.phaseB,
@@ -2351,22 +2468,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             },
           })
         );
-        const chooseDirection = vi
-          .spyOn(directionPrompts, "collectDirectionReviewAction")
-          .mockImplementation(async (review) => ({
-            ...delegatedAction(review, policyVersion),
-            executionDelegation: {
-              ...delegatedAction(review, policyVersion).executionDelegation,
-              workerMode: "codex-worktree",
-            },
-          }));
-        const chooseFinal = vi
-          .spyOn(finalPrompts, "collectFinalReviewAction")
-          .mockImplementation(async ({ review }) => ({
-            action: "accept",
-            reviewId: review.id,
-            binding: review.binding,
-          }));
+        const chooseDirection = vi.spyOn(
+          directionPrompts,
+          "collectDirectionReviewAction"
+        );
+        const chooseFinal = vi.spyOn(finalPrompts, "collectFinalReviewAction");
         const log = vi
           .spyOn(console, "log")
           .mockImplementation(() => undefined);
@@ -2380,6 +2486,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             value: true,
           })
         );
+        const prompts: string[] = [];
+        terminal.decide = (message) => {
+          prompts.push(message);
+          return true;
+        };
         try {
           expect(
             await runOrganization([
@@ -2387,6 +2498,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               root,
               "--goal",
               options.goal.objective,
+              ...(!fresh
+                ? ["--analysis-path", "a.ts", "--allow-write-proposal"]
+                : []),
+              "--analysis-path",
+              "README.md",
               "--share-path",
               "README.md",
               "--deliver",
@@ -2394,32 +2510,22 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           ).toBe(0);
           expect(chooseDirection).toHaveBeenCalledOnce();
           expect(chooseFinal).toHaveBeenCalledOnce();
-          const output = log.mock.calls.map(([line]) =>
-            JSON.parse(String(line))
-          );
-          expect(output[0]).toMatchObject({
-            outcome: { goalStatus: "satisfied", acceptance: "accepted" },
-            human: {
-              reviews: 2,
-              confirmationAttempts: 2,
-              confirmed: 2,
-              waitMs: expect.any(Number),
-            },
-            stages: {
-              "phase-a/run-staffing": {
-                observedRuns: 1,
-                elapsedMs: expect.any(Number),
-              },
-              "phase-b/run-result-review": {
-                observedRuns: 1,
-                elapsedMs: expect.any(Number),
-              },
-            },
-          });
-          expect(output[1]).toMatchObject({
-            delivery: { eligibility: "not-needed" },
-          });
+          expect(prompts.map((message) => message.split("\n")[2])).toEqual([
+            "Goal Submission",
+            "Direction Approval",
+            "Final Review",
+          ]);
+          const output = log.mock.calls
+            .map(([line]) => String(line))
+            .join("\n");
+          expect(output).toContain("Goal achievement: satisfied");
+          expect(output).toContain("Human acceptance: accepted");
+          expect(output).toContain("Human reviews: 2");
+          expect(output).toContain("phase-a/run-staffing: 1 completed");
+          expect(output).toContain("phase-b/run-result-review: 1 completed");
+          expect(output).toContain("Delivery: not-needed");
         } finally {
+          terminal.decide = undefined;
           streams.forEach((stream, index) => {
             const descriptor = descriptors[index];
             if (descriptor) Object.defineProperty(stream, "isTTY", descriptor);

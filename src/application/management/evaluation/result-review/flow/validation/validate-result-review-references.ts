@@ -1,9 +1,25 @@
 import type { ResultReview } from "../../data-flow/output.js";
 import type { ResultReviewContext } from "../../protocol/result-review.js";
 
+export function distinctReviewRequirements(
+  requirements: ResultReviewContext["requirements"]
+) {
+  const seen = new Set<string>();
+  return requirements.filter(({ id, text, workItemId, assignmentId }) => {
+    if (id.startsWith("constraint:") || id.includes(":criterion:")) return true;
+    const key = JSON.stringify([workItemId, assignmentId, text.trim()]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function validateResultReviewReferences(
   review: Pick<ResultReview, "status" | "findings">,
-  context: ResultReviewContext
+  context: {
+    requirements: ResultReviewContext["requirements"];
+    evidence: ResultReview["sources"];
+  }
 ) {
   const requirements = new Map(
     context.requirements.map((requirement) => [requirement.id, requirement])
@@ -20,10 +36,11 @@ export function validateResultReviewReferences(
       requirement.workItemId !== finding.workItemId ||
       requirement.assignmentId !== finding.assignmentId
     )
-      throw new Error("Invalid Result Review requirement reference.");
+      return "invalid-reference";
     covered.add(finding.requirementId);
     const seen = new Set<string>();
-    const evidence = finding.evidence.map(({ sourceId }) => {
+    const evidence: ResultReview["sources"] = [];
+    for (const { sourceId } of finding.evidence) {
       const source = sources.get(sourceId);
       if (
         !source ||
@@ -31,22 +48,32 @@ export function validateResultReviewReferences(
         (finding.workItemId && source.workItemId !== finding.workItemId) ||
         (finding.assignmentId && source.assignmentId !== finding.assignmentId)
       )
-        throw new Error("Invalid Result Review evidence reference.");
+        return "invalid-reference";
       seen.add(sourceId);
-      return source;
-    });
+      evidence.push(source);
+    }
+    const supportsConstraint = (source: ResultReview["sources"][number]) =>
+      requirement.id.startsWith("constraint:") &&
+      !!source.digest &&
+      ["governance", "execution", "integration"].includes(source.kind);
     if (
       (finding.status === "satisfied" &&
         !evidence.some(
-          ({ kind }) => kind === "analysis" || kind === "change"
+          (source) =>
+            source.kind === "analysis" ||
+            source.kind === "change" ||
+            supportsConstraint(source)
         )) ||
       (finding.status === "unsatisfied" &&
         !evidence.some(
-          ({ kind }) =>
-            kind === "analysis" || kind === "change" || kind === "execution"
+          (source) =>
+            source.kind === "analysis" ||
+            source.kind === "change" ||
+            source.kind === "execution" ||
+            supportsConstraint(source)
         ))
     )
-      throw new Error("Result Review finding lacks supporting evidence.");
+      return "insufficient-evidence";
   }
   const unsatisfied = review.findings.some(
     ({ status }) => status === "unsatisfied"
@@ -57,5 +84,5 @@ export function validateResultReviewReferences(
       (covered.size !== requirements.size ||
         review.findings.some(({ status }) => status !== "satisfied")))
   )
-    throw new Error("Result Review status does not match findings.");
+    return "inconsistent-assessment";
 }

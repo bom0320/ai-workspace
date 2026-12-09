@@ -1,3 +1,8 @@
+import {
+  distinctReviewRequirements,
+  validateResultReviewReferences,
+} from "@/application/management/evaluation/result-review/flow/validation/validate-result-review-references.js";
+import type { ResultReviewContext } from "@/application/management/evaluation/result-review/index.js";
 import type { GovernanceLedger } from "../ledger/ledger.js";
 import { buildCeoLifecycleSources } from "./build-ceo-lifecycle-sources.js";
 import { assignmentExecutionBudget } from "../assignment-plans/prepare-assignment-context.js";
@@ -232,32 +237,40 @@ function resolveLifecycle(
           ({ id, workItemId: owner }) =>
             id === assignmentId && owner === workItemId
         ));
-    const requirements = new Map<
-      string,
-      { workItemId?: string; assignmentId?: string }
-    >([
-      ["goal", {}],
-      ["direction", {}],
-      ...(context.goal.constraints ?? []).map(
-        (_, index) => [`constraint:${index}`, {}] as const
-      ),
-    ]);
-    workItems.forEach(({ id }, index) => {
-      for (const name of ["objective", "deliverable"])
-        requirements.set(`work:${index}:${name}`, { workItemId: id });
+    const requirements: ResultReviewContext["requirements"] = [
+      { id: "goal", text: context.goal.objective },
+      ...(context.goal.constraints ?? []).map((text, index) => ({
+        id: `constraint:${index}`,
+        text,
+      })),
+      { id: "direction", text: synthesisProposal.direction.text },
+    ];
+    workItems.forEach(({ id: workItemId, objective, deliverable }, index) => {
+      requirements.push(
+        { id: `work:${index}:objective`, text: objective, workItemId },
+        { id: `work:${index}:deliverable`, text: deliverable, workItemId }
+      );
     });
-    assignments.forEach(({ id, workItemId }, index) => {
-      const scope = { workItemId, assignmentId: id };
-      for (const name of ["objective", "deliverable"])
-        requirements.set(`assignment:${index}:${name}`, scope);
-      const read = records
-        .filter(isAssignmentReadRecord)
-        .find(({ request }) => request.assignmentId === id);
-      if (read?.result && "task" in read.result)
-        read.result.task.acceptanceCriteria.forEach((_, criterion) =>
-          requirements.set(`assignment:${index}:criterion:${criterion}`, scope)
+    assignments.forEach(
+      ({ id: assignmentId, workItemId, objective, deliverable }, index) => {
+        const scope = { workItemId, assignmentId };
+        requirements.push(
+          { ...scope, id: `assignment:${index}:objective`, text: objective },
+          { ...scope, id: `assignment:${index}:deliverable`, text: deliverable }
         );
-    });
+        const read = records
+          .filter(isAssignmentReadRecord)
+          .find(({ request }) => request.assignmentId === assignmentId);
+        if (read?.result && "task" in read.result)
+          read.result.task.acceptanceCriteria.forEach((text, criterion) =>
+            requirements.push({
+              ...scope,
+              id: `assignment:${index}:criterion:${criterion}`,
+              text,
+            })
+          );
+      }
+    );
 
     const sources = new Map(
       resultReview.sources.map((source) => [source.id, source])
@@ -272,6 +285,19 @@ function resolveLifecycle(
         (level && (workItemId || assignmentId || invocationId))
       )
         throw new Error("Invalid review source scope.");
+      if (kind === "governance") {
+        if (
+          workItemId ||
+          assignmentId ||
+          invocationId ||
+          level ||
+          digest !== governanceDigest(delegation)
+        )
+          throw new Error(
+            "Review authority does not match the recorded delegation."
+          );
+        continue;
+      }
       if (assignmentId) {
         const recorded = records.filter(
           ({ request }) => request.assignmentId === assignmentId
@@ -342,26 +368,15 @@ function resolveLifecycle(
       }
       throw new Error("Review integration source does not match this Plan.");
     }
-    const findings = new Set<string>();
-    for (const finding of resultReview.findings) {
-      const scope = requirements.get(finding.requirementId);
-      if (
-        !scope ||
-        findings.has(finding.requirementId) ||
-        scope.workItemId !== finding.workItemId ||
-        scope.assignmentId !== finding.assignmentId ||
-        finding.evidence.some(({ sourceId }) => {
-          const source = sources.get(sourceId);
-          return (
-            !source ||
-            (scope.workItemId && scope.workItemId !== source.workItemId) ||
-            (scope.assignmentId && scope.assignmentId !== source.assignmentId)
-          );
-        })
-      )
-        throw new Error("Review finding does not match this Plan.");
-      findings.add(finding.requirementId);
-    }
+    if (
+      validateResultReviewReferences(resultReview, {
+        requirements: distinctReviewRequirements(requirements),
+        evidence: resultReview.sources,
+      })
+    )
+      throw new Error(
+        "Review findings do not match the recorded requirements and sources."
+      );
     for (const observation of resultReview.observations ?? []) {
       const referenced =
         observation.sourceId && sources.get(observation.sourceId);
@@ -437,14 +452,6 @@ function resolveLifecycle(
         resultReview.uncertainties.length === 0 &&
         workItems.length === decomposition.workItems.length &&
         assignments.every(({ status }) => status === "completed") &&
-        findings.size === requirements.size &&
-        resultReview.findings.every(
-          (finding) =>
-            finding.status === "satisfied" &&
-            finding.evidence.some(({ sourceId }) =>
-              ["analysis", "change"].includes(sources.get(sourceId)?.kind ?? "")
-            )
-        ) &&
         (final?.result.status !== "write-integrated" ||
           [...sources.values()].some(
             ({ level, kind }) => level === "final" && kind === "change"
@@ -480,8 +487,16 @@ function resolveLifecycle(
               verification: finalVerification,
             }),
           };
+    const readiness: "ready-for-review" | "not-ready" | "undetermined" =
+      evaluationContext.canComplete
+        ? "ready-for-review"
+        : resultReview.status === "unsatisfied" ||
+            assignments.some(({ status }) => status === "failed")
+          ? "not-ready"
+          : "undetermined";
     return {
       context: evaluationContext,
+      readiness,
       finalSummary,
       finalArtifactIssue,
     };

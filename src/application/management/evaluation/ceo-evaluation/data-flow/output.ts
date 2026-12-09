@@ -2,54 +2,40 @@ import { z } from "zod";
 
 const text = z.string().trim().min(1).max(4000);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
-export const assessmentAreas = [
-  "goalAlignment",
-  "decisionQuality",
-  "organizationalEffectiveness",
-  "executionEfficiency",
-  "governanceAndRisk",
-  "outcomeReadiness",
-] as const;
-const area = z.enum(assessmentAreas);
-const reference = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("lifecycle"), sourceId: text }),
-  z.strictObject({ kind: z.literal("finding"), requirementId: text }),
-  z.strictObject({
-    kind: z.literal("observation"),
-    index: z.number().int().nonnegative(),
-  }),
-  z.strictObject({ kind: z.literal("evidence"), sourceId: text }),
-]);
-const references = z.array(reference).max(32);
-const assessment = z.strictObject({
-  status: z.enum(["satisfactory", "concern", "undetermined"]),
-  rationale: text,
-  references,
-});
-const finding = z.strictObject({
-  area,
-  kind: z.enum(["achievement", "issue", "risk", "unresolved"]),
-  description: text,
-  references: references.min(1),
-  blocksReadiness: z.literal(true).optional(),
-});
+
+export const ceoFindingSourceCategories = {
+  goalAlignment: ["goal", "approval", "decomposition", "review"],
+  decisionQuality: ["analysis", "comparison", "synthesis"],
+  organizationalEffectiveness: [
+    "staffing",
+    "decomposition",
+    "plan",
+    "integration",
+  ],
+  executionEfficiency: ["metrics"],
+  governanceAndRisk: ["approval", "governance", "execution", "review"],
+  outcomeReadiness: ["execution", "integration", "review"],
+};
+
 export const ceoLifecycleAssessmentSchema = z.strictObject({
   summary: text,
-  assessments: z.strictObject({
-    goalAlignment: assessment,
-    decisionQuality: assessment,
-    organizationalEffectiveness: assessment,
-    executionEfficiency: assessment,
-    governanceAndRisk: assessment,
-    outcomeReadiness: assessment,
-  }),
-  findings: z.array(finding).max(32),
-  lessonsLearned: z
-    .array(z.strictObject({ description: text, references: references.min(1) }))
+  findings: z
+    .array(
+      z.strictObject({
+        area: z.enum(
+          Object.keys(
+            ceoFindingSourceCategories
+          ) as (keyof typeof ceoFindingSourceCategories)[]
+        ),
+        kind: z.enum(["achievement", "issue", "risk", "improvement"]),
+        description: text,
+        sourceIds: z.array(text).min(1).max(32),
+      })
+    )
     .max(32),
   limitations: z.array(text).max(64),
-  readiness: z.enum(["ready-for-review", "not-ready", "undetermined"]),
 });
+
 export const ceoEvaluationSchema = z.discriminatedUnion("status", [
   ceoLifecycleAssessmentSchema.extend({
     status: z.literal("evaluated"),
@@ -69,7 +55,10 @@ export const ceoEvaluationSchema = z.discriminatedUnion("status", [
       "context-limit",
       "timeout",
       "agent",
-      "invalid-evaluation",
+      "malformed-json",
+      "invalid-schema",
+      "invalid-reference",
+      "insufficient-evidence",
     ]),
     reason: text,
     planId: digest.optional(),
@@ -79,6 +68,4 @@ export const ceoEvaluationSchema = z.discriminatedUnion("status", [
 export type CeoLifecycleAssessment = z.infer<
   typeof ceoLifecycleAssessmentSchema
 >;
-export type CeoEvaluationAssessment = z.infer<typeof assessment>;
 export type CeoEvaluation = z.infer<typeof ceoEvaluationSchema>;
-export type CeoEvaluationReference = z.infer<typeof reference>;

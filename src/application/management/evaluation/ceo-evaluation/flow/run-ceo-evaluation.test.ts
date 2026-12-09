@@ -120,32 +120,17 @@ const context: CeoEvaluationContext = {
     writeScopeCount: 1,
   },
 };
-const uncertain = {
-  status: "undetermined",
-  rationale: "Evidence is limited.",
-  references: [],
-};
 const assessment = {
   summary: "The lifecycle is incomplete.",
-  assessments: {
-    goalAlignment: {
-      status: "satisfactory",
-      rationale: "The registered goal is preserved.",
-      references: [{ kind: "lifecycle", sourceId: "goal" }],
+  findings: [
+    {
+      area: "goalAlignment",
+      kind: "achievement",
+      description: "The registered goal is preserved.",
+      sourceIds: ["goal"],
     },
-    decisionQuality: uncertain,
-    organizationalEffectiveness: uncertain,
-    executionEfficiency: {
-      ...uncertain,
-      references: [{ kind: "lifecycle", sourceId: "metrics" }],
-    },
-    governanceAndRisk: uncertain,
-    outcomeReadiness: uncertain,
-  },
-  findings: [],
-  lessonsLearned: [],
-  limitations: [],
-  readiness: "undetermined",
+  ],
+  limitations: ["Decision quality is undetermined with the available records."],
 };
 beforeEach(() => {
   vi.mocked(prepareCeoEvaluationContext).mockReset().mockReturnValue(context);
@@ -159,106 +144,68 @@ it("evaluates an incomplete lifecycle once and binds the output to the verified 
     planId: input.planId,
     reviewDigest: governanceDigest(input.resultReview),
     contextDigest: governanceDigest(context),
-    readiness: "undetermined",
-    assessments: assessment.assessments,
-    limitations: context.limitations,
+    findings: assessment.findings,
+    limitations: [...context.limitations, ...assessment.limitations],
   });
   expect(agent).toHaveBeenCalledExactlyOnceWith(context);
 });
 
 it.each([
-  { ...assessment, action: "complete" },
-  {
-    ...assessment,
-    readiness: "ready-for-review",
-    assessments: {
-      ...assessment.assessments,
-      outcomeReadiness: {
-        ...uncertain,
-        status: "satisfactory",
-        references: [{ kind: "lifecycle", sourceId: "review" }],
-      },
+  ["malformed-json", "not JSON"],
+  ["invalid-schema", { ...assessment, readiness: "ready-for-review" }],
+  [
+    "invalid-reference",
+    {
+      ...assessment,
+      findings: [{ ...assessment.findings[0], sourceIds: ["another-plan"] }],
     },
-  },
-  {
-    ...assessment,
-    assessments: { ...assessment.assessments, executionEfficiency: undefined },
-  },
-  {
-    ...assessment,
-    assessments: {
-      ...assessment.assessments,
-      decisionQuality: {
-        status: "satisfactory",
-        rationale: "Guess",
-        references: [{ kind: "lifecycle", sourceId: "comparison" }],
-      },
+  ],
+  [
+    "invalid-reference",
+    {
+      ...assessment,
+      findings: [{ ...assessment.findings[0], sourceIds: ["goal", "goal"] }],
     },
-  },
-  {
-    ...assessment,
-    assessments: {
-      ...assessment.assessments,
-      goalAlignment: {
-        ...assessment.assessments.goalAlignment,
-        references: [{ kind: "lifecycle", sourceId: "another-plan" }],
-      },
+  ],
+  [
+    "insufficient-evidence",
+    {
+      ...assessment,
+      findings: [
+        {
+          ...assessment.findings[0],
+          area: "decisionQuality",
+          sourceIds: ["comparison"],
+        },
+      ],
     },
-  },
-  {
-    ...assessment,
-    lessonsLearned: [
-      {
-        description: "Invalid source",
-        references: [{ kind: "observation", index: 999 }],
-      },
-    ],
-  },
-  {
-    ...assessment,
-    assessments: {
-      ...assessment.assessments,
-      outcomeReadiness: {
-        ...uncertain,
-        status: "concern",
-        references: [{ kind: "observation", index: 0 }],
-      },
-    },
-  },
-])("rejects invalid lifecycle output %#", async (candidate) => {
-  await expect(
-    runCeoEvaluation(input, async () => candidate)
-  ).resolves.toMatchObject({
-    status: "blocked",
-    failure: "invalid-evaluation",
-  });
-});
+  ],
+])(
+  "reports %s without retaining the raw response",
+  async (failure, candidate) => {
+    await expect(
+      runCeoEvaluation(input, async () => candidate)
+    ).resolves.toMatchObject({
+      status: "blocked",
+      failure,
+    });
+  }
+);
 
-it("accepts a grounded adverse lifecycle assessment and blocking finding", async () => {
-  const references = [{ kind: "observation", index: 0 }];
+it("reports a limitation without blocking evaluation when sources are limited", async () => {
   await expect(
     runCeoEvaluation(input, async () => ({
       ...assessment,
-      readiness: "not-ready",
-      assessments: {
-        ...assessment.assessments,
-        outcomeReadiness: {
-          status: "concern",
-          rationale: "Work remains pending.",
-          references,
-        },
-      },
       findings: [
         {
-          area: "outcomeReadiness",
-          kind: "unresolved",
-          description: "Required execution is pending.",
-          references,
-          blocksReadiness: true,
+          area: "decisionQuality",
+          kind: "improvement",
+          description: "Preserve the decision rationale.",
+          sourceIds: ["comparison"],
         },
       ],
     }))
-  ).resolves.toMatchObject({ status: "evaluated", readiness: "not-ready" });
+  ).resolves.toMatchObject({ status: "evaluated" });
 });
 
 it("blocks cross-Plan reuse or stale sharing before invoking the agent", async () => {

@@ -72,7 +72,10 @@ export const resultReviewSchema = resultReviewAssessmentSchema.extend({
       "context-limit",
       "agent",
       "timeout",
-      "invalid-result",
+      "malformed-json",
+      "invalid-schema",
+      "invalid-reference",
+      "inconsistent-assessment",
     ])
     .optional(),
   observations: z.array(resultReviewObservationSchema).optional(),
@@ -81,6 +84,7 @@ export const resultReviewSchema = resultReviewAssessmentSchema.extend({
       id: text,
       kind: z.enum([
         "execution",
+        "governance",
         "analysis",
         "task-contract",
         "change",

@@ -1,3 +1,4 @@
+import { distinctReviewRequirements } from "@/application/management/evaluation/result-review/flow/validation/validate-result-review-references.js";
 import type { ResultReviewInput } from "@/application/management/evaluation/result-review/index.js";
 import type { ResultReviewContext } from "@/application/management/evaluation/result-review/index.js";
 import { readBoundExecutionPatch } from "@/services/artifacts/index.js";
@@ -86,6 +87,20 @@ export function prepareResultReviewContext(input: ResultReviewInput) {
         id: `source:${context.evidence.length + 1}`,
         ...source,
       });
+
+    const grantScopes = executionScopes(delegation.grant);
+    addEvidence({
+      kind: "governance",
+      digest: governanceDigest(delegation),
+      content: {
+        approvedReadScopeCount: grantScopes.readScopes.length,
+        approvedReadFiles: grantScopes.readScopes
+          .filter(({ kind, path }) => kind === "file" && canShare([path]))
+          .map(({ path }) => path),
+        writeAuthorized: grantScopes.writeScopes.length > 0,
+        approvedShellCommandCount: delegation.grant.shellCommands.length,
+      },
+    });
 
     const integrated = plan.selectedWorkItemIds.map((workItemId) => {
       try {
@@ -249,6 +264,30 @@ export function prepareResultReviewContext(input: ResultReviewInput) {
         content: {
           status,
           failure: execution?.failure?.stage,
+          ...(execution && {
+            authorizedAccess: execution.execution.access,
+            shellAuthorized: execution.execution.authority.shellExecution,
+            claimed: !!execution.claimedAt,
+            ...(isAssignmentReadRecord(execution)
+              ? {
+                  authorizedReadScopeCount:
+                    execution.execution.readScopes.length,
+                  authorizedReadFiles: execution.execution.readScopes
+                    .filter(
+                      ({ kind, path }) => kind === "file" && canShare([path])
+                    )
+                    .map(({ path }) => path),
+                }
+              : {
+                  authorizedWritePathCount:
+                    execution.execution.writePaths.length,
+                  authorizedWriteFiles: execution.execution.writePaths.filter(
+                    (path) => canShare([path])
+                  ),
+                  verificationCommandCount:
+                    execution.execution.verification.length,
+                }),
+          }),
           ...(status === "pending" && reportedStatus && { reportedStatus }),
         },
       });
@@ -328,6 +367,7 @@ export function prepareResultReviewContext(input: ResultReviewInput) {
       canShare
     );
 
+    context.requirements = distinctReviewRequirements(context.requirements);
     return {
       context,
       sharingAuthorized,

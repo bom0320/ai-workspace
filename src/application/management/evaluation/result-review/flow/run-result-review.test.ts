@@ -127,7 +127,7 @@ it.each([
     }))
   ).resolves.toMatchObject({
     status: "undetermined",
-    failure: "invalid-result",
+    failure: "invalid-reference",
   });
 });
 
@@ -141,7 +141,7 @@ it("requires substantive evidence for satisfaction and prevents satisfaction for
     runResultReview(input, async () => satisfied("execution"))
   ).resolves.toMatchObject({
     status: "undetermined",
-    failure: "invalid-result",
+    failure: "insufficient-evidence",
   });
   vi.mocked(prepareResultReviewContext).mockReturnValue({
     context: { ...context, limitations: ["Required integration failed."] },
@@ -191,7 +191,7 @@ it("uses the context-only transport and rejects malformed agent output", async (
   });
   await expect(runResultReview(input)).resolves.toMatchObject({
     status: "undetermined",
-    failure: "invalid-result",
+    failure: "malformed-json",
   });
   expect(runContextOnlyCodex).toHaveBeenCalledWith(
     expect.stringContaining("ResultReviewContext:"),
@@ -210,4 +210,92 @@ it("times out a stalled agent without reporting a semantic failure", async () =>
     status: "undetermined",
     failure: "timeout",
   });
+});
+
+it("uses recorded authority for a matching constraint and analysis for a read deliverable", async () => {
+  const authority = {
+    id: "grant",
+    kind: "governance" as const,
+    digest: "c".repeat(64),
+    content: { approvedShellCommandCount: 0 },
+  };
+  const readContext: ResultReviewContext = {
+    requirements: [
+      { id: "goal", text: "Identify the missing prerequisite" },
+      { id: "constraint:0", text: "Do not request shell authority" },
+    ],
+    evidence: [
+      authority,
+      { id: "analysis", kind: "analysis", content: { prerequisite: "pnpm" } },
+    ],
+    limitations: [],
+  };
+  vi.mocked(prepareResultReviewContext).mockReturnValue({
+    context: readContext,
+    inputDigest,
+    sharingAuthorized: true,
+  });
+  const findings = [
+    {
+      requirementId: "goal",
+      description: "The README analysis identifies pnpm.",
+      status: "satisfied",
+      evidence: [{ sourceId: "analysis" }],
+    },
+    {
+      requirementId: "constraint:0",
+      description: "The approved grant includes no shell commands.",
+      status: "satisfied",
+      evidence: [{ sourceId: "grant" }],
+    },
+  ];
+  const review = { ...assessment, status: "satisfied", findings };
+  await expect(
+    runResultReview(input, async () => review)
+  ).resolves.toMatchObject({
+    status: "satisfied",
+  });
+  await expect(
+    runResultReview(input, async () => ({
+      ...review,
+      findings: [
+        { ...findings[0], evidence: [{ sourceId: "grant" }] },
+        findings[1],
+      ],
+    }))
+  ).resolves.toMatchObject({
+    status: "undetermined",
+    failure: "insufficient-evidence",
+  });
+  await expect(
+    runResultReview(input, async () => ({
+      ...review,
+      findings: [
+        findings[0],
+        {
+          ...findings[1],
+          status: "undetermined",
+          description:
+            "The record does not cover the requested side-effect observation.",
+          evidence: [],
+        },
+      ],
+      status: "undetermined",
+    }))
+  ).resolves.toMatchObject({
+    status: "undetermined",
+    findings: expect.any(Array),
+  });
+  await expect(
+    runResultReview(input, async () => ({
+      ...review,
+      findings: [findings[0]],
+    }))
+  ).resolves.toMatchObject({ failure: "inconsistent-assessment" });
+  await expect(
+    runResultReview(input, async () => ({
+      ...review,
+      status: "complete",
+    }))
+  ).resolves.toMatchObject({ failure: "invalid-schema" });
 });

@@ -99,25 +99,34 @@ export async function runCeoEvaluation(
   } finally {
     clearTimeout(timer);
   }
-  try {
-    const evaluation = ceoLifecycleAssessmentSchema.parse(
-      typeof result === "string" ? JSON.parse(result) : result
-    );
-    validateCeoEvaluation(evaluation, context);
-    return {
-      ...evaluation,
-      limitations: [
-        ...new Set([...context.limitations, ...evaluation.limitations]),
-      ],
-      status: "evaluated",
-      contextDigest: governanceDigest(context),
-      planId,
-      reviewDigest,
-    };
-  } catch {
-    return blocked(
-      "invalid-evaluation",
-      "CEO lifecycle assessment or its evidence did not validate."
-    );
+  if (typeof result === "string") {
+    try {
+      result = JSON.parse(result);
+    } catch {
+      return blocked("malformed-json", "CEO Evaluation did not return JSON.");
+    }
   }
+  const parsedEvaluation = ceoLifecycleAssessmentSchema.safeParse(result);
+  if (!parsedEvaluation.success)
+    return blocked(
+      "invalid-schema",
+      "CEO Evaluation did not match its output schema."
+    );
+  const evaluation = parsedEvaluation.data;
+  const issue = validateCeoEvaluation(evaluation, context);
+  if (issue)
+    return blocked(
+      issue,
+      "CEO Evaluation findings could not be supported by the cited sources."
+    );
+  return {
+    ...evaluation,
+    limitations: [
+      ...new Set([...context.limitations, ...evaluation.limitations]),
+    ],
+    status: "evaluated",
+    contextDigest: governanceDigest(context),
+    planId,
+    reviewDigest,
+  };
 }

@@ -12,11 +12,12 @@ export function formatFinalReview({
     `Goal: ${report.facts.goal.objective}`,
     `Result Review: ${report.review?.status ?? "unavailable"}`,
     report.review?.summary,
+    report.review?.failure && `Result Review failure: ${report.review.failure}`,
     `Integration: ${result?.status ?? "unavailable"}`,
     `Verification: ${result?.verification?.passed ? "passed" : "no final write verification"}`,
     `Changed files: ${result?.changedPaths?.join(", ") || "none reported"}`,
     ...failed.map(({ id, status }) => `Assignment ${id}: ${status}`),
-    `CEO assessment: ${report.evaluation.status === "evaluated" ? report.evaluation.summary : report.evaluation.reason}`,
+    `CEO assessment: ${report.evaluation.status === "evaluated" ? report.evaluation.summary : `${report.evaluation.reason} (${report.evaluation.failure})`}`,
     `Handover readiness: ${report.readiness}`,
     ...(report.evaluation.status === "evaluated"
       ? report.evaluation.findings.map(

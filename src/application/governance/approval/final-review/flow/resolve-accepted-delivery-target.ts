@@ -47,8 +47,7 @@ export function resolveAcceptedDeliveryTarget({
       record.finalResultDigest !== final.digest ||
       !report.facts.canComplete ||
       report.readiness !== "ready-for-review" ||
-      report.evaluation.status !== "evaluated" ||
-      report.evaluation.readiness !== "ready-for-review"
+      report.evaluation.status !== "evaluated"
     )
       throw new Error("Accepted result is not ready for repository delivery.");
 

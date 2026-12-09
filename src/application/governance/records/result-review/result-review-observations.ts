@@ -116,11 +116,11 @@ export function resultReviewObservations(
     );
     if (source?.digest && recorded) {
       const disagrees =
-        report &&
-        (recorded.status.endsWith("-completed") ||
-          (recorded.failure &&
-            report.failure &&
-            recorded.failure !== report.failure));
+        (report &&
+          (recorded.status !== report.status ||
+            (report.failure !== undefined &&
+              recorded.failure !== report.failure))) ||
+        (pending && recorded.status.endsWith("-completed"));
       observations.push({
         origin: "ledger",
         assignmentId,

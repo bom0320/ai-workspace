@@ -137,7 +137,8 @@ Governance에서 승인한 분석과 선택 범위를 사용해 전문가, 목�
 
 #### Phase B Result Review
 
-Management의 `evaluation/result-review/`는 전체 결과에 대한 의미적 검토를 담당한다.
+Management의 `evaluation/result-review/`는 전체 산출물의 의미적 충족 여부를 검토한다. 권한,
+실행 상태, Verification 및 Integration은 검증된 기록으로 제공하고 제약의 해당 부분에만 인용한다.
 Governance의 `records/result-review/`는 기존 기록과 Artifact의 출처를 확인하고 명시적으로 공유 가능한
 검토 Context를 준비한다. Workflow는 검토를 옵션으로 실행하고 Plan 및 입력 Digest에 연결된 결과를
 State에 보존한다. 성공한 최종 통합은 의존 순서의 Work Item Digest, 승인 및 Snapshot을 포함하는
@@ -150,7 +151,8 @@ State에 보존한다. 성공한 최종 통합은 의존 순서의 Work Item Dig
 
 Management의 `evaluation/ceo-evaluation/`은 최초 목표, Phase A 의사결정 및 승인, Phase B 운영과
 결과를 한 번 종합 평가한다. Governance는 등록·승인 기록에서 공유 가능한 구조와 측정 지표를 구성하고,
-실행·통합·Review 출처를 대조한다. 기존 완료 조건은 정상 결과 인계 준비 상태의 필수 조건이다.
+실행·통합·Review 출처를 대조한다. CEO는 요약과 근거가 연결된 성과·문제·위험·개선점 및 한계를
+반환한다. 인계 준비 상태는 Harness가 기존 완료 조건에서 산출한다.
 평가 결과는 Plan·Review·Context Digest와 연결되며 Phase B의 운영 경계는 공동 승인 상태로 고정된다.
 [CEO Evaluation 계약과 실행 순서](workflow-architecture.md#phase-b-ceo-evaluation)
 

@@ -1,3 +1,7 @@
+import {
+  assertRepositoryMatchesSnapshot,
+  RepositorySnapshotMismatchError,
+} from "@/services/repository-snapshot/index.js";
 import type {
   ResultReviewContext,
   ResultReviewInput,
@@ -41,6 +45,19 @@ export function finalResultEvidence(
     governanceDigest(finalResult) !== governanceDigest(result)
   )
     throw new Error("Reported Final Result differs from the recorded result.");
+  let repositoryAtReview:
+    "matches-approved-snapshot" | "differs" | "unavailable" | undefined;
+  if (result.status === "read-integrated") {
+    try {
+      assertRepositoryMatchesSnapshot(result.snapshot);
+      repositoryAtReview = "matches-approved-snapshot";
+    } catch (error) {
+      repositoryAtReview =
+        error instanceof RepositorySnapshotMismatchError
+          ? "differs"
+          : "unavailable";
+    }
+  }
   const evidence: Omit<ResultReviewContext["evidence"][number], "id">[] = [
     {
       kind: "integration",
@@ -49,6 +66,7 @@ export function finalResultEvidence(
       content: {
         status: result.status,
         workItemResults: result.workItemResults,
+        ...(repositoryAtReview && { repositoryAtReview }),
       },
     },
   ];

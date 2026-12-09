@@ -67,15 +67,13 @@ export function validateFinalReviewSubject(
       governanceDigest(prepared.reviewIssue ? null : resultReview)
   )
     throw new Error("Report evidence differs or cannot be shared.");
-  if (evaluation.status === "evaluated") {
-    if (
-      evaluation.contextDigest !== binding.contextDigest ||
-      report.readiness !== evaluation.readiness
-    )
-      throw new Error("Evaluation binding differs.");
-    validateCeoEvaluation(evaluation, prepared.context);
-  } else if (report.readiness !== "undetermined")
-    throw new Error("Evaluation is unavailable.");
+  if (
+    report.readiness !== prepared.readiness ||
+    (evaluation.status === "evaluated" &&
+      (evaluation.contextDigest !== binding.contextDigest ||
+        validateCeoEvaluation(evaluation, prepared.context)))
+  )
+    throw new Error("Evaluation or readiness binding differs.");
 
   const limitations = [
     ...new Set([

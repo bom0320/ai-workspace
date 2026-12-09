@@ -56,7 +56,7 @@ export function buildExecutiveReport(
   if (evaluation.status === "evaluated") {
     try {
       if (evaluation.contextDigest !== contextDigest) throw new Error();
-      validateCeoEvaluation(evaluation, context);
+      if (validateCeoEvaluation(evaluation, context)) throw new Error();
     } catch {
       return {
         status: "blocked",
@@ -79,8 +79,7 @@ export function buildExecutiveReport(
     facts: { ...facts, finalResult: finalSummary, finalArtifactIssue },
     ...(!reviewIssue && { review: resultReview }),
     evaluation,
-    readiness:
-      evaluation.status === "evaluated" ? evaluation.readiness : "undetermined",
+    readiness: prepared.readiness,
     limitations: [
       ...new Set([
         ...context.limitations,

@@ -2296,53 +2296,23 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     uncertainties: [],
   });
 
-  const evaluateLifecycle: CeoEvaluationAgent = async (context) => {
-    const undetermined = {
-      status: "undetermined",
-      rationale: "Only structural details are available.",
-      references: [],
-    };
-    return {
-      summary:
-        "The lifecycle was assessed against the recorded goal and results.",
-      assessments: {
-        goalAlignment: {
-          status: "satisfactory",
-          rationale: "The approved goal was preserved.",
-          references: [
-            {
-              kind: "lifecycle",
-              sourceId: context.sources.find(
-                ({ category }) => category === "goal"
-              )!.id,
-            },
-          ],
-        },
-        decisionQuality: undetermined,
-        organizationalEffectiveness: undetermined,
-        executionEfficiency: undetermined,
-        governanceAndRisk: undetermined,
-        outcomeReadiness: context.canComplete
-          ? {
-              status: "satisfactory",
-              rationale: "The reviewed requirements are satisfied.",
-              references: [
-                {
-                  kind: "lifecycle",
-                  sourceId: context.sources.find(
-                    ({ category }) => category === "review"
-                  )!.id,
-                },
-              ],
-            }
-          : undetermined,
+  const evaluateLifecycle: CeoEvaluationAgent = async (context) => ({
+    summary:
+      "The lifecycle was assessed against the recorded goal and results.",
+    findings: [
+      {
+        area: "goalAlignment",
+        kind: "achievement",
+        description: "The approved goal was preserved.",
+        sourceIds: [
+          context.sources.find(({ category }) => category === "goal")!.id,
+        ],
       },
-      findings: [],
-      lessonsLearned: [],
-      limitations: [],
-      readiness: context.canComplete ? "ready-for-review" : "not-ready",
-    };
-  };
+    ],
+    limitations: [
+      "Decision quality is undetermined from the structural records.",
+    ],
+  });
 
   it.each([
     "accept",
@@ -3286,7 +3256,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           expect(ceoAgent).toHaveBeenCalledOnce();
           expect(output.ceoEvaluation).toMatchObject({
             status: "evaluated",
-            readiness: "ready-for-review",
           });
           expect(output.executiveReport).toMatchObject({
             status: "reported",
@@ -3346,7 +3315,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           };
           expect(buildExecutiveReport(blockedEvaluation)).toMatchObject({
             status: "reported",
-            readiness: "undetermined",
+            readiness: "ready-for-review",
             evaluation: { status: "blocked", failure: "agent" },
             facts: { finalResult: { status: "write-integrated" } },
           });
@@ -3435,7 +3404,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         } else if (mode === "scope-failure")
           expect(output.ceoEvaluation).toMatchObject({
             status: "evaluated",
-            readiness: "not-ready",
           });
         else expect(output.ceoEvaluation).toBeUndefined();
         if (mode === "scope-failure")
@@ -4184,6 +4152,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       const finalChoice = action as
         "reject" | "defer" | "missing" | "forged" | "wrong-binding" | undefined;
 
+      const deliverable =
+        mode === "read-integrated"
+          ? "Inspect the supplied README"
+          : "Scoped findings";
       const cross = mode === "read-cross-item";
       const integrates = mode === "read-integrated" || cross;
       const shares = mode === "read" || cross;
@@ -4211,7 +4183,34 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           finalChoice: finalChoice ?? "accept",
           resultReview: {
             sharePaths: ["README.md"],
-            agent: satisfyWithSuppliedEvidence,
+            agent: async (context) => {
+              expect(context.evidence).toEqual(
+                expect.arrayContaining([
+                  expect.objectContaining({
+                    kind: "execution",
+                    content: expect.objectContaining({
+                      status: "read-completed",
+                      authorizedAccess: "read",
+                      shellAuthorized: false,
+                      authorizedReadFiles: ["README.md"],
+                    }),
+                  }),
+                  expect.objectContaining({
+                    kind: "integration",
+                    level: "final",
+                    content: expect.objectContaining({
+                      repositoryAtReview: "matches-approved-snapshot",
+                    }),
+                  }),
+                ])
+              );
+              expect(
+                context.requirements.filter(
+                  ({ assignmentId }) => assignmentId === "review"
+                )
+              ).toHaveLength(1);
+              return satisfyWithSuppliedEvidence(context);
+            },
           },
         }),
         ...(cross && {
@@ -4231,7 +4230,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             workItemId: id === "dependent" && cross ? "second" : "first",
             specialistId: specialists[0].id,
             objective: "Inspect the supplied README",
-            deliverable: "Scoped findings",
+            deliverable,
             repositoryAccessCeiling: "read",
             dependsOn: id === "dependent" && !cross ? ["review"] : [],
           })),
@@ -4284,7 +4283,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       if (mode === "read-integrated")
         expect(ceoEvaluation).toMatchObject({
           status: "evaluated",
-          readiness: "ready-for-review",
           reviewDigest: governanceRecords.governanceDigest(resultReview),
         });
       if (mode === "read-integrated")
@@ -4352,7 +4350,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           approvedDirection: suppliedDirection,
           workItem: { id: "first", deliverable: "Revised README.md" },
           assignmentObjective: "Inspect the supplied README",
-          assignmentDeliverable: "Scoped findings",
+          assignmentDeliverable: deliverable,
           assignmentPredecessorResults: [],
           files: [{ path: "README.md", content: "Original content\n" }],
           repositoryFiles: [{ path: "README.md", size: 17 }],

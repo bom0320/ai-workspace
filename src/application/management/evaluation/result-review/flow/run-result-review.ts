@@ -122,37 +122,54 @@ export async function runResultReview(
   } finally {
     clearTimeout(timer);
   }
-  try {
-    const assessment = resultReviewAssessmentSchema.parse(
-      typeof response === "string"
-        ? (JSON.parse(response) as unknown)
-        : response
-    );
-    validateResultReviewReferences(assessment, context);
-    const limited =
-      assessment.status === "satisfied" && context.limitations.length > 0;
-    if (limited)
-      return {
-        ...failure(
-          "insufficient-evidence",
-          "The available evidence does not establish complete satisfaction.",
-          binding
-        ),
-        uncertainties: context.limitations.slice(0, 128),
-      };
-    return resultReviewSchema.parse({
-      ...assessment,
-      planId: parsed.data.planId,
-      ...binding,
-      uncertainties: [
-        ...new Set([...context.limitations, ...assessment.uncertainties]),
-      ].slice(0, 128),
-    });
-  } catch {
+  if (typeof response === "string") {
+    try {
+      response = JSON.parse(response);
+    } catch {
+      return failure(
+        "malformed-json",
+        "Result Review did not return JSON.",
+        binding
+      );
+    }
+  }
+  const parsedAssessment = resultReviewAssessmentSchema.safeParse(response);
+  if (!parsedAssessment.success)
     return failure(
-      "invalid-result",
-      "The Result Review output or its references are invalid.",
+      "invalid-schema",
+      "Result Review did not match its output schema.",
       binding
     );
-  }
+  const assessment = parsedAssessment.data;
+  const issue = validateResultReviewReferences(assessment, context);
+  if (issue)
+    return failure(
+      issue,
+      "Result Review findings do not match the requirements and evidence.",
+      binding
+    );
+  if (assessment.status === "satisfied" && context.limitations.length > 0)
+    return {
+      ...failure(
+        "insufficient-evidence",
+        "The available evidence does not establish complete satisfaction.",
+        binding
+      ),
+      uncertainties: context.limitations.slice(0, 128),
+    };
+  const review = resultReviewSchema.safeParse({
+    ...assessment,
+    planId: parsed.data.planId,
+    ...binding,
+    uncertainties: [
+      ...new Set([...context.limitations, ...assessment.uncertainties]),
+    ].slice(0, 128),
+  });
+  return review.success
+    ? review.data
+    : failure(
+        "invalid-schema",
+        "Result Review could not be composed with the verified evidence.",
+        binding
+      );
 }

@@ -77,3 +77,43 @@ it("preserves reported conflict and pending reasons without forwarding errors or
     },
   ]);
 });
+
+it.each([
+  ["read-completed", undefined, false],
+  ["read-completed", "failed", true],
+  ["failed", "failed", false],
+  ["failed", "denied", true],
+] as const)(
+  "compares recorded %s with workflow %s",
+  (status, reported, disagrees) => {
+    const history = {
+      plan: {
+        id: "plan",
+        selectedWorkItemIds: ["work"],
+        assignments: [{ id: "read", workItemId: "work" }],
+      },
+      delegation: { id: "grant" },
+      entry: {},
+    } as Parameters<typeof resultReviewObservations>[1];
+    const observations = resultReviewObservations(
+      {
+        executionStatuses: reported
+          ? [{ assignmentId: "read", status: reported }]
+          : [],
+      },
+      history,
+      [
+        {
+          id: "execution",
+          kind: "execution",
+          assignmentId: "read",
+          workItemId: "work",
+          digest: "d".repeat(64),
+          content: { status },
+        },
+      ],
+      () => true
+    );
+    expect(!!observations[0]?.discrepancies).toBe(disagrees);
+  }
+);

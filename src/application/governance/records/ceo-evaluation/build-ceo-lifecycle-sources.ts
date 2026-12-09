@@ -231,7 +231,7 @@ export function buildCeoLifecycleSources(
       id: "review",
       category: "review",
       availability: "available",
-      data: { status: phaseB.reviewStatus },
+      data: { status: phaseB.reviewStatus, reviewDigest: phaseB.reviewDigest },
     },
     {
       id: "metrics",

@@ -284,8 +284,8 @@ Assignment Planning은 등록된 분해 제안의 전체 Work Item을 사용한�
 ### Step 4.2 CEO Evaluation
 
 초기 Step 4.2는 후속 행동 분류를 구현했다. Step 3.2에서 최초 목표부터 통합 결과까지 종합하는
-Lifecycle Evaluation으로 교체했다. 여섯 평가 영역과 기록 기반의 발견 사항, 교훈, 한계 및 인계
-준비 상태를 반환한다. [평가와 권한 경계](workflow-architecture.md#phase-b-ceo-evaluation).
+Lifecycle Evaluation으로 교체했다. 평가 책임 정리 이후 CEO는 근거가 연결된 요약과 성과·문제·위험·개선점,
+한계를 반환한다. Harness가 기존 완료 조건으로 인계 준비 상태를 산출한다. [평가와 권한 경계](workflow-architecture.md#phase-b-ceo-evaluation).
 Executive Reporting은 Step 5.1에서 구현했다. Step 5.2는 검증된 보고서와 산출물에 Human Final Review 및 Ledger 판단 기록을 연결한다. Step 5.3은 Graph 외부의 선택적 Final Result Delivery 진입점을 연결한다. Step 6에서 Organization CLI의 선택적 반영을 연결했다.
 
 ### Step 6 — Organization Integration & E2E Evaluation

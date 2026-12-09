@@ -169,8 +169,9 @@ Assignment Coordinator가 공유 동시성 한도 아래 개별 Assignment를 �
 ### CEO Evaluation
 
 Result Review가 활성화된 Phase B에서 `ceoEvaluation: true`를 설정하면 최초 목표부터 실행·통합 결과까지
-여섯 영역을 한 번 종합 평가합니다. 평가 근거, 성과·문제·위험, 교훈, 한계와 Human 검토 준비 상태를
-`ceoEvaluation`에 기록합니다. 실행과 통합이 미완료된 경우에도 검증된 근거로 평가할 수 있습니다.
+한 번 종합 평가합니다. `ceoEvaluation`은 요약, 성과·문제·위험·개선점, 근거와 한계를 기록합니다.
+인계 준비 상태는 Harness가 완료 조건으로 산출하며 보고서에 표시합니다. 실행과 통합이 미완료된
+경우에도 확인된 근거로 조직 운영을 평가할 수 있습니다.
 [CEO Evaluation의 평가 및 검증 경계](docs/workflow-architecture.md#phase-b-ceo-evaluation)
 
 ### Executive Reporting

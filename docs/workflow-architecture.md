@@ -99,7 +99,7 @@ CLI 정상 경로는 **Goal Submission → Direction Approval → Human Final Re
 | 명시적 생략 | 실행하지 않은 이유와 후속 진행 가능 여부를 구분. 현재 Stage 4의 단일 비교는 skipped / insufficient-decisions이며 실행 성공과는 다름. 다른 생략 계약은 후속 검토 |
 
 Phase A 승인 대기·거부·Escalation·실패는 Phase B 진입 조건을 충족하지 않는다.
-Phase B의 CEO Lifecycle Evaluation은 인계 준비 상태를 평가한다. 최종 수용 판단은 Human Final Review에서 기록하며, 변경 반영 권한은 Governed Delivery에서 별도로 다룬다.
+Phase B의 CEO Lifecycle Evaluation은 조직 운영을 평가하고 Harness는 검증된 완료 조건으로 인계 준비 상태를 산출한다. 최종 수용 판단은 Human Final Review에서 기록하며, 변경 반영 권한은 Governed Delivery에서 별도로 다룬다.
 
 ## 3. Phase별 책임
 
@@ -255,13 +255,20 @@ Artifact에 결합해 Ledger에 저장한다. 실제 Patch 경로를 보고서�
 Artifact 절대 경로는 전달하지 않는다. Context는 128 KiB, 개별 Patch는 64 KiB, Agent는 120초로 제한한다.
 
 검토 기준은 Goal과 Constraints, 승인 방향, 업무·배정의 목표와 Deliverable 및 공유 가능한 기존
-Acceptance Criteria다. 결과는 `satisfied`, `unsatisfied`, `undetermined` 중 하나이며, Harness가
-생성한 Plan·입력 Digest 및 근거 식별자에 연결된다. 기술적 성공만으로 충족을 판정하지 않는다.
-근거가 없거나 출처 검증이 실패하면 Agent를 호출하지 않으며, 실행 실패·미완료나 누락된 근거가
-있거나 기록된 최종 통합 근거가 빠지면 전체 충족을 확정할 수 없다. Harness의 `observations`에는
-Ledger 사실과 Workflow 보고를 구분해 실행 실패·의존성 대기·패치 충돌·누락 업무를 보존한다.
-불일치는 Ledger를 우선한다. 충돌 경로는 원본 출처와 공유 범위를 확인하며 자유 텍스트 오류는 제외한다.
-Reference 검증은 출처와 대상의 일치만 확인한다. 결과 검토는 CEO Lifecycle Evaluation의 입력으로 사용한다.
+Acceptance Criteria다. 동일 범위에서 문구가 일치하는 목표와 산출물은 한 번 검토한다. 서로 다른
+업무 범위, 자유 형식 제약, TaskContract 기준은 각각 보존한다. 원본 계획에는 모든 목적과 산출물이 남는다.
+
+Governance는 승인된 범위, 발급된 접근 수준과 Shell 제한, Claim 및 실행 상태를 구조화해 제공한다.
+읽기 전용 통합에서 승인된 HEAD와 작업 트리를 대조한 시점의 관측을 함께 제공한다. 승인 범위와
+실행 후 관측은 각각 그 사실이 확인된 범위까지만 근거로 사용한다. 문서 분석과 실제 변경은 산출물의
+의미적 충족을 뒷받침한다. 검증된 권한·실행·통합 기록은 해당 사실과 직접 연결되는 제약의 근거가
+될 수 있다. 자유 형식 제약은 자동 분류하지 않으며, 입증되지 않은 부분은 `undetermined`로 남긴다.
+
+결과는 `satisfied`, `unsatisfied`, `undetermined` 중 하나이며 Plan·입력 Digest 및 근거 식별자에 연결된다.
+출처 검증에 실패하거나 공유 가능한 실질 근거가 없으면 Agent 호출을 차단한다. 미완료 실행이나
+필수 통합 근거 누락은 전체 충족을 차단한다. `observations`에는 Ledger 사실과 Workflow 보고를
+구분하여 실패·대기·패치 충돌·누락 업무를 보존한다. 상태나 보고된 실패 단계가 다르면 Ledger
+기록을 우선한다. 참조 검증은 대상, 출처, 근거 유형과 상태의 일관성을 확인한다.
 
 #### Phase B CEO Evaluation
 
@@ -271,25 +278,24 @@ Review 다음 Node에서 한 번 호출하고 결과를 `ceoEvaluation` State에
 ```text
 run-result-review → run-ceo-evaluation
   → Plan·FinalResult·Review 참조 및 현재 공유 권한 검증
-  → Context-only Lifecycle 평가 → 영역·근거·준비 상태 검증 → ceoEvaluation → END
+  → Context-only Lifecycle 평가 → 출처 참조 및 가용성 검증 → ceoEvaluation
 ```
 
-CEO는 최초 목표와 승인 방향, Phase A Staffing·분석·Comparison·Refinement·Synthesis의 확인 가능한
-기록, Phase B 분해·배정·실행·통합 및 Result Review를 바탕으로 여섯 영역을 한 번 평가한다.
-평가 영역은 Goal Alignment, Decision Quality, Organizational Effectiveness, Execution Efficiency,
-Governance & Risk, Outcome & Readiness다.
+CEO는 최초 목표, Phase A 의사결정과 공동 승인, Phase B 운영 및 Result Review를 한 번 종합한다.
+목표 정렬, 의사결정 품질, 조직 운영, 실행 효율, Governance와 위험, 결과를 평가 관점으로 사용한다.
+출력은 요약, 성과·문제·위험·개선점, 한계다. Finding은 단일 Lifecycle Source ID 목록을 인용한다.
+Review 출처는 해당 Review Digest를 통해 원래 Finding과 Evidence에 연결된다. 기록이 제한된 영역은
+한계로 설명하고 다른 근거가 있는 판단을 이어갈 수 있다. 성과에는 가용 근거가 필요하다.
 
-Governance는 동일 Plan의 승인 출처, 최종 통합, 검토 참조와 현재 공유 권한을 대조한다. Phase A의
-자유 텍스트와 원본 파일·Patch·Worker 출력은 공유하지 않는다. Evidence 위치는 원래 Assignment에
-허용된 경로이면서 현재 정책·위임과 명시적 `sharePaths`에 포함된 경우에만 제공한다. 예약·Claim·준비·완료는
-별개 지표로 구분하며, 기록에서 확인할 수 있는 예약부터 Claim까지의 간격만 제공한다. 전체 실행 시간·비용·토큰과
-영속화되지 않은 중간 판단은 평가의 한계에 남긴다.
+Governance는 동일 Plan과 승인 출처, 최종 통합, Review 참조 및 현재 공유 권한을 대조한다. Phase A의
+자유 텍스트와 원본 파일·Patch·Worker 출력은 공유하지 않는다. Evidence 위치를 공유하려면 원래
+Assignment 범위, 현재 정책·위임 및 명시적 `sharePaths`를 모두 충족해야 한다. 예약·Claim·준비·완료 및
+예약부터 Claim까지의 간격만 기록에서 확인한다. 전체 실행 시간·비용·토큰과 영속화되지 않은 판단은
+평가의 한계에 남긴다. `contextDigest`는 실제 평가 입력을 식별한다.
 
-평가에는 종합 요약, 영역별 판단, 발견 사항, 교훈, 한계, 인계 준비 상태를 기록한다. Lifecycle 참조는
-Plan과 실제 Review에 귀속되며, `contextDigest`는 사용한 평가 입력을 식별한다. Result Review는 같은
-Workflow의 검증된 입력으로 사용한다. `ready-for-review`는 기존 `canComplete` 조건과 만족스러운
-결과 평가를 모두 충족해야 한다. 미완료·부정적 평가는 그대로 보고할 수 있다. `blocked`는 입력,
-출처, 공유 권한 또는 평가 실패를 나타낸다. Phase B에는 추가 Human 승인 요청이나 후속 실행 분기가 없다.
+인계 준비 상태는 Harness가 최종 결과, 필수 업무, Result Review의 완료 조건으로 산출한다.
+CEO는 완료 여부를 발급하거나 바꾸지 않는다. JSON, Schema, 참조와 근거 부족을 구분해 실패 코드를 반환하며
+원본 Agent 응답을 보존하지 않는다. 보고서는 미완료·부정적·판단 유보 상태도 기록한다.
 
 #### Phase B Executive Reporting
 

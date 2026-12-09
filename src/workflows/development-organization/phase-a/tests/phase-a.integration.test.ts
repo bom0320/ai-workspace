@@ -820,7 +820,7 @@ describe("Reserved Invocation → existing v2 Decision integration", () => {
       : kind === "evidence"
         ? /Evidence/
         : kind === "codex"
-          ? /Codex unavailable/
+          ? /Codex exited with code 1/
           : kind === "timeout"
             ? /timed out/
             : /malformed JSON/;
@@ -1498,8 +1498,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     readScopes: [{ kind: "file", path: "README.md" }],
     writeScopes: [{ kind: "file", path: "README.md" }],
     shellCommands: ["git diff --check"],
-    budget: { maxExecutions: 2, maxTimeoutMs: 20_000 },
-    durationMs: 30 * 60_000,
     rationale:
       "The direction changes documentation within the anticipated scope.",
     sources: [{ kind: "recommendation", specialistId: "frontend" }],
@@ -1661,19 +1659,32 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "narrower",
     "direction-only",
     "over-policy",
+    "agent-budget",
     "failure",
     "invalid-confirmation",
   ] as const)(
     "reviews a CEO Execution Delegation proposal with %s outcome",
     async (mode) => {
-      const version = configureExecutionPolicy();
+      const policy = {
+        ...executionPolicy,
+        budget: { maxExecutions: 4, maxTimeoutMs: 120_000 },
+        maxDelegationDurationMs: 45 * 60_000,
+      };
+      configureExecutionPolicy();
+      const version = configureExecutionPolicy(policy);
       const agent = vi.fn<governance.ExecutionDelegationProposalAgent>(
         async () => {
           if (mode === "failure") throw new Error("Test failure");
+          if (mode === "agent-budget")
+            return {
+              ...delegationDraft,
+              budget: policy.budget,
+              durationMs: policy.maxDelegationDurationMs,
+            };
           if (mode === "over-policy")
             return {
               ...delegationDraft,
-              budget: { ...delegationDraft.budget, maxExecutions: 3 },
+              writeScopes: [{ kind: "file", path: "outside.md" }],
             };
           return delegationDraft;
         }
@@ -1700,15 +1711,26 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       expect(agent).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           synthesis: review.proposal,
-          policy: executionPolicy,
+          policy: {
+            readScopes: delegationDraft.readScopes,
+            writeScopes: delegationDraft.writeScopes,
+            shellCommands: executionPolicy.shellCommands,
+            workerMode: undefined,
+          },
         })
       );
       const advisory = review.executionDelegationProposal;
-      if (mode === "failure" || mode === "over-policy")
+      if (
+        mode === "failure" ||
+        mode === "over-policy" ||
+        mode === "agent-budget"
+      )
         expect(advisory).toBeUndefined();
       else
         expect(advisory).toMatchObject({
           ...delegationDraft,
+          budget: policy.budget,
+          durationMs: policy.maxDelegationDurationMs,
           policyVersion: version,
           synthesisDigest: governanceDigest(review.proposal),
         });
@@ -1730,10 +1752,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               budget:
                 mode === "narrower"
                   ? { maxExecutions: 1, maxTimeoutMs: 10_000 }
-                  : delegationDraft.budget,
+                  : policy.budget,
               policyVersion: version,
               expiresAt: new Date(
-                Date.now() + delegationDraft.durationMs
+                Date.now() + policy.maxDelegationDurationMs
               ).toISOString(),
             }
           : undefined;
@@ -4077,6 +4099,67 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       ])
     ).toThrow();
   });
+
+  it.each([
+    ["timeout", "execution", { timedOut: true, exitCode: null }],
+    [
+      "process-error",
+      "execution",
+      { error: new Error("private spawn context"), exitCode: null },
+    ],
+    ["nonzero-exit", "execution", { exitCode: 2 }],
+    ["malformed-json", "validation", { stdout: "private malformed content" }],
+    ["invalid-schema", "validation", { stdout: '{"private":"agent output"}' }],
+  ] as const)(
+    "records a bounded Codex Read failure (%s)",
+    async (reason, stage, override) => {
+      const output = await planExecutionItems(true, 1, [], "README.md", {
+        assignmentExecution: {},
+        assignmentAgent: async ({ specialists }) => [
+          {
+            id: "read",
+            workItemId: "first",
+            specialistId: specialists[0].id,
+            repositoryAccessCeiling: "read",
+            objective: "Inspect README",
+            deliverable: "Evidence",
+            dependsOn: [],
+            contextRequest: {
+              initialReadPaths: ["README.md"],
+              readScopes: [{ kind: "file", path: "README.md" }],
+            },
+          },
+        ],
+        beforePhaseB() {
+          vi.mocked(processRuntime.runCommand).mockResolvedValue({
+            stdout: "",
+            stderr: "private process output",
+            exitCode: 0,
+            timedOut: false,
+            ...override,
+          });
+        },
+      });
+      expect(output.assignmentExecutionResult).toMatchObject({
+        status: "failed",
+        results: [
+          {
+            assignmentId: "read",
+            status: "failed",
+            failure: stage,
+            failureRecorded: true,
+            reason,
+          },
+        ],
+      });
+      const failure = withGovernanceLedger(
+        (ledger) =>
+          ledger.repositories[governanceDigest(root)].assignmentExecutions?.[0]
+            ?.failure
+      );
+      expect(failure).toEqual({ stage, reason, digest: expect.any(String) });
+    }
+  );
 
   it.each([
     "read",

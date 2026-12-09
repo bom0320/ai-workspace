@@ -1,3 +1,4 @@
+import { CodexSpecialistError } from "./codex-specialist-error.js";
 import type {
   CodexSpecialistOptions,
   SpecialistAnalysisInput,
@@ -60,34 +61,50 @@ export async function invokeCodexSpecialist(
         prompt,
       ],
       { cwd, timeoutMs }
-    );
-
-    if (result.timedOut) {
-      throw new Error(`Codex specialist timed out after ${timeoutMs} ms.`);
-    }
-    if (result.error || result.exitCode !== 0) {
-      const detail =
-        result.stderr.trim() ||
-        result.error?.message ||
-        `Codex exited with code ${result.exitCode ?? "unavailable"}.`;
-      throw new Error(`Failed to run Codex specialist: ${detail}`, {
-        cause: result.error,
-      });
-    }
+    ).catch(() => {
+      throw new CodexSpecialistError(
+        "process-error",
+        "Codex specialist process failed."
+      );
+    });
+    if (result.timedOut)
+      throw new CodexSpecialistError(
+        "timeout",
+        `Codex specialist timed out after ${timeoutMs} ms.`
+      );
+    if (result.error || result.exitCode === null)
+      throw new CodexSpecialistError(
+        "process-error",
+        "Codex specialist process failed."
+      );
+    if (result.exitCode !== 0)
+      throw new CodexSpecialistError(
+        "nonzero-exit",
+        `Codex exited with code ${result.exitCode}.`
+      );
 
     let output: unknown;
     try {
       output = JSON.parse(result.stdout.trim());
-    } catch (error) {
-      throw new Error("Codex specialist returned malformed JSON.", {
-        cause: error,
-      });
+    } catch {
+      throw new CodexSpecialistError(
+        "malformed-json",
+        "Codex specialist returned malformed JSON."
+      );
     }
-    const payload = agentDecisionPayloadSchema.parse(output);
-    return agentDecisionSchema.parse({
-      specialistId: specialist.id,
-      ...payload,
-    });
+    const payload = agentDecisionPayloadSchema.safeParse(output);
+    const decision =
+      payload.success &&
+      agentDecisionSchema.safeParse({
+        specialistId: specialist.id,
+        ...payload.data,
+      });
+    if (!decision || !decision.success)
+      throw new CodexSpecialistError(
+        "invalid-schema",
+        "Codex specialist output failed schema validation."
+      );
+    return decision.data;
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

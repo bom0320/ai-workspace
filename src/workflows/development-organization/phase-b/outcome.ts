@@ -1,3 +1,4 @@
+import { codexSpecialistFailureReasons } from "@/application/specialist/analysis/index.js";
 import { Send } from "@langchain/langgraph";
 import type {
   WorkflowTermination,
@@ -13,6 +14,7 @@ export type PhaseBOutcome = {
   handoff?: NonNullable<PhaseBState["handoffResult"]>["status"];
   execution?: NonNullable<PhaseBState["assignmentExecutionResult"]>["status"];
   review?: NonNullable<PhaseBState["resultReview"]>["status"];
+  runtimeFailures?: { assignmentId: string; stage: string; reason: string }[];
   finalResult?: PhaseBState["finalResult"];
   executiveReport?: PhaseBState["executiveReport"];
   finalReviewResult?: PhaseBState["finalReviewResult"];
@@ -57,6 +59,25 @@ function summarizePhaseB(
     handoff: state.handoffResult?.status,
     execution: state.assignmentExecutionResult?.status,
     review: state.resultReview?.status,
+    runtimeFailures:
+      state.assignmentExecutionResult &&
+      "results" in state.assignmentExecutionResult
+        ? state.assignmentExecutionResult.results.flatMap((result) => {
+            if (result.status !== "failed") return [];
+            const reason = codexSpecialistFailureReasons.find(
+              (code) => code === result.reason
+            );
+            return reason
+              ? [
+                  {
+                    assignmentId: result.assignmentId,
+                    stage: result.failure,
+                    reason,
+                  },
+                ]
+              : [];
+          })
+        : undefined,
     finalResult: state.finalResult,
     executiveReport: state.executiveReport,
     finalReviewResult: state.finalReviewResult,

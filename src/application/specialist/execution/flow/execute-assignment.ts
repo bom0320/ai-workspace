@@ -1,3 +1,4 @@
+import { CodexSpecialistError } from "@/application/specialist/analysis/index.js";
 import { AssignmentPlanningBlockedError } from "@/application/specialist/task-detailing/index.js";
 import { checkReadOnlyRuntime } from "@/application/task-execution/index.js";
 import { ZodError } from "zod";
@@ -57,19 +58,23 @@ export async function executeAssignment({
       error instanceof AssignmentPlanningBlockedError
         ? error.message
         : undefined;
-    const failure = reason
-      ? "planning-blocked"
-      : error instanceof AssignmentExecutionError
-        ? error.failure
-        : error instanceof RepositorySnapshotMismatchError
-          ? "snapshot"
-          : failureStage !== "authority" &&
-              (error instanceof ZodError ||
-                (error instanceof Error && error.cause instanceof SyntaxError))
-            ? "validation"
-            : failureStage;
+    const failure =
+      error instanceof CodexSpecialistError
+        ? error.stage
+        : reason
+          ? "planning-blocked"
+          : error instanceof AssignmentExecutionError
+            ? error.failure
+            : error instanceof RepositorySnapshotMismatchError
+              ? "snapshot"
+              : failureStage !== "authority" &&
+                  (error instanceof ZodError ||
+                    (error instanceof Error &&
+                      error.cause instanceof SyntaxError))
+                ? "validation"
+                : failureStage;
     const detail =
-      reason ??
+      (error instanceof CodexSpecialistError ? error.reason : reason) ??
       (error instanceof AssignmentExecutionError
         ? error.dependencyReason
         : undefined);

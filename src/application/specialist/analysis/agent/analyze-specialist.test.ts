@@ -2,7 +2,6 @@ import { existsSync, readdirSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ZodError } from "zod";
 
 import { runCommand } from "@/infrastructure/process/index.js";
 
@@ -350,7 +349,10 @@ describe("analyzeIndependently", () => {
       });
       await expect(
         analyzeIndependently(specialist, context, readOnlyAuthority)
-      ).rejects.toBeInstanceOf(ZodError);
+      ).rejects.toMatchObject({
+        reason: "invalid-schema",
+        stage: "validation",
+      });
     }
   );
 
@@ -377,7 +379,7 @@ describe("analyzeIndependently", () => {
     });
     await expect(
       analyzeIndependently(specialist, context, readOnlyAuthority)
-    ).rejects.toThrow("Failed to run Codex specialist: Process failed");
+    ).rejects.toThrow("Codex exited with code 1");
   });
 
   it("reports exit code when stderr is empty", async () => {
@@ -392,7 +394,7 @@ describe("analyzeIndependently", () => {
     ).rejects.toThrow("Codex exited with code 2");
   });
 
-  it("reports executable failure and retains its cause", async () => {
+  it("reports executable failure without exposing process details", async () => {
     const error = new Error("spawn codex ENOENT");
     runCommandMock.mockResolvedValue({
       stdout: "",
@@ -404,8 +406,8 @@ describe("analyzeIndependently", () => {
     await expect(
       analyzeIndependently(specialist, context, readOnlyAuthority)
     ).rejects.toMatchObject({
-      message: "Failed to run Codex specialist: spawn codex ENOENT",
-      cause: error,
+      reason: "process-error",
+      message: "Codex specialist process failed.",
     });
   });
 
@@ -414,6 +416,6 @@ describe("analyzeIndependently", () => {
     runCommandMock.mockRejectedValue(error);
     await expect(
       analyzeIndependently(specialist, context, readOnlyAuthority)
-    ).rejects.toBe(error);
+    ).rejects.toMatchObject({ reason: "process-error" });
   });
 });

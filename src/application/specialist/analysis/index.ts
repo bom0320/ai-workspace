@@ -15,3 +15,7 @@ export type {
   WorkItemPredecessorResult,
   WriteAssignmentPredecessorResult,
 } from "./protocol/context.js";
+export {
+  CodexSpecialistError,
+  codexSpecialistFailureReasons,
+} from "./agent/codex-specialist-error.js";

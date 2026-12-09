@@ -25,6 +25,10 @@ export function formatOrganizationResult(
         `Phase A: ${phaseA.termination.status}; analysis decisions: ${phaseA.analysisDecisions ?? 0}`,
       phaseB &&
         `Phase B: ${phaseB.termination.status}; integration: ${phaseB.finalResult?.status ?? "unavailable"}`,
+      ...(phaseB?.runtimeFailures ?? []).map(
+        ({ assignmentId, stage, reason }) =>
+          `Assignment ${assignmentId}: ${stage} (${reason})`
+      ),
       report?.status === "reported" &&
         `Handover readiness: ${report.readiness}`,
       report?.status === "reported" &&

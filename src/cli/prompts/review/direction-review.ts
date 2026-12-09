@@ -42,7 +42,7 @@ export function collectDirectionReviewAction(presentation: DirectionReview) {
           `Requested read scope: ${bounds?.read.join(", ") || "none"}`,
           `Requested write scope: ${bounds?.write.join(", ") || "none"}`,
           `Verification commands: ${proposal.shellCommands.join(", ") || "none"}`,
-          `Execution budget: ${proposal.budget.maxExecutions} runs, at most ${proposal.budget.maxTimeoutMs} ms each`,
+          `Maximum permitted execution budget: ${proposal.budget.maxExecutions} runs (not planned usage), at most ${proposal.budget.maxTimeoutMs} ms each`,
           `Delegation duration: ${proposal.durationMs} ms from selection`,
           `Rationale: ${proposal.rationale}`,
           ...(proposal.workerMode

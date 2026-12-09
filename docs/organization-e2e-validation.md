@@ -310,3 +310,73 @@ Codex는 요구사항 7개 중 6개를 `satisfied`로 판단했다. 복합 Const
 요청 여부, 일시적 변경·외부 부작용의 부재, 별도 Delivery 여부는 확인할 수 없다고 설명했다.
 이번 전체 판정의 `undetermined`에는 `invalid-reference`가 없다. 이 독립 실행은 개선된 참조
 계약을 검증했으며, 실제 Organization 실행의 목표 충족이나 Single Write 진입은 검증하지 않았다.
+
+## E2E-01 Evidence Scope 통합 재검증 (2026-12-09, `a4abc1a`)
+
+이전 E2E-01과 동일한 README fixture, Goal 및 Constraints로 새 임시 Git 저장소에서 실제 Codex를
+실행했다. Goal Submission이 Governance를 초기화했고 Human은 Goal 제출, Direction 승인, Final
+Accept를 각각 직접 선택했다. Ledger에서 README.md 읽기 전용 위임, 빈 Write Scope와 Shell 명령,
+Read Reservation·Claim 한 건, `read-completed` 및 `read-integrated`를 확인했다. Delivery는
+실행하지 않았다.
+
+| 항목 | 이전 전체 E2E (`e4fdb6e`) | 이번 전체 E2E (`a4abc1a`) |
+| --- | --- | --- |
+| Specialist / Final Integration | `execution-completed` / `read-integrated` | `execution-completed` / `read-integrated` |
+| Result Review | `undetermined`, `invalid-reference` / `evidence-scope` | `undetermined`, 실패 코드 없음 |
+| CEO Evaluation / Executive Report | `evaluated` / `reported` | `evaluated` / `reported` |
+| Readiness / Goal Achievement | `undetermined` / `undetermined` | `undetermined` / `undetermined` |
+| Termination / Acceptance / CLI Exit | `finished` / `accepted` / 2 | `finished` / `accepted` / 2 |
+| Organization 경과 | 354.201초 | 262.506초 |
+| 두 Review 대기 | 190.501초 | 99.361초 |
+| 두 Review 대기 제외 | 163.700초 | 163.145초 |
+| Result Review / CEO Evaluation | 36.243초 / 18.000초 | 29.598초 / 24.264초 |
+
+CLI가 집계한 대기는 Direction 및 Final Review의 합계다. Goal Submission은 Organization 타이머
+시작 전이다. Node별 시간은 CLI 관측값이며 Phase 전체 경과 시간과 구분한다. 한 표본의 시간 차이로
+성능 변화를 확정할 수 없다.
+
+| Phase | 주요 Node 관측 시간 |
+| --- | --- |
+| A | Staffing 15.558초, 독립 분석 10.507초, Assessment 9.420초, Synthesis 32.987초 |
+| B | Work Decomposition 12.138초, Assignment Planning 15.783초, Specialist Execution 11.245초, Assignment·Work Item Integration 각각 1ms, Result Review 29.598초, CEO Evaluation 24.264초, Executive Reporting 2ms |
+| Final Review | 준비 1ms, Human Final Review Node 3ms, 확정 2ms. Human 대기는 별도 집계 |
+
+Ledger의 승인·Plan·실행·통합 기록과 현재 공유 권한을 사용해 Agent용 Context를 재구성했다.
+`eligibleSourceIds`는 아래와 같았다. Evidence 종류는 각각 Governance, Work Item 통합, 실행,
+Specialist 분석, Final Integration이다.
+
+| 요구사항 | 재구성한 참조 가능 ID |
+| --- | --- |
+| `goal`, `constraint:0`, `direction` | `source:1`–`source:5` |
+| `work:0:objective`, `work:0:deliverable` | `source:2`, `source:3`, `source:4` |
+| `assignment:0:objective`, `assignment:0:deliverable` | `source:3`, `source:4` |
+
+Result Review 자체의 판단 요약이 생성된 뒤 Executive Reporting과 Final Acceptance가 완료됐다.
+현재 코드 경로상 Agent Finding의 `derive` 및 보고·수용 시점의 `verify` 검증을 모두 통과했으며
+`invalid-reference`와 `evidence-scope`는 재현되지 않았다. Human은 전체 보고서 보기 메뉴가 표시된
+Final Review에서 바로 Accept를 선택했다. 전체 보고서 JSON, 개별 Finding의 정확한 상태·인용 ID,
+원본 입력 Digest와의 독립 대조는 확보하지 못했다. 위 표는 기록에서 재구성한 허용 목록이다.
+
+확보된 판단 요약에 따르면 README 분석은 의미적 요구사항을 충족했다. 분석 기록은
+Requirements 3–5행의 Node.js 요건과 Install 7–10행의 `pnpm install`, Start 13–16행의
+`pnpm dev`를 연결했다. CEO는 이 판단과 승인된 범위를 바탕으로 한 건의 읽기 실행과 통합을 평가했다.
+수행 제약은 일부 미확정이었다. 승인 기록과 검토 시점 Snapshot은 쓰기·Shell 권한 제한 및 당시 저장소
+상태를 뒷받침한다. 평가 입력만으로 실행 중 일시적 수정, Shell 권한 요청, 별도 Delivery 여부를 모두
+확인할 수는 없었다. 전체 `undetermined`는 근거 범위에 따른 판단 유보였고, 실행 실패나 의미적
+미충족을 기록하지 않았다. Harness Readiness와 Goal Achievement는 `undetermined`를 유지했고
+Human Acceptance는 별도로 `accepted`였다.
+
+Final Acceptance는 2026-12-09 11:21:07.778 UTC에 아래 Plan·보고서·결과에 결합됐다.
+
+- Plan ID `897114235b3cd14ff986c01cb10275ddcc2ef113993ce9edcc88d7fc97b9bcac`
+- FinalResult Digest `c051f554dc59d8ce060ceb1a8d5ba2990505516f2adfd9c44ee99534827dffe3`
+- Executive Report Digest `cbf1660c09c686e22fd90a266f26181258c3d46c50efb8a072b1f53f8d4ced79`
+
+실행 전후 HEAD `aef55947bc7e653e9ba1e06ed53a4defd578eeda`, README SHA-256
+`a7bb26d9b85edd922c3c1104a1c3ffe007fa358f986d3f80943e1005e64efab4` 및 clean Working Tree가
+일치했다. 실행 스크립트와 Transcript는 `/private/tmp/aiw-scope-e2e.rpnpkh/`에 있다. 재실행은 새
+임시 저장소를 준비한 뒤 위 Read-only CLI 절차를 따른다.
+
+이번 실제 실행에서 Evidence Scope 통합 검증은 통과했다. Single Read의 `goalStatus: satisfied`는
+확인하지 않았다. 이 결과는 기존 범위 검증을 완화해야 할 근거를 제공하지 않으며 Single Write의
+권한·검증·Delivery 동작을 입증하지 않는다. 코드는 변경하지 않았다.

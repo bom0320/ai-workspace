@@ -19,7 +19,8 @@ export function validateResultReviewReferences(
   context: {
     requirements: ResultReviewContext["requirements"];
     evidence: ResultReview["sources"];
-  }
+  },
+  scope: "derive" | "verify"
 ) {
   const requirements = new Map(
     context.requirements.map((requirement) => [requirement.id, requirement])
@@ -28,27 +29,54 @@ export function validateResultReviewReferences(
     context.evidence.map((source) => [source.id, source])
   );
   const covered = new Set<string>();
-  for (const finding of review.findings) {
+  const findings: ResultReview["findings"] = [];
+  const invalidReference = (
+    code: NonNullable<ResultReview["referenceIssue"]>["code"],
+    findingIndex: number,
+    evidenceIndex?: number
+  ) => ({
+    failure: "invalid-reference" as const,
+    referenceIssue: {
+      code,
+      findingIndex,
+      ...(evidenceIndex !== undefined && { evidenceIndex }),
+    },
+  });
+  for (const [findingIndex, finding] of review.findings.entries()) {
     const requirement = requirements.get(finding.requirementId);
+    if (!requirement)
+      return invalidReference("unknown-requirement", findingIndex);
+    if (covered.has(finding.requirementId))
+      return invalidReference("duplicate-requirement", findingIndex);
+    const { workItemId, assignmentId } = requirement;
     if (
-      !requirement ||
-      covered.has(finding.requirementId) ||
-      requirement.workItemId !== finding.workItemId ||
-      requirement.assignmentId !== finding.assignmentId
+      scope === "verify" &&
+      (workItemId !== finding.workItemId ||
+        assignmentId !== finding.assignmentId)
     )
-      return "invalid-reference";
+      return invalidReference("requirement-scope", findingIndex);
     covered.add(finding.requirementId);
     const seen = new Set<string>();
     const evidence: ResultReview["sources"] = [];
-    for (const { sourceId } of finding.evidence) {
+    for (const [evidenceIndex, { sourceId }] of finding.evidence.entries()) {
       const source = sources.get(sourceId);
+      if (!source)
+        return invalidReference(
+          "unknown-evidence",
+          findingIndex,
+          evidenceIndex
+        );
+      if (seen.has(sourceId))
+        return invalidReference(
+          "duplicate-evidence",
+          findingIndex,
+          evidenceIndex
+        );
       if (
-        !source ||
-        seen.has(sourceId) ||
-        (finding.workItemId && source.workItemId !== finding.workItemId) ||
-        (finding.assignmentId && source.assignmentId !== finding.assignmentId)
+        (workItemId && source.workItemId !== workItemId) ||
+        (assignmentId && source.assignmentId !== assignmentId)
       )
-        return "invalid-reference";
+        return invalidReference("evidence-scope", findingIndex, evidenceIndex);
       seen.add(sourceId);
       evidence.push(source);
     }
@@ -73,7 +101,8 @@ export function validateResultReviewReferences(
             supportsConstraint(source)
         ))
     )
-      return "insufficient-evidence";
+      return { failure: "insufficient-evidence" as const };
+    findings.push({ ...finding, workItemId, assignmentId });
   }
   const unsatisfied = review.findings.some(
     ({ status }) => status === "unsatisfied"
@@ -84,5 +113,6 @@ export function validateResultReviewReferences(
       (covered.size !== requirements.size ||
         review.findings.some(({ status }) => status !== "satisfied")))
   )
-    return "inconsistent-assessment";
+    return { failure: "inconsistent-assessment" as const };
+  return { findings };
 }

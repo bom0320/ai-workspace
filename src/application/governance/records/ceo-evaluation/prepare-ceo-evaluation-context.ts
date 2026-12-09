@@ -369,10 +369,14 @@ function resolveLifecycle(
       throw new Error("Review integration source does not match this Plan.");
     }
     if (
-      validateResultReviewReferences(resultReview, {
-        requirements: distinctReviewRequirements(requirements),
-        evidence: resultReview.sources,
-      })
+      validateResultReviewReferences(
+        resultReview,
+        {
+          requirements: distinctReviewRequirements(requirements),
+          evidence: resultReview.sources,
+        },
+        "verify"
+      ).failure
     )
       throw new Error(
         "Review findings do not match the recorded requirements and sources."

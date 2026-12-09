@@ -268,7 +268,10 @@ Governance는 승인된 범위, 발급된 접근 수준과 Shell 제한, Claim �
 출처 검증에 실패하거나 공유 가능한 실질 근거가 없으면 Agent 호출을 차단한다. 미완료 실행이나
 필수 통합 근거 누락은 전체 충족을 차단한다. `observations`에는 Ledger 사실과 Workflow 보고를
 구분하여 실패·대기·패치 충돌·누락 업무를 보존한다. 상태나 보고된 실패 단계가 다르면 Ledger
-기록을 우선한다. 참조 검증은 대상, 출처, 근거 유형과 상태의 일관성을 확인한다.
+기록을 우선한다. Agent Finding은 요구사항 ID와 근거 ID를 인용한다. Harness는 확인된 요구사항에서
+Work Item·Assignment 소속을 채우며, 보고와 인계 시 기록된 소속과 근거 범위를 다시 대조한다.
+참조 오류에는 실패 유형과 Finding·Evidence의 배열 위치를 포함한다. 근거가 부족한 경우와 잘못된 참조를
+구분하며, 모델이 반환한 미검증 참조 값이나 원문 응답은 보존하지 않는다.
 
 #### Phase B CEO Evaluation
 
@@ -283,7 +286,9 @@ run-result-review → run-ceo-evaluation
 
 CEO는 최초 목표, Phase A 의사결정과 공동 승인, Phase B 운영 및 Result Review를 한 번 종합한다.
 목표 정렬, 의사결정 품질, 조직 운영, 실행 효율, Governance와 위험, 결과를 평가 관점으로 사용한다.
-출력은 요약, 성과·문제·위험·개선점, 한계다. Finding은 단일 Lifecycle Source ID 목록을 인용한다.
+출력은 요약, 성과·문제·위험·개선점, 한계다. Finding은 현재 호출의 Lifecycle 목록에 표시된 짧은 ID를
+인용한다. Harness는 존재·중복·근거 가용성을 확인한 뒤 결과에 원본 Lifecycle Source ID를 기록한다.
+존재하지 않는 참조를 추측하여 치환하지 않으며, 잘못된 참조는 유형과 Finding·Source의 배열 위치로 표현한다.
 Review 출처는 해당 Review Digest를 통해 원래 Finding과 Evidence에 연결된다. 기록이 제한된 영역은
 한계로 설명하고 다른 근거가 있는 판단을 이어갈 수 있다. 성과에는 가용 근거가 필요하다.
 

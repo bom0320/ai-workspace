@@ -9,12 +9,24 @@ export function validateCeoEvaluation(
   context: CeoEvaluationContext
 ) {
   const sources = new Map(context.sources.map((source) => [source.id, source]));
-  for (const { sourceIds, kind, area } of evaluation.findings) {
-    if (
-      new Set(sourceIds).size !== sourceIds.length ||
-      sourceIds.some((id) => !sources.has(id))
-    )
-      return "invalid-reference";
+  for (const [
+    findingIndex,
+    { sourceIds, kind, area },
+  ] of evaluation.findings.entries()) {
+    const seen = new Set<string>();
+    for (const [sourceIndex, id] of sourceIds.entries()) {
+      const code = !sources.has(id)
+        ? "unknown-source"
+        : seen.has(id)
+          ? "duplicate-source"
+          : undefined;
+      if (code)
+        return {
+          failure: "invalid-reference" as const,
+          referenceIssue: { code, findingIndex, sourceIndex } as const,
+        };
+      seen.add(id);
+    }
     const evidence = sourceIds.map((id) => sources.get(id)!);
     if (
       !evidence.some(
@@ -25,6 +37,6 @@ export function validateCeoEvaluation(
             : availability !== "unavailable")
       )
     )
-      return "insufficient-evidence";
+      return { failure: "insufficient-evidence" as const };
   }
 }

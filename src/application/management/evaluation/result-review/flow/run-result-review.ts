@@ -141,13 +141,22 @@ export async function runResultReview(
       binding
     );
   const assessment = parsedAssessment.data;
-  const issue = validateResultReviewReferences(assessment, context);
-  if (issue)
-    return failure(
-      issue,
-      "Result Review findings do not match the requirements and evidence.",
-      binding
-    );
+  const validated = validateResultReviewReferences(
+    assessment,
+    context,
+    "derive"
+  );
+  if (validated.failure)
+    return {
+      ...failure(
+        validated.failure,
+        "Result Review findings do not match the requirements and evidence.",
+        binding
+      ),
+      ...(validated.failure === "invalid-reference" && {
+        referenceIssue: validated.referenceIssue,
+      }),
+    };
   if (assessment.status === "satisfied" && context.limitations.length > 0)
     return {
       ...failure(
@@ -159,6 +168,7 @@ export async function runResultReview(
     };
   const review = resultReviewSchema.safeParse({
     ...assessment,
+    findings: validated.findings,
     planId: parsed.data.planId,
     ...binding,
     uncertainties: [

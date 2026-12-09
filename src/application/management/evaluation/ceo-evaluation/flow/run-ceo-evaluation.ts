@@ -80,11 +80,20 @@ export async function runCeoEvaluation(
       "context-limit",
       "CEO Evaluation context exceeds its size limit."
     );
+  const originalIds = new Map<string, string>();
+  const agentContext = {
+    ...context,
+    sources: context.sources.map((source, index) => {
+      const id = `L${index + 1}`;
+      originalIds.set(id, source.id);
+      return { ...source, id };
+    }),
+  };
   let result: unknown;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     result = await Promise.race([
-      agent(structuredClone(context)),
+      agent(structuredClone(agentContext)),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
           () => reject(new CeoEvaluationTimeoutError()),
@@ -113,14 +122,21 @@ export async function runCeoEvaluation(
       "CEO Evaluation did not match its output schema."
     );
   const evaluation = parsedEvaluation.data;
-  const issue = validateCeoEvaluation(evaluation, context);
+  const issue = validateCeoEvaluation(evaluation, agentContext);
   if (issue)
-    return blocked(
-      issue,
-      "CEO Evaluation findings could not be supported by the cited sources."
-    );
+    return {
+      ...blocked(
+        issue.failure,
+        "CEO Evaluation findings could not be supported by the cited sources."
+      ),
+      ...(issue.referenceIssue && { referenceIssue: issue.referenceIssue }),
+    };
   return {
     ...evaluation,
+    findings: evaluation.findings.map((finding) => ({
+      ...finding,
+      sourceIds: finding.sourceIds.map((id) => originalIds.get(id)!),
+    })),
     limitations: [
       ...new Set([...context.limitations, ...evaluation.limitations]),
     ],

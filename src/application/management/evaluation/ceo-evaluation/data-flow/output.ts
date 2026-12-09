@@ -61,6 +61,13 @@ export const ceoEvaluationSchema = z.discriminatedUnion("status", [
       "insufficient-evidence",
     ]),
     reason: text,
+    referenceIssue: z
+      .strictObject({
+        code: z.enum(["unknown-source", "duplicate-source"]),
+        findingIndex: z.number().int().min(0).max(31),
+        sourceIndex: z.number().int().min(0).max(31),
+      })
+      .optional(),
     planId: digest.optional(),
     reviewDigest: digest.optional(),
   }),

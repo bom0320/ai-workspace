@@ -2287,7 +2287,6 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       )!;
       return {
         requirementId: id,
-        ...scope,
         status: "satisfied",
         description: "The supplied result supports " + text,
         evidence: [{ sourceId: source.id }],

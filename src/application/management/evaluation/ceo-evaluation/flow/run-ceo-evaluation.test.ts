@@ -127,7 +127,7 @@ const assessment = {
       area: "goalAlignment",
       kind: "achievement",
       description: "The registered goal is preserved.",
-      sourceIds: ["goal"],
+      sourceIds: ["L1"],
     },
   ],
   limitations: ["Decision quality is undetermined with the available records."],
@@ -144,10 +144,16 @@ it("evaluates an incomplete lifecycle once and binds the output to the verified 
     planId: input.planId,
     reviewDigest: governanceDigest(input.resultReview),
     contextDigest: governanceDigest(context),
-    findings: assessment.findings,
+    findings: [{ ...assessment.findings[0], sourceIds: ["goal"] }],
     limitations: [...context.limitations, ...assessment.limitations],
   });
-  expect(agent).toHaveBeenCalledExactlyOnceWith(context);
+  expect(agent).toHaveBeenCalledExactlyOnceWith({
+    ...context,
+    sources: context.sources.map((source, index) => ({
+      ...source,
+      id: `L${index + 1}`,
+    })),
+  });
 });
 
 it.each([
@@ -159,13 +165,15 @@ it.each([
       ...assessment,
       findings: [{ ...assessment.findings[0], sourceIds: ["another-plan"] }],
     },
+    { code: "unknown-source", findingIndex: 0, sourceIndex: 0 },
   ],
   [
     "invalid-reference",
     {
       ...assessment,
-      findings: [{ ...assessment.findings[0], sourceIds: ["goal", "goal"] }],
+      findings: [{ ...assessment.findings[0], sourceIds: ["L1", "L1"] }],
     },
+    { code: "duplicate-source", findingIndex: 0, sourceIndex: 1 },
   ],
   [
     "insufficient-evidence",
@@ -175,19 +183,20 @@ it.each([
         {
           ...assessment.findings[0],
           area: "decisionQuality",
-          sourceIds: ["comparison"],
+          sourceIds: ["L2"],
         },
       ],
     },
   ],
 ])(
   "reports %s without retaining the raw response",
-  async (failure, candidate) => {
+  async (failure, candidate, referenceIssue?) => {
     await expect(
       runCeoEvaluation(input, async () => candidate)
     ).resolves.toMatchObject({
       status: "blocked",
       failure,
+      ...(referenceIssue && { referenceIssue }),
     });
   }
 );
@@ -201,7 +210,7 @@ it("reports a limitation without blocking evaluation when sources are limited", 
           area: "decisionQuality",
           kind: "improvement",
           description: "Preserve the decision rationale.",
-          sourceIds: ["comparison"],
+          sourceIds: ["L2"],
         },
       ],
     }))

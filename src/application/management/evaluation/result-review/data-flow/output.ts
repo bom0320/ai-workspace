@@ -5,22 +5,34 @@ const digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const resultReviewEvidenceReferenceSchema = z.strictObject({
   sourceId: text,
 });
+const assessmentStatus = z.enum(["satisfied", "unsatisfied", "undetermined"]);
+const agentFinding = z.strictObject({
+  requirementId: text,
+  status: assessmentStatus,
+  description: text,
+  evidence: z.array(resultReviewEvidenceReferenceSchema).max(32),
+});
 export const resultReviewAssessmentSchema = z.strictObject({
-  status: z.enum(["satisfied", "unsatisfied", "undetermined"]),
+  status: assessmentStatus,
   summary: text,
-  findings: z
-    .array(
-      z.strictObject({
-        requirementId: text,
-        workItemId: text.optional(),
-        assignmentId: text.optional(),
-        status: z.enum(["satisfied", "unsatisfied", "undetermined"]),
-        description: text,
-        evidence: z.array(resultReviewEvidenceReferenceSchema).max(32),
-      })
-    )
-    .max(512),
+  findings: z.array(agentFinding).max(512),
   uncertainties: z.array(text).max(128),
+});
+const recordedFinding = agentFinding.extend({
+  workItemId: text.optional(),
+  assignmentId: text.optional(),
+});
+export const resultReviewReferenceIssueSchema = z.strictObject({
+  code: z.enum([
+    "unknown-requirement",
+    "duplicate-requirement",
+    "requirement-scope",
+    "unknown-evidence",
+    "duplicate-evidence",
+    "evidence-scope",
+  ]),
+  findingIndex: z.number().int().min(0).max(511),
+  evidenceIndex: z.number().int().min(0).max(31).optional(),
 });
 
 export const resultReviewObservationSchema = z.strictObject({
@@ -59,6 +71,8 @@ export const resultReviewObservationSchema = z.strictObject({
 });
 
 export const resultReviewSchema = resultReviewAssessmentSchema.extend({
+  findings: z.array(recordedFinding).max(512),
+  referenceIssue: resultReviewReferenceIssueSchema.optional(),
   planId: digest.optional(),
   inputDigest: digest.optional(),
   shareScopeDigest: digest.optional(),

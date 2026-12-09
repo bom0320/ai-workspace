@@ -7,6 +7,7 @@ import { runContextOnlyCodex } from "@/infrastructure/codex/index.js";
 import type { ResultReviewInput } from "../data-flow/input.js";
 import type { ResultReviewContext } from "../protocol/result-review.js";
 import { resultReviewTimeoutMs } from "../agent/invoke-result-review.js";
+import { validateResultReviewReferences } from "./validation/validate-result-review-references.js";
 import { runResultReview } from "./run-result-review.js";
 
 vi.mock("@/application/governance/index.js", async (importOriginal) => ({
@@ -78,8 +79,6 @@ const context: ResultReviewContext = {
 };
 const finding = {
   requirementId: "requirement",
-  workItemId: "work",
-  assignmentId: "assignment",
   status: "unsatisfied",
   description: "The patch shows confirmation and no warning.",
   evidence: [{ sourceId: "change" }],
@@ -103,6 +102,7 @@ it("retains an unmet requirement even after technical verification passes", asyn
   const result = await runResultReview(input, agent);
   expect(result).toMatchObject({
     ...assessment,
+    findings: [{ ...finding, workItemId: "work", assignmentId: "assignment" }],
     planId: input.planId,
     inputDigest,
   });
@@ -115,19 +115,104 @@ it("retains an unmet requirement even after technical verification passes", asyn
 });
 
 it.each([
-  { ...finding, workItemId: "wrong" },
-  { ...finding, assignmentId: "wrong" },
-  { ...finding, requirementId: "invented" },
-  { ...finding, evidence: [{ sourceId: "invented" }] },
-])("rejects unknown or mismatched references", async (badFinding) => {
-  await expect(
-    runResultReview(input, async () => ({
+  [
+    "unknown-requirement",
+    [{ ...finding, requirementId: "invented" }],
+    0,
+    undefined,
+  ],
+  ["duplicate-requirement", [finding, finding], 1, undefined],
+  [
+    "unknown-evidence",
+    [{ ...finding, evidence: [{ sourceId: "invented" }] }],
+    0,
+    0,
+  ],
+  [
+    "duplicate-evidence",
+    [{ ...finding, evidence: [finding.evidence[0], finding.evidence[0]] }],
+    0,
+    1,
+  ],
+  [
+    "evidence-scope",
+    [{ ...finding, evidence: [{ sourceId: "other-work" }] }],
+    0,
+    0,
+  ],
+  [
+    "evidence-scope",
+    [{ ...finding, evidence: [{ sourceId: "other-assignment" }] }],
+    0,
+    0,
+  ],
+])(
+  "reports %s with a safe location",
+  async (code, findings, findingIndex, evidenceIndex) => {
+    vi.mocked(prepareResultReviewContext).mockReturnValue({
+      context: {
+        ...context,
+        evidence: [
+          ...context.evidence,
+          {
+            id: "other-work",
+            kind: "analysis",
+            workItemId: "other",
+            assignmentId: "assignment",
+            content: {},
+          },
+          {
+            id: "other-assignment",
+            kind: "analysis",
+            workItemId: "work",
+            assignmentId: "other",
+            content: {},
+          },
+        ],
+      },
+      inputDigest,
+      sharingAuthorized: true,
+    });
+    const result = await runResultReview(input, async () => ({
       ...assessment,
-      findings: [badFinding],
-    }))
+      findings,
+    }));
+    expect(result).toMatchObject({
+      status: "undetermined",
+      failure: "invalid-reference",
+      referenceIssue: {
+        code,
+        findingIndex,
+        ...(evidenceIndex !== undefined && { evidenceIndex }),
+      },
+    });
+    expect(JSON.stringify(result.referenceIssue)).not.toContain("invented");
+  }
+);
+
+it("rejects model-supplied scope and independently verifies recorded scope", async () => {
+  const wrongScope = {
+    ...assessment,
+    findings: [{ ...finding, workItemId: "wrong" }],
+  };
+  await expect(
+    runResultReview(input, async () => wrongScope)
   ).resolves.toMatchObject({
-    status: "undetermined",
+    failure: "invalid-schema",
+  });
+  expect(
+    validateResultReviewReferences(
+      {
+        ...wrongScope,
+        status: "unsatisfied",
+        findings: [{ ...wrongScope.findings[0], status: "unsatisfied" }],
+      },
+      context,
+      "verify"
+    )
+  ).toMatchObject({
     failure: "invalid-reference",
+    referenceIssue: { code: "requirement-scope", findingIndex: 0 },
   });
 });
 

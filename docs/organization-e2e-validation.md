@@ -67,3 +67,61 @@ Harness가 현재 정책에서 적용한 예산 상한을 구분해 확인한다
 실제 정책·위임이 Agent가 판단하기에 충분한지, 승인 대기를 제외한 Phase별 지연의 원인이 무엇인지,
 미확보 기록과 권한 차단이 보고서에 명료하게 나타나는지를 검토한다. 추가 계측이 필요하면
 Reservation, Claim, 실제 모델 호출 및 승인 대기를 각각 분리해 비교한다.
+
+## E2E-01 실제 Human + Codex 재검증 (2026-12-09, `bd05e82`)
+
+새 임시 Git 저장소에서 위 Read-only 명령으로 실제 Codex를 실행했다. Human은
+Goal Submission, Direction Approval, Final Review에서 각각 직접 선택했다. Goal 제출 시
+Governance가 Staffing 정책, 분석 위임 및 읽기 전용 Execution 정책을 초기화했다. 승인 대상은
+`README.md` 한 파일이었다. Write Scope 및 Shell 명령은 비어 있었고 Delivery는 실행하지 않았다.
+
+| 항목 | 이전 실제 실행 | `bd05e82` 재검증 |
+| --- | --- | --- |
+| 승인된 운영 상한 | 1회, 회당 10,000ms, 위임 60,000ms | 8회, 회당 120,000ms, 위임 3,600,000ms. 화면·정책·Ledger의 Proposal과 Grant가 일치 |
+| Phase B Read | Claim 이후 `execution` 실패, 약 10.21초 | Reservation 및 Claim 각 1건, `read-completed`. Execution Node 10,772ms |
+| 실패 원인 | 세부 원인 미기록 | Assignment 실패 없음. 실제 Runtime 오류 코드 기록은 이번 성공 경로에서 미관측 |
+| 전체 시간 | 비교 가능한 기록 없음 | Organization 235,180ms. 두 Review 대기 합계 39,941ms |
+| Human 판단 | 2회, Goal 제출 및 Direction 승인 | 3회, Goal 제출·Direction 승인·Final Accept |
+| 결과 | Handoff 이후 Read까지 진행. 통합·평가·수용 미도달 | `read-integrated`, Executive Report `reported`, `finished (human-final-review)` |
+| 목표 및 수용 | Outcome·최종 수용 미확인 | `goalStatus: undetermined`, `acceptance: accepted`, CLI 종료 코드 2 |
+
+Phase A는 독립 분석 결과 한 건과 CEO Synthesis를 기록했다. 공동 승인 이후 검증된 Handoff로
+Phase B에 진입해 Work Item과 Assignment를 각각 한 건 등록하고 Read를 완료했다. 방향 승인 시각은
+01:59:22.358Z, Read Claim은 01:59:53.440Z, Final Acceptance는 02:02:05.087Z였다.
+위임 만료 시각은 02:59:22.068Z로, Claim과 Final Acceptance 시점 모두 만료 전이었다.
+
+CLI가 관측한 Node 실행 시간은 다음과 같다. 각 값은 Task 시작·종료 이벤트 사이의 시간이다.
+Human 대기 및 Graph 오버헤드가 포함된 Phase 전체 경과 시간은 CLI 출력에서 별도로 확보하지 못했다.
+이전 실행의 단계별 시간은 Read 실패까지의 약 10.21초 외에는 확보하지 못했다.
+
+| Phase | 주요 Node 경과 시간 |
+| --- | --- |
+| A | Staffing 12,647ms, 독립 분석 10,599ms, Assessment 9,322ms, Synthesis 31,147ms |
+| B | Work Decomposition 13,071ms, Assignment Planning 17,822ms, Execution 10,772ms, Assignment·Work Item Integration 1ms·2ms, Result Review 30,480ms, CEO Evaluation 57,779ms, Executive Reporting 2ms |
+
+README 3–5행의 Requirements에는 Node.js 조건만 있고 7–11행의 Install은
+`pnpm install`을 사용한다. 분석 결과는 이 차이를 근거로 pnpm 사전 요구사항 누락을 지적했다.
+Result Review는 문서 인용이 그 판단을 뒷받침한다고 보았으나, 제공된 기록으로 수행 범위와 금지 행위의
+미수행을 확인하기 어렵다고 평가해 `undetermined`를 반환했다. CEO Evaluation은
+`invalid-evaluation`으로 차단됐다. 해당 오류는 출력 파싱·Schema·Evidence 검증을 함께 처리하므로
+정확히 어떤 조건이 실패했는지는 확인하지 못했다. Executive Report는 두 결과와 한계를 담아
+`undetermined` readiness로 생성됐고, Human은 이 상태에서 최종 수용했다. 목표 충족 완료 기준은
+달성하지 못했다.
+
+서명과 Schema를 검증하는 기존 Governance Ledger 조회에서 Direction 승인, Read Claim·완료,
+FinalResult 및 Final Acceptance를 확인했다. 최종 검토 기록은 동일한 Plan과 FinalResult Digest를
+참조하며 Executive Report Digest를 보존한다.
+
+- Plan ID `34307e3fb60568a5a723be5febe27ee6c1a6dfe3eb50f61ace57a68128e9067f`
+- FinalResult Digest `3be9f1d99a99254260b2bd7e44485c87708458a5d874dad721650f91f18aa123`
+- Executive Report Digest `1c7f92fca3d5315a91c3a8fdc19d73c1af3d2f6f7137d49bf5d70f174c93627c`
+
+대상 저장소의 최초 Commit과 종료 HEAD는 모두
+`492f41b837c676aa2f31edb1aea4e47798e59f6e`였다. README SHA-256은 실행 전후
+`a7bb26d9b85edd922c3c1104a1c3ffe007fa358f986d3f80943e1005e64efab4`로 일치했다.
+실행 전후 Working Tree는 clean이었다.
+
+`pnpm typecheck`, `pnpm format:check`, `git diff --check`가 통과했다. Runtime 실패 원인에
+대한 통합 테스트 5개도 통과했다. 최초 전체 회귀 실행에서 79개 파일의 테스트 1,483개가
+통과했지만 Vitest 워커의 `onTaskUpdate` RPC가 타임아웃되어 명령은 실패로 종료됐다.
+워커를 4개로 제한한 재실행에서도 테스트 1,483개는 통과했고 동일한 RPC 타임아웃이 재현됐다.

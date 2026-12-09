@@ -166,7 +166,10 @@ Governance가 기존 Lifecycle 조회·출처·공유 검증을 재사용하고,
 `createDevelopmentOrganizationGraph()`는 같은 Goal과 Repository로 Phase A를 시작하고, 현재 공동 승인
 Handoff가 해당 Goal 및 Repository와 일치할 때 Phase B를 실행한다. 두 Phase는 독립 Graph로 유지되며, 상위 실행에서는
 하나의 MemorySaver를 상속해 서로 다른 체크포인트 네임스페이스에서 진행한다. Governance 기록은 권한과 출처의 근거를
-계속 소유한다. 최종 Outcome은 종료 상태, 목표 검토 결과, Human 수용 여부를 각각 제공한다.
+계속 소유한다. 각 Phase의 종료 Edge는 종료 단계와 결과를 해당 Phase의 `phaseOutcome`으로 확정한다.
+Organization의 `graph.ts`는 Graph 구성과 Edge를 선언하고, `nodes/`는 검증·Phase 호출·Outcome 취합을 수행한다.
+상위 State는 Phase 요약과 Handoff, 최종 보고서와 Delivery 입력을 보존한다. 세부 실행 상태와 Evidence 원본은
+Phase 체크포인트와 Governance 기록에 유지된다. 최종 Outcome은 종료 상태, 목표 검토 결과, Human 수용 여부를 각각 제공한다.
 [Organization 실행 계약](workflow-architecture.md#2-organization-workflow-execution-contract)
 
 #### Phase B Human Final Review

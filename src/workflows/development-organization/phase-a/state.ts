@@ -1,3 +1,4 @@
+import type { PhaseAOutcome } from "./outcome.js";
 import {
   directionReviewSchema,
   directionActionSchema,
@@ -110,6 +111,7 @@ export const staffingApprovalEvaluationSchema = z.discriminatedUnion("status", [
 
 // Stage results are execution data, not Ledger authority or a final Phase A Outcome.
 export const phaseAState = new StateSchema({
+  phaseOutcome: z.custom<PhaseAOutcome>().optional(),
   ...developmentOrganizationInput.fields,
   specialistDecisionsResult: specialistDecisionsResultSchema.optional(),
   preparedSpecialistRequests: z.array(invokeSpecialistRequestSchema).optional(),

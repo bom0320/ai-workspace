@@ -1,8 +1,8 @@
 import { StateSchema } from "@langchain/langgraph";
 import { z } from "zod";
 import { goalSpecSchema } from "@/contracts/goal.js";
-import type { PhaseAState } from "./phase-a/index.js";
-import type { PhaseBState } from "./phase-b/index.js";
+import type { PhaseAOutcome } from "./phase-a/index.js";
+import type { PhaseBOutcome } from "./phase-b/index.js";
 import type { OrganizationOutcome } from "./contracts/organization-outcome.js";
 import { phaseBHandoffSchema } from "./contracts/phase-handoff.js";
 
@@ -14,9 +14,9 @@ export const developmentOrganizationInput = new StateSchema({
 export const developmentOrganizationState = new StateSchema({
   ...developmentOrganizationInput.fields,
   outcome: z.custom<OrganizationOutcome>().optional(),
-  phaseA: z.custom<PhaseAState>().optional(),
+  phaseA: z.custom<PhaseAOutcome>().optional(),
   handoff: z.lazy(() => phaseBHandoffSchema).optional(),
-  phaseB: z.custom<PhaseBState>().optional(),
+  phaseB: z.custom<PhaseBOutcome>().optional(),
   startedAt: z.number().optional(),
   phaseAEndedAt: z.number().optional(),
   phaseBStartedAt: z.number().optional(),

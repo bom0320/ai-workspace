@@ -191,6 +191,7 @@ describe("Phase A Staffing Approval execution", () => {
       "evaluate-staffing-approval",
       "execute-next-specialist",
       "finalize-direction-review",
+      "finish-phase-a",
       "human-direction-review",
       "load-system-policy",
       "preflight-specialist-decisions",
@@ -202,17 +203,18 @@ describe("Phase A Staffing Approval execution", () => {
     expect(edges).toEqual(
       expect.arrayContaining([
         ["__start__", "load-system-policy"],
+        ["finish-phase-a", "__end__"],
         ["load-system-policy", "run-staffing"],
-        ["load-system-policy", "__end__"],
+        ["load-system-policy", "finish-phase-a"],
         ["run-staffing", "evaluate-staffing-approval"],
-        ["run-staffing", "__end__"],
-        ["evaluate-staffing-approval", "__end__"],
+        ["run-staffing", "finish-phase-a"],
+        ["evaluate-staffing-approval", "finish-phase-a"],
         ["evaluate-staffing-approval", "preflight-specialist-decisions"],
         ["preflight-specialist-decisions", "execute-next-specialist"],
         ["execute-next-specialist", "execute-next-specialist"],
         ["execute-next-specialist", "compare-specialist-decisions"],
-        ["compare-specialist-decisions", "__end__"],
-        ["execute-next-specialist", "__end__"],
+        ["compare-specialist-decisions", "finish-phase-a"],
+        ["execute-next-specialist", "finish-phase-a"],
       ])
     );
     expect(edges).not.toContainEqual([
@@ -240,6 +242,7 @@ describe("Phase A Staffing Approval execution", () => {
       "directionReview",
       "goal",
       "phaseACompletion",
+      "phaseOutcome",
       "policyLookup",
       "preparedSpecialistRequests",
       "repositoryPath",
@@ -319,6 +322,13 @@ describe("Phase A Staffing Approval execution", () => {
       },
       staffingResult: proposed,
       approvalResult: required,
+      phaseOutcome: expect.objectContaining({
+        termination: {
+          stage: "evaluate-staffing-approval",
+          status: "blocked",
+          reason: "Outside delegated scope",
+        },
+      }),
     });
     expect(getStaffingSystemPolicy).toHaveBeenCalledExactlyOnceWith(
       "/repository",

@@ -290,7 +290,7 @@ Executive Reporting은 Step 5.1에서 구현했다. Step 5.2는 검증된 보고
 
 ### Step 6 — Organization Integration & E2E Evaluation
 
-상위 Graph, 공동 승인 Handoff, 두 Human Review, Organization Outcome 및 CLI 진입점을 연결했다.
+상위 Graph, 공동 승인 Handoff, 두 Human Review, Organization Outcome 및 CLI 진입점을 연결했다. 책임 경계 리팩토링에서 각 Phase가 종료 결과를 소유하도록 정리하고, Organization에는 요약과 최종 반영 계약만 전달한다. CLI의 입력·실행·계측·표시 책임도 분리했다.
 자동화 테스트는 실행 경계와 로컬 Git 반영을 검증한다. 실제 Human + Codex E2E와 판단 품질은 별도 확인한다.
 [검증 결과 및 재현 절차](organization-e2e-validation.md)
 

@@ -227,6 +227,9 @@ it("returns the proposed result from one Application call", async () => {
   expect(await invoke({ workDecomposition: { agent } })).toEqual({
     ...input,
     ...accepted,
+    phaseOutcome: expect.objectContaining({
+      termination: { stage: "run-work-decomposition", status: "finished" },
+    }),
     workDecompositionResult: {
       status: "proposed",
       ...decompositionInput,
@@ -251,6 +254,13 @@ it("preserves escalation and ends the graph", async () => {
   expect(await invoke({ workDecomposition: { agent } })).toEqual({
     ...input,
     ...accepted,
+    phaseOutcome: expect.objectContaining({
+      termination: {
+        stage: "run-work-decomposition",
+        status: "blocked",
+        reason: "Human judgment needed",
+      },
+    }),
     workDecompositionResult: {
       status: "escalated",
       reason: "Human judgment needed",
@@ -264,6 +274,13 @@ it("preserves agent execution failure and ends without retry", async () => {
   expect(await invoke({ workDecomposition: { agent } })).toEqual({
     ...input,
     ...accepted,
+    phaseOutcome: expect.objectContaining({
+      termination: {
+        stage: "run-work-decomposition",
+        status: "failed",
+        reason: "CEO Work Decomposition execution failed.",
+      },
+    }),
     workDecompositionResult: {
       status: "failed",
       failure: "agent-execution",
@@ -286,6 +303,9 @@ it("passes timeout to the default Codex adapter without storing it in State", as
   expect(await invoke({ workDecomposition: { timeoutMs: 3210 } })).toEqual({
     ...input,
     ...accepted,
+    phaseOutcome: expect.objectContaining({
+      termination: { stage: "run-work-decomposition", status: "finished" },
+    }),
     workDecompositionResult: {
       status: "proposed",
       ...decompositionInput,

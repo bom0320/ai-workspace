@@ -1,9 +1,11 @@
 import type { PhaseAState } from "./state.js";
 
 export const phaseADataFlow = {
+  "finish-phase-a": { input: ["phaseOutcome"], output: ["phaseOutcome"] },
   "load-system-policy": {
     input: ["repositoryPath"],
     output: [
+      "phaseOutcome",
       "policyLookup",
       "specialistDecisionsResult",
       "preparedSpecialistRequests",

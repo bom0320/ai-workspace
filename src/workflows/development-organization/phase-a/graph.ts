@@ -1,3 +1,4 @@
+import { finishPhaseA } from "./outcome.js";
 import { humanDirectionReview } from "./features/governance/nodes/direction-review/human-direction-review.js";
 import {
   createFinalizeDirectionReviewNode,
@@ -45,7 +46,10 @@ export function createPhaseAGraph(
 
   // 1. Register Workflow Nodes
   const graph = new StateGraph(phaseAState)
-    .addNode("load-system-policy", loadSystemPolicy)
+    .addNode("load-system-policy", (state) => ({
+      ...loadSystemPolicy(state),
+      phaseOutcome: undefined,
+    }))
     .addNode("run-staffing", createRunStaffingNode(options))
     .addNode("evaluate-staffing-approval", evaluateStaffingApproval)
     .addNode("preflight-specialist-decisions", preflightSpecialistDecisionsNode)
@@ -75,55 +79,79 @@ export function createPhaseAGraph(
         options.confirmDirection,
         requireHandoff
       )
-    );
+    )
+    .addNode("finish-phase-a", ({ phaseOutcome }) => ({ phaseOutcome }));
 
   // 2. Connect Execution Edges
   graph.addEdge(START, "load-system-policy");
+  graph.addEdge("finish-phase-a", END);
   graph.addConditionalEdges(
     "load-system-policy",
-    (state) => (state.policyLookup?.status === "ready" ? "run-staffing" : END),
-    ["run-staffing", END]
+    (state) =>
+      state.policyLookup?.status === "ready"
+        ? "run-staffing"
+        : finishPhaseA("load-system-policy", state),
+    ["run-staffing", "finish-phase-a"]
   );
   graph.addConditionalEdges(
     "run-staffing",
     (state) =>
       state.staffingResult?.status === "proposed"
         ? "evaluate-staffing-approval"
-        : END,
-    ["evaluate-staffing-approval", END]
+        : finishPhaseA("run-staffing", state),
+    ["evaluate-staffing-approval", "finish-phase-a"]
   );
   graph.addConditionalEdges(
     "prepare-refinement",
     (state) =>
       state.analysisRefinement?.status === "ready"
         ? "execute-next-specialist"
-        : END,
-    ["execute-next-specialist", END]
+        : finishPhaseA("prepare-refinement", state),
+    ["execute-next-specialist", "finish-phase-a"]
   );
   graph.addConditionalEdges(
     "evaluate-staffing-approval",
-    routeAfterStaffingApproval,
-    ["preflight-specialist-decisions", END]
+    (state) => {
+      const next = routeAfterStaffingApproval(state);
+      return next === END
+        ? finishPhaseA("evaluate-staffing-approval", state)
+        : next;
+    },
+    ["preflight-specialist-decisions", "finish-phase-a"]
   );
   graph.addConditionalEdges(
     "preflight-specialist-decisions",
     (state) =>
       state.specialistDecisionsResult?.status === "failed"
-        ? END
+        ? finishPhaseA("preflight-specialist-decisions", state)
         : "execute-next-specialist",
-    [END, "execute-next-specialist"]
+    ["finish-phase-a", "execute-next-specialist"]
   );
   // Sequential repetition and fail-fast belong to the Graph, never to a Node loop.
   graph.addConditionalEdges(
     "execute-next-specialist",
-    routeAfterSpecialistExecution,
-    [END, "execute-next-specialist", "compare-specialist-decisions"]
+    (state) => {
+      const next = routeAfterSpecialistExecution(state);
+      return next === END
+        ? finishPhaseA("execute-next-specialist", state)
+        : next;
+    },
+    [
+      "finish-phase-a",
+      "execute-next-specialist",
+      "compare-specialist-decisions",
+    ]
   );
   // Stage 4 failure never enters Synthesis, and only supported analysis reaches Synthesis.
   graph.addConditionalEdges(
     "compare-specialist-decisions",
-    routeAfterComparison,
-    ["assess-analysis", END]
+    (state) => {
+      const next = routeAfterComparison(state);
+      return next === END
+        ? finishPhaseA("compare-specialist-decisions", state)
+        : next;
+    },
+    ["assess-analysis", "finish-phase-a"]
   );
   graph.addConditionalEdges(
     "assess-analysis",
@@ -132,29 +160,32 @@ export function createPhaseAGraph(
         ? "run-ceo-synthesis"
         : state.analysisAssessment?.status === "refinement-required"
           ? "prepare-refinement"
-          : END,
-    ["run-ceo-synthesis", "prepare-refinement", END]
+          : finishPhaseA("assess-analysis", state),
+    ["run-ceo-synthesis", "prepare-refinement", "finish-phase-a"]
   );
   graph.addConditionalEdges(
     "run-ceo-synthesis",
-    (state) => routeAfterSynthesis(state, requireHandoff),
-    ["human-direction-review", END]
+    (state) => {
+      const next = routeAfterSynthesis(state, requireHandoff);
+      return next === END ? finishPhaseA("run-ceo-synthesis", state) : next;
+    },
+    ["human-direction-review", "finish-phase-a"]
   );
   graph.addConditionalEdges(
     "human-direction-review",
     (state) =>
       state.directionAction && !state.directionGovernanceResult
         ? "finalize-direction-review"
-        : END,
-    ["finalize-direction-review", END]
+        : finishPhaseA("human-direction-review", state),
+    ["finalize-direction-review", "finish-phase-a"]
   );
   graph.addConditionalEdges(
     "finalize-direction-review",
     (state) =>
       state.directionGovernanceResult?.status === "revision-requested"
         ? "run-ceo-synthesis"
-        : END,
-    ["run-ceo-synthesis", END]
+        : finishPhaseA("finalize-direction-review", state),
+    ["run-ceo-synthesis", "finish-phase-a"]
   );
 
   // No automatic retry. Memory checkpoints support only same-process Human Resume;

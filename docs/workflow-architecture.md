@@ -68,8 +68,14 @@ MemorySaver를 상속한다. 두 Human Review는 동일 `thread_id`의 네임스
 Interrupt·Resume된다. Resume 값은 대상과 선택을 지정하고, 기존 터미널 Receipt는 각 Phase의 Governance가 별도로
 검증한다. 체크포인트는 프로세스 내부에 유지된다.
 
-반환 State는 원본 Goal, `phaseA`, 검증된 `handoff`, `phaseB`, `outcome`을 보존한다. 최종 통합 결과·보고서·
-수용 기록은 Phase B State에서 조회한다. `outcome`은 종료 단계·상태·원인, Phase B 진입 여부, 목표 상태, 수용 여부,
+반환 State의 `phaseA`와 `phaseB`는 각 Phase의 `phaseOutcome`이다. 기존 업무 Node가 다음 단계를 선택할 때
+종료 분기라면 종료한 단계를 명시하여 해당 Phase의 마지막 Node로 요약을 전달한다. 성공한 공동 승인 Handoff만
+다음 Phase의 입력으로 넘긴다. 상위 Graph는 Phase 내부 필드를 탐색하지 않고 이 요약을 취합한다.
+
+상위 State에는 원본 Goal, 검증된 `handoff`와 Phase 요약, `outcome`이 남는다. `phaseB` 요약에는
+`finalResult`, `executiveReport`, `finalReviewResult` 및 `finalReviewInput`이 보존된다. 개별 Assignment·분석·검증
+상세는 하위 체크포인트 또는 Governance 기록에서 조회한다. 같은 Graph 인스턴스에서 실행 중인 하위 Task의 체크포인트는 `getState(config, { subgraphs: true })`로 확인한다.
+종료 후에도 같은 `thread_id`에서 확보한 `checkpoint_ns`를 지정하면 해당 Phase의 세부 State를 조회할 수 있다. `outcome`은 종료 단계·상태·원인, Phase B 진입 여부, 목표 상태, 수용 여부,
 전체 및 Phase별 경과 시간을 제공한다. 부분 결과를 Human이 수용했더라도 해당 Goal의 달성 여부는 독립적으로 유지된다.
 
 ### 종료 의미와 후속 실행
@@ -706,13 +712,13 @@ Human Direction Review 대상에서는 Synthesis가 제안한 방향과 검증�
 | Phase B | Work Plan, Assignments, Execution, Verification, Progress | Phase B Outcome: 업무 결과·검증·진행 평가·보고에 필요한 결과 |
 
 각 Subgraph는 내부 실행 State를 소유하고, 상위에는 전환·결과 판단에 필요한 데이터만 공개한다.
-Organization State는 Phase별 결과를 아래 필드에 담는다. Phase 내부 채널은 각 Subgraph에 속하며 종료 요약은 `outcome`으로 표현한다.
+Organization State는 아래 필드에 Phase별 종료 요약을 담는다. Phase 내부 채널은 각 Subgraph가 소유한다.
 
 ### 현재 Phase A StateSchema와 Stage별 결과
 
 | 코드 | 현재 실제 필드 / 관계 |
 | --- | --- |
-| [Organization State](../src/workflows/development-organization/state.ts) | `goal`·`repositoryPath`를 입력으로 받는다. `phaseA`, `handoff`, `phaseB`, `outcome`을 보존한다. |
+| [Organization State](../src/workflows/development-organization/state.ts) | `goal`·`repositoryPath`를 입력으로 받는다. `phaseA`·`phaseB` 요약, `handoff`, `outcome`을 보존한다. |
 | [phaseAState](../src/workflows/development-organization/phase-a/state.ts) | 공통 입력과 `policyLookup`, `staffingResult`, `approvalResult`, `specialistDecisionsResult`, `decisionComparisonResult`, `synthesisResult`와 synthesisAssignments·준비된 요청·현재 Index·수집 Decision·Comparison 입력/결과를 소유 |
 | 같은 파일의 `specialistDecisionsResult` | Stage 3: completed와 비어 있지 않은 AgentDecision[] 또는 failed / preflight·authorization·claim·decision / reason·assignmentId? |
 | 같은 파일의 `decisionComparisonResult` | Stage 4: completed / comparison, skipped / insufficient-decisions, failed / reason. 기존 Comparison Schema 재사용 |

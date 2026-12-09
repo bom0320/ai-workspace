@@ -1,3 +1,4 @@
+import { finishPhaseB } from "./outcome.js";
 import { prepareFinalReviewNode } from "./features/governance/nodes/final-review/prepare-final-review.js";
 import { humanFinalReview } from "./features/governance/nodes/final-review/human-final-review.js";
 import {
@@ -125,12 +126,20 @@ export function createPhaseBGraph(
   if (finalReview && !executiveReporting)
     throw new Error("Human Final Review requires Executive Reporting.");
 
-  const afterResults = resultReview ? "run-result-review" : END;
+  const decompose = createRunWorkDecompositionNode(workDecomposition);
+  const afterResults = (
+    stage:
+      | "execute-assignment-plan"
+      | "integrate-assignments"
+      | "integrate-work-items",
+    state: import("./state.js").PhaseBState
+  ) =>
+    resultReview ? ("run-result-review" as const) : finishPhaseB(stage, state);
   return new StateGraph({ state: phaseBState, input: phaseBInput })
-    .addNode(
-      "run-work-decomposition",
-      createRunWorkDecompositionNode(workDecomposition)
-    )
+    .addNode("run-work-decomposition", async (state) => ({
+      ...(await decompose(state)),
+      phaseOutcome: undefined,
+    }))
     .addNode("plan-assignments", createPlanAssignmentsNode(assignmentPlanning))
     .addNode(
       "execute-assignment-plan",
@@ -161,7 +170,9 @@ export function createPhaseBGraph(
         typeof finalReview === "object" ? finalReview.confirm : undefined
       )
     )
+    .addNode("finish-phase-b", ({ phaseOutcome }) => ({ phaseOutcome }))
     .addEdge(START, "run-work-decomposition")
+    .addEdge("finish-phase-b", END)
     .addConditionalEdges(
       "run-work-decomposition",
       (state) =>
@@ -169,16 +180,16 @@ export function createPhaseBGraph(
         state.handoffResult?.status === "accepted" &&
         state.workDecompositionResult?.status === "proposed"
           ? "plan-assignments"
-          : END,
-      ["plan-assignments", END]
+          : finishPhaseB("run-work-decomposition", state),
+      ["plan-assignments", "finish-phase-b"]
     )
     .addConditionalEdges(
       "plan-assignments",
       (state) =>
         assignmentExecution && state.assignmentPlanResult?.status === "prepared"
           ? "execute-assignment-plan"
-          : END,
-      ["execute-assignment-plan", END]
+          : finishPhaseB("plan-assignments", state),
+      ["execute-assignment-plan", "finish-phase-b"]
     )
     .addConditionalEdges(
       "execute-assignment-plan",
@@ -193,56 +204,73 @@ export function createPhaseBGraph(
           ? "integrate-assignments"
           : workItemIntegration
             ? "integrate-work-items"
-            : afterResults;
+            : afterResults("execute-assignment-plan", state);
       },
       [
         "integrate-assignments",
         "integrate-work-items",
         "run-result-review",
-        END,
+        "finish-phase-b",
       ]
     )
     .addConditionalEdges(
       "integrate-assignments",
-      () => (workItemIntegration ? "integrate-work-items" : afterResults),
-      ["integrate-work-items", "run-result-review", END]
+      (state) =>
+        workItemIntegration
+          ? "integrate-work-items"
+          : afterResults("integrate-assignments", state),
+      ["integrate-work-items", "run-result-review", "finish-phase-b"]
     )
-    .addEdge("integrate-work-items", afterResults)
+    .addConditionalEdges(
+      "integrate-work-items",
+      (state) => afterResults("integrate-work-items", state),
+      ["run-result-review", "finish-phase-b"]
+    )
     .addConditionalEdges(
       "run-result-review",
-      () => (ceoEvaluation ? "run-ceo-evaluation" : END),
-      ["run-ceo-evaluation", END]
+      (state) =>
+        ceoEvaluation
+          ? "run-ceo-evaluation"
+          : finishPhaseB("run-result-review", state),
+      ["run-ceo-evaluation", "finish-phase-b"]
     )
     .addConditionalEdges(
       "run-ceo-evaluation",
       (state) =>
         executiveReporting && state.ceoEvaluation
           ? "build-executive-report"
-          : END,
-      ["build-executive-report", END]
+          : finishPhaseB("run-ceo-evaluation", state),
+      ["build-executive-report", "finish-phase-b"]
     )
     .addConditionalEdges(
       "build-executive-report",
-      () => (finalReview ? "prepare-final-review" : END),
-      ["prepare-final-review", END]
+      (state) =>
+        finalReview
+          ? "prepare-final-review"
+          : finishPhaseB("build-executive-report", state),
+      ["prepare-final-review", "finish-phase-b"]
     )
     .addConditionalEdges(
       "prepare-final-review",
       (state) =>
         state.finalReview && !state.finalReviewResult
           ? "human-final-review"
-          : END,
-      ["human-final-review", END]
+          : finishPhaseB("prepare-final-review", state),
+      ["human-final-review", "finish-phase-b"]
     )
     .addConditionalEdges(
       "human-final-review",
       (state) =>
         state.finalReviewAction && !state.finalReviewResult
           ? "finalize-final-review"
-          : END,
-      ["finalize-final-review", END]
+          : finishPhaseB("human-final-review", state),
+      ["finalize-final-review", "finish-phase-b"]
     )
-    .addEdge("finalize-final-review", END)
+    .addConditionalEdges(
+      "finalize-final-review",
+      (state) => finishPhaseB("finalize-final-review", state),
+      ["finish-phase-b"]
+    )
     .compile(
       finalReview && checkpoint === "standalone"
         ? { checkpointer: new MemorySaver() }

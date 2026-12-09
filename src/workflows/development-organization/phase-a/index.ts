@@ -4,3 +4,4 @@ export type {
   SpecialistDecisionsWorkflowResult,
   DecisionComparisonStageResult,
 } from "./state.js";
+export { failedPhaseA, type PhaseAOutcome } from "./outcome.js";

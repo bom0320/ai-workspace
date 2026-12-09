@@ -1,3 +1,4 @@
+import type { PhaseBOutcome } from "./outcome.js";
 import type {
   FinalReviewInput,
   FinalReviewResult,
@@ -20,6 +21,7 @@ import { phaseBHandoffSchema } from "../contracts/phase-handoff.js";
 export const phaseBInput = new StateSchema({ handoff: phaseBHandoffSchema });
 
 export const phaseBState = new StateSchema({
+  phaseOutcome: z.custom<PhaseBOutcome>().optional(),
   ...phaseBInput.fields,
   handoffResult: z
     .discriminatedUnion("status", [

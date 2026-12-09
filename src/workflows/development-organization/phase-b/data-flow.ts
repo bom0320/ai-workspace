@@ -1,9 +1,11 @@
 import type { PhaseBState } from "./state.js";
 
 export const phaseBDataFlow = {
+  "finish-phase-b": { input: ["phaseOutcome"], output: ["phaseOutcome"] },
   "run-work-decomposition": {
     input: ["handoff"],
     output: [
+      "phaseOutcome",
       "handoffResult",
       "workDecompositionResult",
       "assignmentPlanResult",

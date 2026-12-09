@@ -45,7 +45,9 @@ Review 및 Delivery 모듈의 안전 조건은 [README](../README.md#review와-p
 ### 유지되는 CLI 모듈
 
 - `commands/governance/`는 정책 및 승인 관리를 연결한다.
-- `commands/organization/`은 두 Human Review와 결과 표시를 연결한다. 선택적 최종 반영에 `commands/delivery/`를 호출한다. 개별 Worktree의 Review와 Cleanup은 별도 도구다.
+- `commands/organization/organization-input.ts`는 옵션과 Goal을 검증한다. `execute-organization.ts`는 같은 스레드의 Graph 실행과 Human Review를 연결한다.
+- `commands/organization/execution-metrics.ts`는 Node 경과 시간과 Human 대기 시간을 계측한다. `presenters/organization/organization-result.ts`는 Phase 요약과 보고서를 표시한다.
+- `commands/organization/run-organization.ts`는 진입점과 종료 코드, 선택적 `commands/delivery/` 호출을 조정한다. 개별 Worktree의 Review와 Cleanup은 별도 도구다.
 - `presenters/governance/`는 사람이 확인할 승인 요청을 표시한다.
 
 ## 6. 인터페이스 경계

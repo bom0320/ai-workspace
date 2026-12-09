@@ -1,0 +1,39 @@
+import { realpathSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { goalSpecSchema } from "@/contracts/goal.js";
+
+export const organizationUsage =
+  "organization --repo <path> --goal <objective> [--constraint <text>] [--share-path <file>] [--deliver]";
+
+export function parseOrganizationOptions(args: string[]) {
+  return parseArgs({
+    args,
+    options: {
+      repo: { type: "string" },
+      goal: { type: "string" },
+      constraint: { type: "string", multiple: true },
+      "share-path": { type: "string", multiple: true },
+      deliver: { type: "boolean" },
+      help: { type: "boolean" },
+    },
+  }).values;
+}
+
+export function readOrganizationInput(
+  values: ReturnType<typeof parseOrganizationOptions>
+) {
+  if (!values.repo || !values.goal?.trim())
+    throw new Error("Organization requires a repository and Goal.");
+  const repositoryPath = realpathSync(values.repo);
+  return {
+    repositoryPath,
+    goal: goalSpecSchema.parse({
+      targetRepository: repositoryPath,
+      objective: values.goal,
+      constraints: values.constraint,
+    }),
+    sharePaths: values["share-path"],
+  };
+}
+
+export type OrganizationInput = ReturnType<typeof readOrganizationInput>;

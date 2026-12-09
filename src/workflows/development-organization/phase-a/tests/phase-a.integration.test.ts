@@ -1958,6 +1958,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       let org:
         ReturnType<typeof createDevelopmentOrganizationGraph> | undefined;
       let state: import("../../phase-b/index.js").PhaseBState;
+      let phaseBNamespace: string | undefined;
       if (organization) {
         const setup = prepareDirection(
           specialistCount,
@@ -1994,13 +1995,13 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           new Command({ resume: chooseDirection(direction.review) }),
           config
         );
-        approved = next.phaseA;
         handoff = next.handoff;
         expect(next.outcome).toBeUndefined();
         const snapshot = await org.getState(config, { subgraphs: true });
         const child = snapshot.tasks[0].state;
         if (!child || !("values" in child))
           throw new Error("Missing Phase B checkpoint");
+        phaseBNamespace = child.config.configurable?.checkpoint_ns as string;
         state = child.values as import("../../phase-b/index.js").PhaseBState;
       } else {
         if (handoff?.status !== "completed")
@@ -2075,7 +2076,24 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             });
             if (!settled.phaseB)
               throw new Error("Missing Organization Phase B output");
-            state = settled.phaseB;
+            expect(settled.phaseB).not.toHaveProperty("assignmentPlanResult");
+            const checkpoint = await org.getState({
+              configurable: {
+                ...config.configurable,
+                checkpoint_ns: phaseBNamespace,
+              },
+            });
+            state =
+              checkpoint.values as import("../../phase-b/index.js").PhaseBState;
+            expect(settled.phaseB.finalReviewResult).toEqual(
+              state.finalReviewResult
+            );
+            expect(settled.phaseB.executiveReport).toEqual(
+              state.executiveReport
+            );
+            expect(settled.phaseB.finalReviewInput).toEqual(
+              state.finalReviewInput
+            );
           } else
             state = await graph.invoke(new Command({ resume: action }), config);
         } finally {
@@ -2129,9 +2147,13 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         workItems,
       });
     }
-    if (approved?.directionGovernanceResult?.status !== "approved")
-      throw new Error(JSON.stringify(approved?.directionGovernanceResult));
-    const decision = approved.directionGovernanceResult.decision;
+    const decision =
+      handoff?.status === "completed"
+        ? handoff.decision
+        : approved?.directionGovernanceResult?.status === "approved"
+          ? approved.directionGovernanceResult.decision
+          : undefined;
+    if (!decision) throw new Error("Missing approved decision.");
     return {
       assignmentPlanResult,
       assignmentExecutionResult,
@@ -7343,6 +7365,7 @@ it("retains Phase A stage results after delegated approval", async () => {
   const { values: state, next } = await graph.getState(config);
   expect(next).toEqual(["preflight-specialist-decisions"]);
   expect(state.approvalResult?.status).toBe("approved");
+  expect(state.phaseOutcome).toBeUndefined();
   expect(Object.keys(state).sort()).toEqual([
     "analysisAssessment",
     "analysisBatchInvocationIds",
@@ -7357,6 +7380,7 @@ it("retains Phase A stage results after delegated approval", async () => {
     "directionReview",
     "goal",
     "phaseACompletion",
+    "phaseOutcome",
     "policyLookup",
     "preparedSpecialistRequests",
     "repositoryPath",

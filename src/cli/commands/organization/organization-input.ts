@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { goalSpecSchema } from "@/contracts/goal.js";
 
 export const organizationUsage =
-  "organization --repo <path> --goal <objective> [--constraint <text>] [--analysis-path <file>] [--share-path <file>] [--allow-write-proposal] [--deliver]";
+  "organization --repo <path> --goal <objective> [--constraint <text>] [--analysis-path <file-or-directory>] [--share-path <file>] [--allow-write-proposal] [--deliver]";
 
 export function parseOrganizationOptions(args: string[]) {
   return parseArgs({
@@ -35,7 +35,7 @@ export function readOrganizationInput(
       constraints: values.constraint,
     }),
     sharePaths: values["share-path"],
-    analysisPaths: values["analysis-path"] ?? values["share-path"],
+    analysisPaths: values["analysis-path"],
     allowWriteProposal: values["allow-write-proposal"] ?? false,
   };
 }

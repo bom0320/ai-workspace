@@ -1,5 +1,10 @@
 import * as organizationWorkflow from "../../index.js";
 import { runOrganization } from "@/cli/commands/organization/index.js";
+import {
+  parseOrganizationOptions,
+  readOrganizationInput,
+} from "@/cli/commands/organization/organization-input.js";
+import { collectGoalSubmission } from "@/cli/prompts/goal/goal-submission.js";
 import * as directionPrompts from "@/cli/prompts/review/direction-review.js";
 import * as finalPrompts from "@/cli/prompts/review/final-review.js";
 import { createDevelopmentOrganizationGraph } from "../../index.js";
@@ -396,8 +401,8 @@ it("binds one Human Goal submission to atomic policy initialization and reuses c
   expect(recorded.systems).toHaveLength(1);
   expect(recorded.delegations).toHaveLength(1);
   expect(recorded.executionPolicies?.[0].policy).toMatchObject({
-    readPaths: ["a.ts"],
-    writePaths: [],
+    readScopes: [{ kind: "file", path: "a.ts" }],
+    writeScopes: [],
     shellCommands: [],
   });
   expect(recorded.executionDelegations).toBeUndefined();
@@ -418,6 +423,166 @@ it("binds one Human Goal submission to atomic policy initialization and reuses c
     )
   ).toMatchObject({ status: "configured" });
   expect(() => governance.initializeOrganization(submission)).toThrow();
+});
+
+it("submits a Goal without analysis files and lets Staffing choose exact files within approved directories", async () => {
+  mkdirSync(join(root, "src"));
+  writeFileSync(
+    join(root, "src/client.ts"),
+    "export const request = () => fetch('/data');\n"
+  );
+  writeFileSync(
+    join(root, "src/cache.ts"),
+    "export const cache = new Map();\n"
+  );
+  writeFileSync(join(root, "src/.env"), "TOKEN=fake-fixture\n");
+  symlinkSync("/tmp", join(root, "src/link"));
+  symlinkSync("/tmp", join(root, "outside"));
+  git("add", "-f", ".");
+  git(
+    "update-index",
+    "--add",
+    "--cacheinfo",
+    `160000,${git("rev-parse", "HEAD")},src/module`
+  );
+  git("commit", "-m", "Add analysis candidates and excluded entries");
+  mkdirSync(join(root, "src/module"));
+
+  const args = ["--repo", root, "--goal", "Explain repeated requests"];
+  const input = readOrganizationInput(parseOrganizationOptions(args));
+  const submission = { goal: input.goal, allowWriteProposal: false };
+  const withShare = readOrganizationInput(
+    parseOrganizationOptions([...args, "--share-path", "src/client.ts"])
+  );
+  expect(withShare.analysisPaths).toBeUndefined();
+  expect(() =>
+    governance.initializeOrganization({
+      ...submission,
+      allowWriteProposal: true,
+    })
+  ).toThrow(/explicit write policy/);
+
+  const submitted = await collectGoalSubmission(input);
+  expect(submitted?.sharePaths).toBeUndefined();
+  if (!submitted) throw new Error("Goal Submission failed.");
+  const repository = () =>
+    withGovernanceLedger(
+      (ledger) => ledger.repositories[governanceDigest(root)]
+    );
+  const scopes = [
+    { kind: "file", path: "a.ts" },
+    { kind: "directory", path: "src" },
+  ];
+  expect(repository().systems[0].configuration).toMatchObject({
+    contextAccessPolicy: { allowedScopes: scopes },
+  });
+  expect(repository().delegations[0]).toMatchObject({
+    delegatedContextScopes: scopes,
+  });
+  expect(repository().executionPolicies?.[0].policy).toMatchObject({
+    readScopes: scopes,
+    writeScopes: [],
+    shellCommands: [],
+  });
+
+  const agent = vi
+    .fn<CEOStaffingAgent>()
+    .mockImplementation(async (context) => {
+      expect(context.repository.fileTree).toEqual([
+        "a.ts",
+        "src/cache.ts",
+        "src/client.ts",
+      ]);
+      if (!context.inspectedFiles.length)
+        return {
+          type: "inspect",
+          paths: ["src/client.ts"],
+          reason: "Read the request code",
+        };
+      expect(context.inspectedFiles.map(({ path }) => path)).toEqual([
+        "src/client.ts",
+      ]);
+      return {
+        type: "propose",
+        draft: {
+          ...draft,
+          assignments: draft.assignments.map((assignment) => ({
+            ...assignment,
+            specialistId: "generalist",
+            contextPaths: ["src/client.ts"],
+          })),
+        },
+      };
+    });
+  const state = await createPhaseAGraph({
+    agent,
+    expectedStaffingPolicyDigest: submitted.expectedStaffingPolicyDigest,
+  }).invoke(
+    { goal: submitted.goal, repositoryPath: root },
+    {
+      interruptBefore: ["preflight-specialist-decisions"],
+    }
+  );
+  expect(state.approvalResult).toMatchObject({
+    status: "approved",
+    scope: { assignments: [{ contextPaths: ["src/client.ts"] }] },
+  });
+  expect(agent).toHaveBeenCalledTimes(2);
+
+  expect((await collectGoalSubmission(withShare))?.sharePaths).toEqual([
+    "src/client.ts",
+  ]);
+  expect(
+    await collectGoalSubmission({
+      ...input,
+      analysisPaths: ["a.ts", "src"],
+    })
+  ).not.toBeNull();
+  expect(() =>
+    governance.initializeOrganization({
+      ...submission,
+      paths: ["src/client.ts"],
+    })
+  ).toThrow(/Existing policy exceeds/);
+  for (const path of [
+    "src/.env",
+    "src/link",
+    "src/module",
+    "../outside.ts",
+    ".",
+  ]) {
+    expect(() =>
+      governance.initializeOrganization({ ...submission, paths: [path] })
+    ).toThrow();
+    expect(() =>
+      governance.initializeOrganization({ ...submission, sharePaths: [path] })
+    ).toThrow();
+  }
+
+  const pending = governance.initializeOrganization(submission);
+  if (pending.status !== "confirmation-required")
+    throw new Error("Missing confirmation.");
+  const stale = confirmHumanAction(pending.binding, "Submit Goal")!;
+  mkdirSync(join(root, "new-area"));
+  writeFileSync(join(root, "new-area/later.ts"), "export {};\n");
+  git("add", "new-area");
+  git("commit", "-m", "Add an unapproved top-level area");
+  expect(() => governance.initializeOrganization(submission, stale)).toThrow(
+    /repository state changed/
+  );
+  expect(await collectGoalSubmission(input)).not.toBeNull();
+  expect(repository().systems).toHaveLength(1);
+  expect(repository().delegations).toHaveLength(1);
+  expect(repository().executionPolicies).toHaveLength(1);
+  expect(repository().systems[0].configuration).toMatchObject({
+    contextAccessPolicy: { allowedScopes: scopes },
+  });
+  expect(() =>
+    governance.initializeOrganization({
+      ...submission,
+      sharePaths: ["new-area/later.ts"],
+    })
+  ).toThrow(/Review sharing/);
 });
 
 describe("Real Staffing and Governance composition", () => {

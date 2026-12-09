@@ -2,23 +2,32 @@
 
 ## Organization 실행
 
-`pnpm dev`는 대화형 Goal 입력을 시작한다. Repository와 목표, 제약, 분석할 추적 파일을 입력하고 실제 터미널의
-Goal Submission 화면에서 제출한다. 처음 실행하는 저장소는 이 제출로 초기 Governance를 준비한다. 유효한 기존 정책과
-위임은 제출 범위 안에 있을 때 재사용한다. 위임이 만료·철회되었거나 기존 범위가 더 넓으면 명시적인 운영자 조치가 필요하다.
+`pnpm dev`는 대화형 Goal 입력을 시작한다. Human은 Repository, Goal, 제약과 초기 읽기 상한을 확인한다.
+신규 저장소는 확인된 Commit에서 안전한 최상위 디렉터리와 루트 직속 추적 일반 파일을 상한으로 구성한다.
+CEO Staffing은 해당 범위 안에서 실제 분석 파일을 선택한다. 유효한 기존 정책과 위임은 그대로 재사용한다.
+명시한 제한이 기존 정책보다 좁거나 정책·위임이 만료·철회되었다면 Governance 관리에서 조치해야 한다.
 
 ```sh
-pnpm dev organization --repo /path/to/repository --goal "README의 설치 절차를 검토" --analysis-path README.md
+pnpm dev organization --repo /path/to/repository --goal "반복되는 데이터 요청의 원인 분석"
 ```
 
-`--analysis-path`, `--constraint`, `--share-path`는 반복할 수 있다. 공유 경로는 제출할 읽기 범위 안에 있어야 한다.
-기본 실행은 읽기 전용이다. `--allow-write-proposal`은 확인한 추적 파일에 대해 향후 수정 위임을 제안할 수 있는 상한이며,
-실제 권한은 Direction Approval 이후 발급된다. 개별 Phase API 호출자는 유효한 정책과 신뢰할 수 있는 Human 확인을 준비한다.
+`--analysis-path <file-or-directory>`로 초기 읽기 상한을 좁힐 수 있다. `--analysis-path`, `--constraint`,
+`--share-path <file>`는 반복할 수 있다. 공유 경로는 승인된 초기 읽기 상한에 포함되는 정확한 추적 파일이어야
+하며 실제 공유에는 기존 실행 정책과 위임 검증이 적용된다. `--share-path`를 생략하면 기본 공유 목록을 만들지
+않는다. 이 경우 파일 근거 공유가 제한되며 Result Review가 `undetermined`로 남을 수 있다. File Tree가 기본
+한도인 128개를 초과하면 기존 Discovery에서 중단한다.
+
+기본 실행은 읽기 전용이다. `--allow-write-proposal`은 기존 승인된 쓰기 정책 안에서 수정 위임 제안을
+허용한다. 쓰기 정책이 없는 저장소의 기존 간편 초기화는 정확한 추적 파일을 명시하고 수정 제안을 허용한
+경우에만 적용된다. 디렉터리 단위 쓰기 제안에는 사전 승인된 Execution System Policy가 필요하다. 실제
+실행 권한은 Direction Approval 이후 발급된다. 개별 Phase API 호출자는 유효한 정책과 신뢰할 수 있는 Human
+확인을 준비한다.
 
 ## 정상 실행의 판단 시점
 
 | 시점 | Human이 보는 내용 | 검증 경계 |
 | --- | --- | --- |
-| Goal Submission | 저장소, Goal, 제약, 분석·공유 파일, 수정 제안 가능 여부 | 현재 HEAD·정책·제출 입력을 Binding에 결합한다. 일회용 Receipt 검증 후 누락된 초기 설정을 기록한다. |
+| Goal Submission | 저장소, Goal, 제약, 초기 접근·공유 상한, 수정 제안 가능 여부 | 현재 HEAD·정책·제출 입력을 Binding에 결합한다. 일회용 Receipt 검증 후 누락된 초기 설정을 기록한다. |
 | Direction Approval | 해결 방향, 근거, Trade-off, 위험, 접근 범위, 실행 예산, 유효 기간 | 한 선택으로 Action과 Receipt를 결합한다. Governance가 현재 방향·정책·위임을 검증한다. |
 | Final Review | Executive Report 요약, 충족 여부, 통합·검증, 변경 파일, 위험과 한계 | 한 선택으로 수용·거부·보류를 기록한다. 전체 보고서·Evidence·Patch 열람은 선택적으로 제공한다. |
 

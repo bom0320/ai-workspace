@@ -28,13 +28,6 @@ export async function collectGoalSubmission(
         defaultValue: "",
       });
   if (isCancel(constraint)) return null;
-  const suppliedPaths =
-    defaults.analysisPaths ??
-    (await text({
-      message: "Tracked files approved for analysis (comma-separated)",
-      defaultValue: "README.md",
-    }));
-  if (isCancel(suppliedPaths)) return null;
   const mode =
     defaults.allowWriteProposal !== undefined
       ? defaults.allowWriteProposal
@@ -47,8 +40,7 @@ export async function collectGoalSubmission(
             { value: "read", label: "Read only" },
             {
               value: "write",
-              label:
-                "Allow a separately approved write proposal for these files",
+              label: "Allow a separately approved write proposal",
             },
           ],
         });
@@ -62,12 +54,7 @@ export async function collectGoalSubmission(
         defaults.goal?.constraints ??
         (constraint.trim() ? [constraint] : undefined),
     },
-    paths: Array.isArray(suppliedPaths)
-      ? suppliedPaths
-      : suppliedPaths
-          .split(",")
-          .map((path) => path.trim())
-          .filter(Boolean),
+    paths: defaults.analysisPaths,
     allowWriteProposal: mode === "write",
     sharePaths: defaults.sharePaths,
   };
@@ -77,13 +64,16 @@ export async function collectGoalSubmission(
     [
       "Goal Submission",
       `Repository: ${prepared.root}`,
+      `Commit: ${prepared.commit}`,
       `Goal: ${submission.goal.objective}`,
       `Constraints: ${submission.goal.constraints?.join(", ") || "none"}`,
-      `Initial read-only analysis: ${prepared.paths.join(", ")}`,
-      `Review sharing: ${(defaults.sharePaths ?? prepared.paths).join(", ") || "none"} (subject to policy)`,
+      `Staffing read access: ${prepared.readScopes.map(({ kind, path }) => (kind === "directory" ? `${path}/` : path)).join(", ")}`,
+      `Review sharing: ${submission.sharePaths?.join(", ") || "none"} (subject to policy)`,
       "Initial analysis does not authorize file changes or shell commands.",
+      `Execution policy read ceiling: ${prepared.executionBounds.readScopes.map(({ kind, path }) => (kind === "directory" ? `${path}/` : path)).join(", ") || "none"}`,
+      `Execution policy write ceiling: ${prepared.executionBounds.writeScopes.map(({ kind, path }) => (kind === "directory" ? `${path}/` : path)).join(", ") || "none"}`,
       submission.allowWriteProposal
-        ? `A separate Direction Approval can authorize changes to these files. ${codexWorktreeModeNotice}`
+        ? `A separate Direction Approval can authorize changes within the confirmed execution policy. ${codexWorktreeModeNotice}`
         : "Phase B is limited to read-only work.",
       prepared.reuse
         ? "Existing compatible policies will be reused."
@@ -103,6 +93,6 @@ export async function collectGoalSubmission(
     expectedStaffingPolicyDigest: result.policyDigest,
     repositoryPath: result.root,
     goal: { ...submission.goal, targetRepository: result.root },
-    sharePaths: defaults.sharePaths ?? result.paths,
+    sharePaths: result.sharePaths,
   };
 }

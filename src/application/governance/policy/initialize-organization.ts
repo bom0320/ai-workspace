@@ -1,5 +1,6 @@
 import { defaultOrganizationSpecialists } from "@/application/management/allocation/analysis-assignment/index.js";
 import { z } from "zod";
+import type { PathScope } from "@/contracts/repository/context-access-policy.js";
 import { goalSpecSchema } from "@/contracts/goal.js";
 import { staffingSystemPolicySchema } from "@/contracts/governance/staffing-system-policy.js";
 import {
@@ -9,6 +10,11 @@ import {
   listRepositoryFilesAtCommit,
 } from "@/infrastructure/git/index.js";
 import type { HumanConfirmation } from "@/infrastructure/terminal/index.js";
+import {
+  isContextPathAllowed,
+  isContextScopeContained,
+  isInspectablePath,
+} from "@/services/repository-inspection/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 import { consumeCurrentHumanConfirmation } from "../approval/shared/approval-input.js";
 import {
@@ -24,12 +30,13 @@ import {
   executionScopes,
   executionSystemPolicySchema,
   isExecutionScopeContained,
+  scopedExecutionBoundsSchema,
 } from "./execution/execution-system-policy.js";
 import { executionPolicyBinding } from "./execution/validate-execution-policy.js";
 
 const submissionSchema = z.strictObject({
   goal: goalSpecSchema,
-  paths: z.array(z.string().min(1)).min(1).max(16),
+  paths: z.array(z.string().min(1)).min(1).max(16).optional(),
   allowWriteProposal: z.boolean(),
   sharePaths: z.array(z.string().min(1)).optional(),
 });
@@ -42,11 +49,6 @@ export function initializeOrganization(
   try {
     const submission = submissionSchema.parse(input);
     const root = resolveGovernanceRepository(submission.goal.targetRepository);
-    const paths = [...new Set(submission.paths)].sort();
-    if (submission.sharePaths?.some((path) => !paths.includes(path)))
-      throw new Error(
-        "Review sharing must stay inside the submitted file scope."
-      );
     const commit = getRepositoryHead(root);
     assertGovernedGitConfiguration(
       root,
@@ -59,26 +61,34 @@ export function initializeOrganization(
       timeoutMs: 5000,
       ignoreReplaceObjects: true,
     });
+    const trackedFiles = new Set(
+      files
+        .filter(
+          ({ mode, path }) =>
+            (mode === "100644" || mode === "100755") && isInspectablePath(path)
+        )
+        .map(({ path }) => path)
+    );
+    const explicitScopes =
+      submission.paths &&
+      [...new Set(submission.paths)].sort().map((path): PathScope => {
+        if (trackedFiles.has(path)) return { kind: "file", path };
+        if ([...trackedFiles].some((file) => file.startsWith(`${path}/`)))
+          return { kind: "directory", path };
+        throw new Error(
+          "Select safe tracked files or directories at the current commit."
+        );
+      });
     if (
-      paths.some(
-        (path) =>
-          !files.some(
-            (file) =>
-              file.path === path && ["100644", "100755"].includes(file.mode)
-          )
+      explicitScopes?.some(
+        (scope) =>
+          !scopedExecutionBoundsSchema.shape.readScopes.element.safeParse(scope)
+            .success
       )
     )
-      throw new Error("Select tracked regular files at the current commit.");
-
-    const readScopes = paths.map((path) => ({ kind: "file" as const, path }));
-    const proposed = executionSystemPolicySchema.parse({
-      readPaths: paths,
-      writePaths: submission.allowWriteProposal ? paths : [],
-      ...(submission.allowWriteProposal && { workerMode: "codex-worktree" }),
-      shellCommands: submission.allowWriteProposal ? ["git diff --check"] : [],
-      budget: { maxExecutions: 8, maxTimeoutMs: 120000 },
-      maxDelegationDurationMs: 60 * 60_000,
-    });
+      throw new Error(
+        "Select safe tracked files or directories at the current commit."
+      );
 
     return withGovernanceLedger((ledger, save) => {
       const key = governanceDigest(root);
@@ -86,49 +96,115 @@ export function initializeOrganization(
       const system = previous?.systems.at(-1);
       const currentExecution = previous?.executionPolicies?.at(-1);
       const now = Date.now();
-      const staffing = system
-        ? requireCurrentSystemRecord(system, root, now)
-        : staffingSystemPolicySchema.parse({
-            repositoryRoot: root,
-            phase: "phase-a",
-            availableSpecialists: defaultOrganizationSpecialists,
-            contextAccessPolicy: { allowedScopes: readScopes },
-            limits: {
-              maxFilesPerRequest: 16,
-              maxTotalFiles: 16,
-              maxFileBytes: 65536,
-              maxContextBytes: 262144,
-              maxFileTreeEntries: 128,
-            },
-            maxAgentInvocations: 2,
-            analysis: {
-              maxTotalAnalysisInvocations: 3,
-              maxRefinementRounds: 1,
-            },
-          });
+      const existingStaffing =
+        system && requireCurrentSystemRecord(system, root, now);
+      const initialScopes =
+        explicitScopes ??
+        existingStaffing?.contextAccessPolicy.allowedScopes ??
+        [
+          ...new Map(
+            [...trackedFiles].sort().map((file) => {
+              const [path, ...descendants] = file.split("/");
+              const scope: PathScope = {
+                kind: descendants.length ? "directory" : "file",
+                path,
+              };
+              return [path, scope] as const;
+            })
+          ).values(),
+        ].filter(
+          (scope) =>
+            scopedExecutionBoundsSchema.shape.readScopes.element.safeParse(
+              scope
+            ).success
+        );
+      if (!initialScopes.length)
+        throw new Error("Organization requires a nonempty initial read scope.");
+
+      const staffing =
+        existingStaffing ??
+        staffingSystemPolicySchema.parse({
+          repositoryRoot: root,
+          phase: "phase-a",
+          availableSpecialists: defaultOrganizationSpecialists,
+          contextAccessPolicy: { allowedScopes: initialScopes },
+          limits: {
+            maxFilesPerRequest: 16,
+            maxTotalFiles: 16,
+            maxFileBytes: 65536,
+            maxContextBytes: 262144,
+            maxFileTreeEntries: 128,
+          },
+          maxAgentInvocations: 2,
+          analysis: {
+            maxTotalAnalysisInvocations: 3,
+            maxRefinementRounds: 1,
+          },
+        });
       const active = previous && readCurrentStaffingDelegation(previous, now);
       if (currentExecution && !currentExecution.policy)
         throw new Error(
           "Execution policy was revoked. Use Governance administration to replace it."
         );
-      const permittedPaths = (scopes: { kind: string; path: string }[]) =>
-        scopes.every(
-          ({ kind, path }) => kind === "file" && paths.includes(path)
+
+      // The existing write opt-in can bootstrap exact files explicitly chosen
+      // for this submission. Directory write authority needs its own policy.
+      const writePaths =
+        explicitScopes?.filter(({ kind }) => kind === "file") ?? [];
+      if (
+        !currentExecution &&
+        submission.allowWriteProposal &&
+        (!writePaths.length || writePaths.length !== explicitScopes?.length)
+      )
+        throw new Error(
+          "Configure an explicit write policy before requesting a write proposal without an exact file scope."
+        );
+
+      const executionPolicy =
+        currentExecution?.policy ??
+        executionSystemPolicySchema.parse({
+          readScopes: initialScopes,
+          writeScopes: submission.allowWriteProposal ? writePaths : [],
+          ...(submission.allowWriteProposal && {
+            workerMode: "codex-worktree",
+          }),
+          shellCommands: submission.allowWriteProposal
+            ? ["git diff --check"]
+            : [],
+          budget: { maxExecutions: 8, maxTimeoutMs: 120000 },
+          maxDelegationDurationMs: 60 * 60_000,
+        });
+      const executionBounds = executionScopes(executionPolicy);
+      const permittedScopes = (scopes: PathScope[]) =>
+        scopes.every((scope) =>
+          isContextScopeContained(scope, { allowedScopes: initialScopes })
         );
       if (
-        !permittedPaths(staffing.contextAccessPolicy.allowedScopes) ||
-        (active && !permittedPaths(active.delegatedContextScopes)) ||
-        (currentExecution?.policy &&
-          (!isExecutionScopeContained(
-            executionScopes(currentExecution.policy),
-            executionScopes(proposed)
-          ) ||
-            (!submission.allowWriteProposal &&
-              (currentExecution.policy.workerMode ||
-                currentExecution.policy.shellCommands.length))))
+        (explicitScopes &&
+          (!permittedScopes(staffing.contextAccessPolicy.allowedScopes) ||
+            (active && !permittedScopes(active.delegatedContextScopes)) ||
+            !isExecutionScopeContained(executionBounds, {
+              readScopes: explicitScopes,
+              writeScopes: explicitScopes,
+            }))) ||
+        (!submission.allowWriteProposal &&
+          (executionBounds.writeScopes.length ||
+            executionPolicy.workerMode ||
+            executionPolicy.shellCommands.length))
       )
         throw new Error(
           "Existing policy exceeds this submission. Review or narrow it in Governance administration."
+        );
+      const sharePaths = submission.sharePaths;
+      if (
+        sharePaths?.some(
+          (path) =>
+            !trackedFiles.has(path) ||
+            !isContextPathAllowed(path, { allowedScopes: initialScopes })
+        )
+      )
+        throw new Error(
+          "Review sharing must stay inside the submitted file scope."
         );
 
       const binding = governanceDigest({
@@ -136,9 +212,9 @@ export function initializeOrganization(
         root,
         commit,
         submission,
-        paths,
+        initialScopes,
         staffing,
-        proposed,
+        executionPolicy,
         system,
         delegation: previous?.delegations.at(-1),
         currentExecution,
@@ -148,7 +224,9 @@ export function initializeOrganization(
           status: "confirmation-required",
           binding,
           root,
-          paths,
+          commit,
+          readScopes: staffing.contextAccessPolicy.allowedScopes,
+          executionBounds,
           reuse: !!(system && active && currentExecution),
         } as const;
 
@@ -171,7 +249,7 @@ export function initializeOrganization(
       });
       const analysis = active ?? {
         allowedSpecialistIds: staffing.availableSpecialists.map(({ id }) => id),
-        delegatedContextScopes: readScopes,
+        delegatedContextScopes: staffing.contextAccessPolicy.allowedScopes,
         maxAgentInvocations: Math.min(2, staffing.maxAgentInvocations),
         expiresAt: new Date(now + 24 * 60 * 60_000).toISOString(),
       };
@@ -191,8 +269,8 @@ export function initializeOrganization(
         (entry.executionPolicies ??= []).push({
           version: 1,
           repositoryRoot: root,
-          policy: proposed,
-          binding: executionPolicyBinding(root, 1, proposed),
+          policy: executionPolicy,
+          binding: executionPolicyBinding(root, 1, executionPolicy),
           approval: evidence("execution-policy"),
           configuredAt: new Date().toISOString(),
         });
@@ -215,7 +293,7 @@ export function initializeOrganization(
             }),
         },
       });
-      return { status: "ready", root, paths, policyDigest } as const;
+      return { status: "ready", root, sharePaths, policyDigest } as const;
     });
   } finally {
     if (receipt && !consumed) consumeCurrentHumanConfirmation(receipt, "");

@@ -7,6 +7,36 @@ import {
   type StaffingSystemPolicy,
 } from "@/contracts/governance/staffing-system-policy.js";
 
+import { organizationStaffingPolicy } from "../../organization/staffing-policy.js";
+
+export function enforceOrganizationStaffingRules(
+  policy: StaffingSystemPolicy
+): StaffingSystemPolicy {
+  const { rules } = organizationStaffingPolicy;
+  for (const name of Object.keys(
+    rules.limits
+  ) as (keyof typeof rules.limits)[]) {
+    if (policy.limits[name] > rules.limits[name])
+      throw new Error(
+        `Staffing Policy ${name} exceeds the Organization limit of ${rules.limits[name]}.`
+      );
+  }
+  const values = {
+    maxAgentInvocations: policy.maxAgentInvocations,
+    maxTotalAnalysisInvocations:
+      policy.analysis?.maxTotalAnalysisInvocations ??
+      policy.maxAgentInvocations,
+    maxRefinementRounds: policy.analysis?.maxRefinementRounds ?? 0,
+  };
+  for (const name of Object.keys(values) as (keyof typeof values)[]) {
+    if (values[name] > rules[name])
+      throw new Error(
+        `Staffing Policy ${name} exceeds the Organization limit of ${rules[name]}.`
+      );
+  }
+  return policy;
+}
+
 export function validateSystemConfiguration(
   input: unknown
 ): StaffingSystemPolicy {
@@ -15,7 +45,7 @@ export function validateSystemConfiguration(
     configuration.repositoryRoot
   );
   validateContextAccessPolicy(configuration.contextAccessPolicy);
-  return configuration;
+  return enforceOrganizationStaffingRules(configuration);
 }
 
 // Shared current-record checks for policy queries and Proposal/Scope validation.
@@ -30,5 +60,7 @@ export function requireCurrentSystemRecord(
     Date.parse(system.approval.confirmedAt) > now
   )
     throw new Error("Invalid System Policy approval or Repository binding.");
-  return requireCurrentSystemPolicy(system.configuration);
+  return enforceOrganizationStaffingRules(
+    requireCurrentSystemPolicy(system.configuration)
+  );
 }

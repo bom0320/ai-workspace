@@ -1,10 +1,8 @@
 import type { PathScope } from "@/contracts/repository/context-access-policy.js";
 import { isContextScopeContained } from "@/services/repository-inspection/index.js";
-import { executionDefaults } from "../../organization/execution-defaults.js";
-import {
-  executionSystemPolicySchema,
-  scopedExecutionBoundsSchema,
-} from "./repository-execution-policy.js";
+import { organizationExecutionPolicy } from "../../organization/execution-policy.js";
+import { validateExecutionPolicyConfiguration } from "./validate-execution-policy.js";
+import { scopedExecutionBoundsSchema } from "./repository-execution-policy.js";
 
 export function buildRepositoryExecutionPolicy(
   readScopes: PathScope[],
@@ -21,8 +19,8 @@ export function buildRepositoryExecutionPolicy(
           .success
     );
   const { budget, maxDelegationDurationMs, workerMode, verificationCommand } =
-    executionDefaults;
-  return executionSystemPolicySchema.parse({
+    organizationExecutionPolicy.defaults;
+  return validateExecutionPolicyConfiguration({
     readScopes,
     writeScopes,
     ...(writeScopes.length && { workerMode }),

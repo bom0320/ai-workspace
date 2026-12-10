@@ -3,15 +3,13 @@ import {
   resolveGovernanceRepository,
   withGovernanceLedger,
 } from "../../../records/ledger/governance-transaction.js";
+import { validateContextAccessPolicy } from "@/services/repository-inspection/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 
 import type { StaffingAssignmentConstraints } from "@/application/management/allocation/analysis-assignment/index.js";
 import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
 import { readCurrentStaffingDelegation } from "../../../approval/staffing/delegation/validate-delegation-configuration.js";
-import {
-  validateSystemConfiguration,
-  requireCurrentSystemRecord,
-} from "./validate-staffing-policy.js";
+import { requireCurrentSystemRecord } from "./validate-staffing-policy.js";
 
 // Return a detached configuration under a short authenticated read transaction.
 // The caller must not keep the ledger locked while an Agent or Human responds.
@@ -33,9 +31,10 @@ export function getStaffingSystemPolicy(
           reason:
             "Autonomous analysis requires a current Human Delegation matching the System Policy.",
         };
+      validateContextAccessPolicy(configuration.contextAccessPolicy);
       return {
         status: "ready",
-        configuration: validateSystemConfiguration(configuration),
+        configuration,
         version: system.version,
         ...(assignmentConstraints && { assignmentConstraints }),
       };
@@ -44,7 +43,7 @@ export function getStaffingSystemPolicy(
     return {
       status: "denied",
       reason:
-        "System Policy unavailable: configure a current Human-approved policy for this Repository and check trusted records. Legacy policies require explicit Human reapproval.",
+        "System Policy unavailable: check trusted records and configure a Human-approved policy within Organization limits. Legacy policies require explicit Human reapproval.",
     };
   }
 }

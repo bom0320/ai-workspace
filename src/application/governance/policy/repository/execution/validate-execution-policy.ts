@@ -1,6 +1,33 @@
 import { governanceDigest } from "@/services/governance-records/index.js";
 import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
-import type { ExecutionSystemPolicy } from "./repository-execution-policy.js";
+import { organizationExecutionPolicy } from "../../organization/execution-policy.js";
+import {
+  executionSystemPolicySchema,
+  type ExecutionSystemPolicy,
+} from "./repository-execution-policy.js";
+
+export function executionPolicyRuleViolation(
+  policy: ExecutionSystemPolicy
+): string | undefined {
+  const { rules } = organizationExecutionPolicy;
+  const values = {
+    ...policy.budget,
+    maxDelegationDurationMs: policy.maxDelegationDurationMs,
+  };
+  for (const name of Object.keys(rules) as (keyof typeof rules)[]) {
+    if (values[name] > rules[name])
+      return `Execution Policy ${name} exceeds the Organization limit of ${rules[name]}.`;
+  }
+}
+
+export function validateExecutionPolicyConfiguration(
+  input: unknown
+): ExecutionSystemPolicy {
+  const policy = executionSystemPolicySchema.parse(input);
+  const violation = executionPolicyRuleViolation(policy);
+  if (violation) throw new Error(violation);
+  return policy;
+}
 
 export function executionPolicyBinding(
   repositoryRoot: string,

@@ -10,7 +10,10 @@ import {
   executionSystemPolicySchema,
   type ExecutionSystemPolicy,
 } from "./repository-execution-policy.js";
-import { executionPolicyBinding } from "./validate-execution-policy.js";
+import {
+  executionPolicyBinding,
+  executionPolicyRuleViolation,
+} from "./validate-execution-policy.js";
 
 type ConfigurationResult =
   | {
@@ -22,7 +25,7 @@ type ConfigurationResult =
       version: number;
     }
   | { status: "configured"; version: number }
-  | { status: "denied" };
+  | { status: "denied"; reason?: string };
 
 export function configureExecutionSystemPolicy(
   repositoryPath: string,
@@ -33,6 +36,8 @@ export function configureExecutionSystemPolicy(
   try {
     const repositoryRoot = resolveGovernanceRepository(repositoryPath);
     const policy = executionSystemPolicySchema.nullable().parse(input);
+    const violation = policy && executionPolicyRuleViolation(policy);
+    if (violation) return { status: "denied", reason: violation };
     return withGovernanceLedger((ledger, save): ConfigurationResult => {
       const key = governanceDigest(repositoryRoot);
       const entry = ledger.repositories[key] ?? {

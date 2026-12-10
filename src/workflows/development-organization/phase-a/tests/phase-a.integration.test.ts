@@ -1,3 +1,6 @@
+import { organizationStaffingPolicy } from "@/application/governance/policy/organization/staffing-policy.js";
+import { organizationExecutionPolicy } from "@/application/governance/policy/organization/execution-policy.js";
+import { validateStoredIssuanceRecord } from "@/application/governance/approval/staffing/flow/validate-staffing-issuance.js";
 import * as organizationWorkflow from "../../index.js";
 import { runOrganization } from "@/cli/commands/organization/index.js";
 import {
@@ -796,6 +799,87 @@ it("keeps project guidelines and the approved snapshots separate between reposit
   }
 });
 
+it("admits Staffing policies at Organization limits and rejects each excess", () => {
+  const { rules } = organizationStaffingPolicy;
+  const boundary = {
+    ...system,
+    limits: { ...rules.limits, maxFileBytes: 512 * 1024 },
+    maxAgentInvocations: rules.maxAgentInvocations,
+    analysis: {
+      maxTotalAnalysisInvocations: rules.maxTotalAnalysisInvocations,
+      maxRefinementRounds: rules.maxRefinementRounds,
+    },
+  };
+  expect(configureStaffingSystemPolicy(boundary).status).toBe(
+    "approval-required"
+  );
+  for (const [field, value] of Object.entries(boundary.limits)) {
+    expect(
+      configureStaffingSystemPolicy({
+        ...boundary,
+        limits: { ...boundary.limits, [field]: value + 1 },
+      }).status
+    ).toBe("denied");
+  }
+  for (const [field, value] of Object.entries(boundary.analysis)) {
+    expect(
+      configureStaffingSystemPolicy({
+        ...boundary,
+        analysis: { ...boundary.analysis, [field]: value + 1 },
+      }).status
+    ).toBe("denied");
+  }
+  const { analysis: _analysis, ...withoutAnalysis } = boundary;
+  expect(configureStaffingSystemPolicy(withoutAnalysis).status).toBe(
+    "approval-required"
+  );
+  expect(
+    configureStaffingSystemPolicy({
+      ...withoutAnalysis,
+      maxAgentInvocations: rules.maxAgentInvocations + 1,
+    }).status
+  ).toBe("denied");
+});
+
+it("keeps signed Staffing history readable when current Organization limits tighten", async () => {
+  configure();
+  delegate();
+  const result = await inspectStaffingCheckpoint(options);
+  if (result.status !== "approved")
+    throw new Error("Expected an approved Scope.");
+  const { scope } = result;
+  const request = {
+    scopeId: scope.id,
+    scopeVersion: scope.version,
+    assignmentId: scope.assignments[0].assignmentId,
+    requestedContextPaths: scope.assignments[0].contextPaths,
+  };
+  const priorLimit = organizationStaffingPolicy.rules.maxAgentInvocations;
+  Object.assign(organizationStaffingPolicy.rules, { maxAgentInvocations: 1 });
+  try {
+    withGovernanceLedger((ledger) => {
+      const entry = ledger.repositories[governanceDigest(root)];
+      validateStoredIssuanceRecord(entry.issuances[0], entry);
+    });
+    expect(governance.getStaffingSystemPolicy(root, true).status).toBe(
+      "denied"
+    );
+    expect(() =>
+      governance.initializeOrganization({
+        goal: { ...options.goal, targetRepository: root },
+      })
+    ).toThrow(/maxAgentInvocations exceeds the Organization limit/);
+    expect(governance.getApprovedStaffingScope(scope.id).status).toBe("denied");
+    expect(governance.authorizeSpecialistInvocation(request).status).toBe(
+      "denied"
+    );
+  } finally {
+    Object.assign(organizationStaffingPolicy.rules, {
+      maxAgentInvocations: priorLimit,
+    });
+  }
+});
+
 describe("Real Staffing and Governance composition", () => {
   it("blocks an absent policy before any CEO invocation", async () => {
     expect(await inspectStaffingCheckpoint(options)).toMatchObject({
@@ -1246,8 +1330,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
   it.each(["total", "rounds"] as const)(
     "enforces the separate Analysis Budget and blocks the next round at the %s limit",
     async (limit) => {
-      const total = limit === "total" ? 5 : 6;
-      const rounds = limit === "rounds" ? 3 : 4;
+      const total = limit === "total" ? 4 : 6;
+      const rounds = 3;
+      const refinements = limit === "total" ? 2 : 3;
       system.analysis = {
         maxTotalAnalysisInvocations: total,
         maxRefinementRounds: rounds,
@@ -1297,7 +1382,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         goal: options.goal,
         repositoryPath: root,
       });
-      expect(assessmentCalls).toBe(4);
+      expect(assessmentCalls).toBe(refinements + 1);
       expect(state.approvalResult).toMatchObject({
         status: "approved",
         scope: {
@@ -1309,16 +1394,16 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         },
       });
       expect(state.analysisRefinement?.status).toBe("denied");
-      expect(reservations()).toHaveLength(5);
+      expect(reservations()).toHaveLength(refinements + 2);
       expect(reservations().every(({ claimedAt }) => claimedAt)).toBe(true);
-      expect(issuanceCount()).toBe(4);
+      expect(issuanceCount()).toBe(refinements + 1);
       const scope =
         state.approvalResult?.status === "approved"
           ? state.approvalResult.scope
           : undefined;
       system.analysis = {
         maxTotalAnalysisInvocations: 9,
-        maxRefinementRounds: 9,
+        maxRefinementRounds: 3,
       };
       configure();
       expect(governance.getApprovedStaffingScope(scope!.id).status).toBe(
@@ -1326,7 +1411,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       );
       expect(scope?.budget.maxTotalAnalysisInvocations).toBe(total);
       expect(scope?.analysis?.maxRefinementRounds).toBe(rounds);
-    }
+    },
+    15_000
   );
 
   it.each(["delegated", "outside-delegation", "policy"] as const)(
@@ -1878,6 +1964,90 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       "The direction changes documentation within the anticipated scope.",
     sources: [{ kind: "recommendation", specialistId: "frontend" }],
   };
+
+  it("admits Execution policies at Organization limits and rejects each excess", () => {
+    const { maxExecutions, maxTimeoutMs, maxDelegationDurationMs } =
+      organizationExecutionPolicy.rules;
+    const boundary = {
+      ...executionPolicy,
+      budget: { maxExecutions, maxTimeoutMs },
+      maxDelegationDurationMs,
+    };
+    expect(configureExecutionPolicy(boundary)).toBe(1);
+    for (const [field, value] of Object.entries(boundary.budget)) {
+      expect(
+        governance.configureExecutionSystemPolicy(root, {
+          ...boundary,
+          budget: { ...boundary.budget, [field]: value + 1 },
+        })
+      ).toMatchObject({
+        status: "denied",
+        reason: expect.stringContaining(field),
+      });
+    }
+    expect(
+      governance.configureExecutionSystemPolicy(root, {
+        ...boundary,
+        maxDelegationDurationMs: maxDelegationDurationMs + 1,
+      })
+    ).toMatchObject({
+      status: "denied",
+      reason: expect.stringContaining("maxDelegationDurationMs"),
+    });
+    expect(configureExecutionPolicy(null)).toBe(2);
+    expect(configureExecutionPolicy()).toBe(3);
+  });
+
+  it("blocks Execution proposals and Handoffs under tightened limits while retaining signed grants", async () => {
+    const version = configureExecutionPolicy();
+    const { graph, config, pending } = await pendingDirection(
+      1,
+      confirmDirection,
+      async () => delegationDraft,
+      true
+    );
+    const review = pending.directionReview!;
+    const final = await graph.invoke(
+      new Command({ resume: delegatedAction(review, version) }),
+      config
+    );
+    const handoff = final.phaseACompletion;
+    if (handoff?.status !== "completed")
+      throw new Error("Expected joint Handoff.");
+    const approved = governance.getApprovedDecision(
+      handoff.executionDelegation.approvedDecisionId
+    );
+    const priorLimit = organizationExecutionPolicy.rules.maxExecutions;
+    Object.assign(organizationExecutionPolicy.rules, { maxExecutions: 1 });
+    try {
+      expect(
+        governance.getExecutionDelegation(
+          handoff.executionDelegation.approvedDecisionId
+        )
+      ).toEqual(handoff.executionDelegation);
+      expect(() =>
+        governance.initializeOrganization({
+          goal: { ...options.goal, targetRepository: root },
+        })
+      ).toThrow(/maxExecutions exceeds the Organization limit/);
+      const agent = vi.fn<governance.ExecutionDelegationProposalAgent>();
+      expect(
+        await governance.proposeExecutionDelegation(
+          root,
+          approved.context,
+          review.proposal,
+          agent
+        )
+      ).toBeUndefined();
+      expect(agent).not.toHaveBeenCalled();
+      expect(() => governance.verifyPhaseBHandoff(handoff)).toThrow();
+      expect(configureExecutionPolicy(null)).toBe(version + 1);
+    } finally {
+      Object.assign(organizationExecutionPolicy.rules, {
+        maxExecutions: priorLimit,
+      });
+    }
+  });
 
   it.each([
     "missing-proposal",

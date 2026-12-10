@@ -2,7 +2,7 @@ import {
   resolveGovernanceRepository,
   withGovernanceLedger,
 } from "../../../records/ledger/governance-transaction.js";
-import { requireCurrentSystemPolicy } from "../../../policy/repository/staffing/repository-staffing-policy.js";
+import { requireCurrentSystemRecord } from "../../../policy/repository/staffing/validate-staffing-policy.js";
 import { randomUUID } from "node:crypto";
 import type { HumanConfirmation } from "@/infrastructure/terminal/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
@@ -34,7 +34,7 @@ export function configureHumanDelegation(
       if (policy)
         validateDelegationConfiguration(
           policy,
-          requireCurrentSystemPolicy(system.configuration)
+          requireCurrentSystemRecord(system, root)
         );
       const version = (previous?.version ?? 0) + 1;
       const binding = governanceDigest({

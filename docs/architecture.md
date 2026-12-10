@@ -1032,11 +1032,32 @@ Lock 충돌 시 대기/자동 재시도는 없으며 fail closed한다. 저장 �
 | `policy/initialization/` | 승인 기록 검증, 누락 정책 준비, Snapshot·Receipt Binding 및 원자적 저장 조정 |
 | `approval/staffing/delegation/` | 유효한 Staffing Policy 안에서 초기 Human Delegation 구성 및 기존 승인·검증 |
 
-Organization 기본값은 누락된 Repository Policy를 구성할 때 적용한다. 운영 수치·위임 기간과
-Management의 기본 Specialist 등록 정보는 기존 값을 사용한다. 초기화는 인증된 Ledger에서 현재 정책과
-위임을 읽고 만료·철회·Legacy·Binding 오류를 차단한다. 유효한 기존 기록은 재사용하며 누락된 기록만
-준비한다. 현재 CLI는 재사용 시에도 Goal Confirmation을 거친다. 초기화는 단일 Receipt와 Ledger
-트랜잭션을 유지하며, 각각 독립적인 승인을 수행하는 Governance 관리 명령은 별도로 동작한다.
+Organization Policy는 현재 작업에 항상 적용하는 `rules`와 누락된 Repository Policy를 구성하는
+`defaults`를 구분한다. 기존 Repository Policy를 재사용할 때도 현재 상한을 검사한다. Governance 관리의
+등록·변경과 기존 Staffing 승인·Reservation·Claim, Execution Delegation 제안·발급 및 Phase B
+Handoff·Assignment 권한 사용은 동일한 Repository Policy 검증을 사용한다.
+
+| 운영 항목 | 강제 상한 | 기본값 |
+| --- | ---: | ---: |
+| 요청당·누적 검사 파일 수 | 64 · 128 | 16 · 16 |
+| 파일당 바이트 | 512 KiB (기존 Schema) | 64 KiB |
+| 전체 Context | 1 MiB | 256 KiB |
+| File Tree 항목 | 4,096 | 128 |
+| 초기·전체 분석 호출 | 10 · 20 | 2 · 3 |
+| Refinement 라운드 | 3 | 1 |
+| 실행 횟수 | 32 | 8 |
+| 실행 시간 | 600,000 ms | 120,000 ms |
+| 실행 위임 기간 | 4시간 | 1시간 |
+
+Staffing의 선택적 `analysis`가 생략된 경우에도 현재 초기 호출 한도가 적용되며 기존 fallback과
+Refinement 비활성 의미를 유지한다. Worker와 검증 명령은 기존 Schema가 제한한다. 이 상한은
+Repository Policy별로 적용한다.
+
+승인된 과거 기록은 당시 정책과 Binding으로 검증한다. 이후 Organization 상한이 낮아지면 현재 정책의
+사용이 차단되지만 과거 Ledger는 조회할 수 있고 원본 정책과 승인 이력은 보존된다. 운영자는 기존
+Governance 관리 기능에서 해당 정책을 철회하거나 적합한 새 버전을 승인할 수 있다. 초기화는
+유효한 기존 기록을 재사용하고 누락된 기록만 준비한다. CLI는 재사용 시에도 Goal Confirmation을 유지하며
+단일 Receipt와 Ledger 트랜잭션을 사용한다.
 
 폴더명은 정책의 소유 범위를 나타낸다. 기존 계약 이름, Ledger의 직렬화 필드, Policy Version과 승인
 Digest·Binding 의미는 기존 형식을 따른다. 실행 정책의 범위는 제안 상한이며, 실제 실행 권한은 기존

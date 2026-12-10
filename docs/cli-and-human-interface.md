@@ -54,8 +54,10 @@ pnpm dev governance setup-execution /path/to/repository /path/to/execution-polic
 pnpm dev governance revoke /path/to/repository
 ```
 
-공통 Organization 기본값은 정책 초기화에서 누락된 Repository Policy에만 적용된다. 현재 유효한 정책과
-위임을 재사용할 때도 Goal Confirmation을 수행한다. Repository의 `AGENTS.md`와 `package.json`은 기존
+공통 Organization 기본값은 누락된 Repository Policy에 적용한다. 정책 등록과 기존 정책의 현재 사용은
+Organization 상한을 준수해야 한다. 상한에 맞지 않는 기존 정책은 원래 기록을 유지하며 현재 사용이
+차단된다. 필요한 변경은 기존 Governance 명령을 통해 승인한다. 유효한 정책과 위임을 재사용할 때도
+Goal Confirmation을 수행한다. Repository의 `AGENTS.md`와 `package.json`은 기존
 Discovery가 승인된 범위에서 읽는 개발 Context다. 해당 파일은 권한 설정을 구성하는 입력에 포함되지 않는다.
 
 기존 기록은 Ledger에 유지된다. Staffing Proposal의 등록은 Phase A 자동 승인 경계를 통해 진행한다.

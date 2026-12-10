@@ -1,3 +1,4 @@
+import { executionPolicyRuleViolation } from "../../../policy/repository/execution/validate-execution-policy.js";
 import {
   validateAnalysisReferences,
   type SynthesisContext,
@@ -71,7 +72,12 @@ export async function proposeExecutionDelegation(
     const record = withGovernanceLedger((ledger) =>
       ledger.repositories[key]?.executionPolicies?.at(-1)
     );
-    if (!record?.policy || record.repositoryRoot !== root) return;
+    if (
+      !record?.policy ||
+      record.repositoryRoot !== root ||
+      executionPolicyRuleViolation(record.policy)
+    )
+      return;
     const { budget, maxDelegationDurationMs } = record.policy;
     const policy = {
       ...executionScopes(record.policy),

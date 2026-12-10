@@ -1,5 +1,6 @@
 import { readCurrentStaffingDelegation } from "../../approval/staffing/delegation/validate-delegation-configuration.js";
 import type { RepositoryGovernance } from "../../records/ledger/ledger.js";
+import { executionPolicyRuleViolation } from "../repository/execution/validate-execution-policy.js";
 import { requireCurrentSystemRecord } from "../repository/staffing/validate-staffing-policy.js";
 
 // Read authenticated records inside the caller's transaction. Invalid records
@@ -17,5 +18,9 @@ export function resolveExistingPolicies(
     throw new Error(
       "Execution policy was revoked. Use Governance administration to replace it."
     );
+  const violation =
+    currentExecution?.policy &&
+    executionPolicyRuleViolation(currentExecution.policy);
+  if (violation) throw new Error(violation);
   return { system, staffing, active, currentExecution };
 }

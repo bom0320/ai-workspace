@@ -37,7 +37,6 @@ import { executionPolicyBinding } from "./execution/validate-execution-policy.js
 const submissionSchema = z.strictObject({
   goal: goalSpecSchema,
   paths: z.array(z.string().min(1)).min(1).max(16).optional(),
-  allowWriteProposal: z.boolean(),
   sharePaths: z.array(z.string().min(1)).optional(),
 });
 
@@ -50,11 +49,7 @@ export function initializeOrganization(
     const submission = submissionSchema.parse(input);
     const root = resolveGovernanceRepository(submission.goal.targetRepository);
     const commit = getRepositoryHead(root);
-    assertGovernedGitConfiguration(
-      root,
-      5000,
-      submission.allowWriteProposal ? "worktree" : "read-only"
-    );
+    assertGovernedGitConfiguration(root, 5000, "read-only");
     if (!isRepositoryClean(root))
       throw new Error("Organization requires a clean repository.");
     const files = listRepositoryFilesAtCommit(root, commit, {
@@ -147,30 +142,29 @@ export function initializeOrganization(
           "Execution policy was revoked. Use Governance administration to replace it."
         );
 
-      // The existing write opt-in can bootstrap exact files explicitly chosen
-      // for this submission. Directory write authority needs its own policy.
-      const writePaths =
-        explicitScopes?.filter(({ kind }) => kind === "file") ?? [];
-      if (
-        !currentExecution &&
-        submission.allowWriteProposal &&
-        (!writePaths.length || writePaths.length !== explicitScopes?.length)
-      )
-        throw new Error(
-          "Configure an explicit write policy before requesting a write proposal without an exact file scope."
-        );
-
+      // Write proposals are limited to exact, validated tracked files in
+      // the confirmed Snapshot, even when the read ceiling uses directories.
+      const writeScopes = currentExecution
+        ? []
+        : [...trackedFiles]
+            .sort()
+            .map((path) => ({ kind: "file" as const, path }))
+            .filter(
+              (scope) =>
+                isContextScopeContained(scope, {
+                  allowedScopes: initialScopes,
+                }) &&
+                scopedExecutionBoundsSchema.shape.writeScopes.element.safeParse(
+                  scope
+                ).success
+            );
       const executionPolicy =
         currentExecution?.policy ??
         executionSystemPolicySchema.parse({
           readScopes: initialScopes,
-          writeScopes: submission.allowWriteProposal ? writePaths : [],
-          ...(submission.allowWriteProposal && {
-            workerMode: "codex-worktree",
-          }),
-          shellCommands: submission.allowWriteProposal
-            ? ["git diff --check"]
-            : [],
+          writeScopes,
+          ...(writeScopes.length && { workerMode: "codex-worktree" }),
+          shellCommands: writeScopes.length ? ["git diff --check"] : [],
           budget: { maxExecutions: 8, maxTimeoutMs: 120000 },
           maxDelegationDurationMs: 60 * 60_000,
         });
@@ -180,21 +174,24 @@ export function initializeOrganization(
           isContextScopeContained(scope, { allowedScopes: initialScopes })
         );
       if (
-        (explicitScopes &&
-          (!permittedScopes(staffing.contextAccessPolicy.allowedScopes) ||
-            (active && !permittedScopes(active.delegatedContextScopes)) ||
-            !isExecutionScopeContained(executionBounds, {
-              readScopes: explicitScopes,
-              writeScopes: explicitScopes,
-            }))) ||
-        (!submission.allowWriteProposal &&
-          (executionBounds.writeScopes.length ||
-            executionPolicy.workerMode ||
-            executionPolicy.shellCommands.length))
+        explicitScopes &&
+        (!permittedScopes(staffing.contextAccessPolicy.allowedScopes) ||
+          (active && !permittedScopes(active.delegatedContextScopes)) ||
+          !isExecutionScopeContained(executionBounds, {
+            readScopes: explicitScopes,
+            writeScopes: explicitScopes,
+          }))
       )
         throw new Error(
           "Existing policy exceeds this submission. Review or narrow it in Governance administration."
         );
+      if (
+        executionBounds.writeScopes.length ||
+        executionPolicy.workerMode ||
+        executionPolicy.shellCommands.length
+      )
+        assertGovernedGitConfiguration(root, 5000, "worktree");
+
       const sharePaths = submission.sharePaths;
       if (
         sharePaths?.some(
@@ -227,6 +224,7 @@ export function initializeOrganization(
           commit,
           readScopes: staffing.contextAccessPolicy.allowedScopes,
           executionBounds,
+          executionPolicy,
           reuse: !!(system && active && currentExecution),
         } as const;
 

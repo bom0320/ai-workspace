@@ -17,21 +17,22 @@ pnpm dev organization --repo /path/to/repository --goal "반복되는 데이터 
 않는다. 이 경우 파일 근거 공유가 제한되며 Result Review가 `undetermined`로 남을 수 있다. File Tree가 기본
 한도인 128개를 초과하면 기존 Discovery에서 중단한다.
 
-기본 실행은 읽기 전용이다. `--allow-write-proposal`은 기존 승인된 쓰기 정책 안에서 수정 위임 제안을
-허용한다. 쓰기 정책이 없는 저장소의 기존 간편 초기화는 정확한 추적 파일을 명시하고 수정 제안을 허용한
-경우에만 적용된다. 디렉터리 단위 쓰기 제안에는 사전 승인된 Execution System Policy가 필요하다. 실제
-실행 권한은 Direction Approval 이후 발급된다. 개별 Phase API 호출자는 유효한 정책과 신뢰할 수 있는 Human
-확인을 준비한다.
+Phase A 분석은 읽기 전용이다. Human은 Goal Submission에서 실행 방식을 고르는 대신 제안 가능한 권한
+상한을 확인한다. 신규 Execution System Policy의 쓰기 제안 상한은 확인된 Commit에서 읽기 상한 안에 있고
+기존 경로 검증을 통과한 추적 일반 파일의 정확한 경로다. Worktree용 Git 검증을 통과해야 이 정책을
+초기화할 수 있다. 새 파일이나 디렉터리 쓰기 상한은 기존 Governance 관리에서 명시적으로 설정한다.
+유효한 기존 실행 정책은 원본 그대로 사용한다. 조직이 분석 후 필요한 범위를 제안하고, 실제 실행 위임은
+Direction Approval에서 Human이 승인한 뒤 발급된다.
 
 ## 정상 실행의 판단 시점
 
 | 시점 | Human이 보는 내용 | 검증 경계 |
 | --- | --- | --- |
-| Goal Submission | 저장소, Goal, 제약, 초기 접근·공유 상한, 수정 제안 가능 여부 | 현재 HEAD·정책·제출 입력을 Binding에 결합한다. 일회용 Receipt 검증 후 누락된 초기 설정을 기록한다. |
+| Goal Submission | 저장소, Goal, 제약, 초기 접근·공유 상한, 실행 정책의 읽기·쓰기 제안 상한 | 현재 HEAD·정책·제출 입력을 Binding에 결합한다. 일회용 Receipt 검증 후 누락된 초기 설정을 기록한다. |
 | Direction Approval | 해결 방향, 근거, Trade-off, 위험, 접근 범위, 실행 예산, 유효 기간 | 한 선택으로 Action과 Receipt를 결합한다. Governance가 현재 방향·정책·위임을 검증한다. |
 | Final Review | Executive Report 요약, 충족 여부, 통합·검증, 변경 파일, 위험과 한계 | 한 선택으로 수용·거부·보류를 기록한다. 전체 보고서·Evidence·Patch 열람은 선택적으로 제공한다. |
 
-CLI는 Clack 0.11의 `text`, `select`, `intro`, `outro`, `log`, `spinner`, `isCancel`을 비승인 UI에 사용한다.
+CLI는 Clack 0.11의 `text`, `intro`, `outro`, `log`, `spinner`, `isCancel`을 비승인 UI에 사용한다.
 이 버전의 Prompt는 호출별 controlling-terminal 스트림을 지정할 수 없어 승인 메뉴는 `/dev/tty`에서 번호 선택을 받는다.
 UUID는 내부에서 관리한다. 선택 시 발급한 Receipt는 동일 프로세스의 콜백으로 한 번만 전달하며 Resume 및 State에는
 Action만 들어간다. 제어 문자는 표시 전에 이스케이프한다. Revision은 피드백 입력을 추가할 수 있다. 취소·보류 후

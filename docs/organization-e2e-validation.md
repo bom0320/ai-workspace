@@ -42,12 +42,12 @@ pnpm dev organization --repo /path/to/test-repository \
   --constraint "README.md만 분석하고 파일을 수정하지 않는다" --analysis-path README.md
 ```
 
-3. Goal 제출 화면에서 읽기 전용과 정확한 대상 파일을 확인하고 제출한다. Direction Approval에서는 쓰기 경로와
+3. Goal 제출 화면에서 Phase A 읽기 상한과 실행 정책의 제안 상한을 확인하고 제출한다. Direction Approval에서는 실제 요청된 쓰기 경로와
    Shell 명령이 비어 있는지 확인하고 판단한다. Final Review에서는 pnpm 요구사항을 실제 README 근거로 설명했는지
    검토하고 판단한다. 전체 보고서나 Evidence 열람은 승인으로 기록되지 않는다.
 4. Outcome, 보고서 및 단계 시간을 기록한다. 검증된 Handoff, Read Assignment 결과, 최종 `read-integrated`,
    Human 판단, 원본 HEAD·README 체크섬·작업 트리 무변경, Ledger 기록을 확인한다. Read 테스트에서는
-   `--allow-write-proposal`과 `--deliver`를 사용하지 않는다.
+   `--deliver`를 사용하지 않는다.
 
 이 문서의 자동화 표본 수치는 이전 Organization 연결 검증에서 기록했다. Human Governance 리팩토링에서 신규 저장소의
 Goal 제출·양쪽 Review 선택·정책 재사용은 자동화로 확인했다. 새 UI를 통한 실제 세션에서는 `README.md` 범위 및 실행 한 건과 10,000ms 제한으로 공동 승인했다.

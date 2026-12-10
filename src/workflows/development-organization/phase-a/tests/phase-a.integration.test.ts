@@ -344,7 +344,6 @@ it("binds one Human Goal submission to atomic policy initialization and reuses c
   const submission = {
     goal: { ...options.goal, targetRepository: root },
     paths: ["a.ts"],
-    allowWriteProposal: false,
   };
   const pending = governance.initializeOrganization(submission);
   if (pending.status !== "confirmation-required")
@@ -402,8 +401,9 @@ it("binds one Human Goal submission to atomic policy initialization and reuses c
   expect(recorded.delegations).toHaveLength(1);
   expect(recorded.executionPolicies?.[0].policy).toMatchObject({
     readScopes: [{ kind: "file", path: "a.ts" }],
-    writeScopes: [],
-    shellCommands: [],
+    writeScopes: [{ kind: "file", path: "a.ts" }],
+    shellCommands: ["git diff --check"],
+    workerMode: "codex-worktree",
   });
   expect(recorded.executionDelegations).toBeUndefined();
   expect(() =>
@@ -450,18 +450,11 @@ it("submits a Goal without analysis files and lets Staffing choose exact files w
 
   const args = ["--repo", root, "--goal", "Explain repeated requests"];
   const input = readOrganizationInput(parseOrganizationOptions(args));
-  const submission = { goal: input.goal, allowWriteProposal: false };
+  const submission = { goal: input.goal };
   const withShare = readOrganizationInput(
     parseOrganizationOptions([...args, "--share-path", "src/client.ts"])
   );
   expect(withShare.analysisPaths).toBeUndefined();
-  expect(() =>
-    governance.initializeOrganization({
-      ...submission,
-      allowWriteProposal: true,
-    })
-  ).toThrow(/explicit write policy/);
-
   const submitted = await collectGoalSubmission(input);
   expect(submitted?.sharePaths).toBeUndefined();
   if (!submitted) throw new Error("Goal Submission failed.");
@@ -481,9 +474,13 @@ it("submits a Goal without analysis files and lets Staffing choose exact files w
   });
   expect(repository().executionPolicies?.[0].policy).toMatchObject({
     readScopes: scopes,
-    writeScopes: [],
-    shellCommands: [],
+    writeScopes: ["a.ts", "src/cache.ts", "src/client.ts"].map((path) => ({
+      kind: "file",
+      path,
+    })),
+    shellCommands: ["git diff --check"],
   });
+  expect(repository().executionDelegations).toBeUndefined();
 
   const agent = vi
     .fn<CEOStaffingAgent>()
@@ -583,6 +580,48 @@ it("submits a Goal without analysis files and lets Staffing choose exact files w
       sharePaths: ["new-area/later.ts"],
     })
   ).toThrow(/Review sharing/);
+});
+
+it("reuses an existing read-only execution policy without enabling write proposals", () => {
+  const submission = { goal: { ...options.goal, targetRepository: root } };
+  writeFileSync(join(root, ".git/hooks/post-checkout"), "#!/bin/sh\nexit 0\n", {
+    mode: 0o755,
+  });
+  expect(() => governance.initializeOrganization(submission)).toThrow(
+    /Git hooks are unsupported/
+  );
+  const policy = {
+    readPaths: ["a.ts"],
+    writePaths: [],
+    shellCommands: [],
+    budget: { maxExecutions: 2, maxTimeoutMs: 30000 },
+    maxDelegationDurationMs: 3600000,
+  };
+  const configured = governance.configureExecutionSystemPolicy(root, policy);
+  if (configured.status !== "confirmation-required")
+    throw new Error("Missing policy confirmation.");
+  expect(
+    governance.configureExecutionSystemPolicy(
+      root,
+      policy,
+      confirmHumanAction(configured.binding, "Approve policy")!
+    )
+  ).toMatchObject({ status: "configured" });
+  const pending = governance.initializeOrganization(submission);
+  if (pending.status !== "confirmation-required")
+    throw new Error("Missing Goal confirmation.");
+  expect(pending.executionBounds.writeScopes).toEqual([]);
+  expect(
+    governance.initializeOrganization(
+      submission,
+      confirmHumanAction(pending.binding, "Submit Goal")!
+    )
+  ).toMatchObject({ status: "ready" });
+  const recorded = withGovernanceLedger(
+    (ledger) => ledger.repositories[governanceDigest(root)]
+  );
+  expect(recorded.executionPolicies).toHaveLength(1);
+  expect(recorded.executionPolicies?.[0].policy).toEqual(policy);
 });
 
 describe("Real Staffing and Governance composition", () => {
@@ -2489,13 +2528,15 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "dependent",
     "cli",
     "cli-new",
+    "cli-new-write",
   ] as const)(
     "coordinates Organization reviews in one thread (%s)",
     async (scenario) => {
       writeFileSync(join(root, "README.md"), "Original content\n");
       git("add", "README.md");
       git("commit", "-m", "docs: add organization fixture");
-      const fresh = scenario === "cli-new";
+      const freshWrite = scenario === "cli-new-write";
+      const fresh = scenario === "cli-new" || freshWrite;
       if (!fresh) {
         configure();
         delegate();
@@ -2563,8 +2604,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               ...delegationDraft,
               ...(fresh
                 ? {
-                    writeScopes: [],
-                    shellCommands: [],
+                    writeScopes: freshWrite ? delegationDraft.writeScopes : [],
+                    shellCommands: freshWrite
+                      ? delegationDraft.shellCommands
+                      : [],
+                    ...(freshWrite && { workerMode: "codex-worktree" }),
                     sources: [
                       { kind: "recommendation", specialistId: "generalist" },
                     ],
@@ -2645,6 +2689,12 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         const prompts: string[] = [];
         terminal.decide = (message) => {
           prompts.push(message);
+          if (message.split("\n")[2] === "Direction Approval") {
+            const recorded = withGovernanceLedger(
+              (ledger) => ledger.repositories[governanceDigest(root)]
+            );
+            expect(recorded.executionDelegations).toBeUndefined();
+          }
           return true;
         };
         try {
@@ -2653,10 +2703,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               "--repo",
               root,
               "--goal",
-              options.goal.objective,
-              ...(!fresh
-                ? ["--analysis-path", "a.ts", "--allow-write-proposal"]
-                : []),
+              freshWrite ? "Update the documentation" : options.goal.objective,
+              ...(!fresh ? ["--analysis-path", "a.ts"] : []),
               "--analysis-path",
               "README.md",
               "--share-path",
@@ -2664,6 +2712,17 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               "--deliver",
             ])
           ).toBe(0);
+          if (fresh) {
+            const recorded = withGovernanceLedger(
+              (ledger) => ledger.repositories[governanceDigest(root)]
+            );
+            expect(recorded.executionDelegations?.[0].grant).toMatchObject({
+              writeScopes: freshWrite ? delegationDraft.writeScopes : [],
+            });
+            expect(prompts[0]).toContain(
+              "Execution policy write ceiling: README.md"
+            );
+          }
           expect(chooseDirection).toHaveBeenCalledOnce();
           expect(chooseFinal).toHaveBeenCalledOnce();
           expect(prompts.map((message) => message.split("\n")[2])).toEqual([

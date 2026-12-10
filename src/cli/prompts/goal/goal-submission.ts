@@ -1,4 +1,4 @@
-import { isCancel, select, text } from "@clack/prompts";
+import { isCancel, text } from "@clack/prompts";
 import { initializeOrganization } from "@/application/governance/index.js";
 import { chooseHumanAction } from "@/infrastructure/terminal/index.js";
 import { codexWorktreeModeNotice } from "@/application/governance/policy/execution/execution-system-policy.js";
@@ -28,24 +28,6 @@ export async function collectGoalSubmission(
         defaultValue: "",
       });
   if (isCancel(constraint)) return null;
-  const mode =
-    defaults.allowWriteProposal !== undefined
-      ? defaults.allowWriteProposal
-        ? "write"
-        : "read"
-      : await select({
-          message: "Maximum scope for a future proposal",
-          initialValue: "read",
-          options: [
-            { value: "read", label: "Read only" },
-            {
-              value: "write",
-              label: "Allow a separately approved write proposal",
-            },
-          ],
-        });
-  if (isCancel(mode)) return null;
-
   const submission = {
     goal: {
       targetRepository: repository,
@@ -55,7 +37,6 @@ export async function collectGoalSubmission(
         (constraint.trim() ? [constraint] : undefined),
     },
     paths: defaults.analysisPaths,
-    allowWriteProposal: mode === "write",
     sharePaths: defaults.sharePaths,
   };
   const prepared = initializeOrganization(submission);
@@ -72,9 +53,9 @@ export async function collectGoalSubmission(
       "Initial analysis does not authorize file changes or shell commands.",
       `Execution policy read ceiling: ${prepared.executionBounds.readScopes.map(({ kind, path }) => (kind === "directory" ? `${path}/` : path)).join(", ") || "none"}`,
       `Execution policy write ceiling: ${prepared.executionBounds.writeScopes.map(({ kind, path }) => (kind === "directory" ? `${path}/` : path)).join(", ") || "none"}`,
-      submission.allowWriteProposal
-        ? `A separate Direction Approval can authorize changes within the confirmed execution policy. ${codexWorktreeModeNotice}`
-        : "Phase B is limited to read-only work.",
+      `Execution policy verification commands: ${prepared.executionPolicy.shellCommands.join(", ") || "none"}`,
+      "The organization proposes the execution permissions it needs after analysis. Direction Approval is required before any execution delegation is issued.",
+      ...(prepared.executionPolicy.workerMode ? [codexWorktreeModeNotice] : []),
       prepared.reuse
         ? "Existing compatible policies will be reused."
         : "Missing policies will be initialized within this scope. A new analysis delegation lasts 24 hours.",

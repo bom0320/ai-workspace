@@ -50,7 +50,7 @@ pnpm dev
 ```
 
 대화형 터미널에서 Repository, Goal, 제약을 입력하고 초기 읽기 상한을 확인합니다. CEO Staffing이 실제 분석 파일을 선택합니다. Goal 제출에서 승인한 범위로 초기 Governance를
-준비하고, 현재 유효한 호환 정책과 위임을 재사용합니다. 기본 범위는 읽기 전용입니다. 실행 중에는 Direction Approval과
+준비하고, 현재 유효한 호환 정책과 위임을 재사용합니다. Phase A 분석은 읽기 전용입니다. 실행 중에는 Direction Approval과
 Final Review에서 각각 한 번의 판단을 요청합니다. 내부 UUID나 정책 JSON을 입력할 필요가 없습니다.
 
 인자를 미리 채워 실행할 수도 있습니다. 이 방식도 실제 터미널에서 Goal 제출 확인을 거칩니다.
@@ -59,7 +59,7 @@ Final Review에서 각각 한 번의 판단을 요청합니다. 내부 UUID나 �
 pnpm dev organization --repo /path/to/repository --goal "반복되는 데이터 요청의 원인 분석"
 ```
 
-`--analysis-path`로 파일 또는 디렉터리 범위를 좁힐 수 있습니다. `--allow-write-proposal`은 승인된 쓰기 상한 안에서 수정 위임을 제안할 수 있게 합니다.
+`--analysis-path`로 파일 또는 디렉터리 범위를 좁힐 수 있습니다. 조직은 분석 후 필요한 실행 권한을 제안하고, Human은 Direction Approval에서 이를 판단합니다.
 `--deliver`를 지정한 경우 수용 이후 Apply·Commit·Push를 별도로 확인합니다.
 [CLI 문서](docs/cli-and-human-interface.md) · [Organization E2E 검증](docs/organization-e2e-validation.md)
 

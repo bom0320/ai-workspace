@@ -4,7 +4,7 @@ import { governanceDigest } from "@/services/governance-records/index.js";
 import { assertRepositoryMatchesSnapshot } from "@/services/repository-snapshot/index.js";
 import type { WorkDecompositionResult } from "@/application/management/work-decomposition/index.js";
 import { resolveExecutionHandoff } from "../../handoff/verify-execution-handoff.js";
-import { executionScopes } from "../../policy/execution/execution-system-policy.js";
+import { executionScopes } from "../../policy/repository/execution/repository-execution-policy.js";
 import type { GovernanceLedger } from "../ledger/ledger.js";
 import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 import { findRegisteredWorkDecomposition } from "../work-items/work-decomposition-records.js";

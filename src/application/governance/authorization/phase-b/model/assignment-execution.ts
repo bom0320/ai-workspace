@@ -8,7 +8,7 @@ import { specialistAuthoritySchema } from "@/contracts/specialist/authority.js";
 import {
   executionBoundsSchema,
   scopedExecutionBoundsSchema,
-} from "../../../policy/execution/execution-system-policy.js";
+} from "../../../policy/repository/execution/repository-execution-policy.js";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const id = z.string().min(1);

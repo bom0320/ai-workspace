@@ -17,7 +17,7 @@ import {
 } from "./validate-staffing-issuance.js";
 import { evaluateStaffingApproval } from "./evaluate-staffing-approval.js";
 import { issueStaffingScope } from "./issue-staffing-scope.js";
-import { requireCurrentSystemPolicy } from "../../../policy/staffing/staffing-system-policy.js";
+import { requireCurrentSystemPolicy } from "../../../policy/repository/staffing/repository-staffing-policy.js";
 import {
   assertRefinementAvailable,
   verifyAnalysisSources,

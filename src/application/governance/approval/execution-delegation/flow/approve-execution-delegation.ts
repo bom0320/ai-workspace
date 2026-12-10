@@ -1,6 +1,6 @@
 import { executionDelegationApprovalInputSchema } from "../data-flow/input.js";
 import type { ExecutionDelegationApprovalResult as ApprovalResult } from "../data-flow/output.js";
-import { codexWorktreeModeNotice } from "../../../policy/execution/execution-system-policy.js";
+import { codexWorktreeModeNotice } from "../../../policy/repository/execution/repository-execution-policy.js";
 import type { HumanConfirmation } from "@/infrastructure/terminal/index.js";
 import { assertRepositoryMatchesSnapshot } from "@/services/repository-snapshot/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";

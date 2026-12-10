@@ -2,12 +2,12 @@ import type { StaffingSystemPolicyResult } from "./data-flow/output.js";
 import {
   resolveGovernanceRepository,
   withGovernanceLedger,
-} from "../../records/ledger/governance-transaction.js";
+} from "../../../records/ledger/governance-transaction.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
 
 import type { StaffingAssignmentConstraints } from "@/application/management/allocation/analysis-assignment/index.js";
-import type { RepositoryGovernance } from "../../records/ledger/ledger.js";
-import { readCurrentStaffingDelegation } from "../../approval/staffing/delegation/validate-delegation-configuration.js";
+import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
+import { readCurrentStaffingDelegation } from "../../../approval/staffing/delegation/validate-delegation-configuration.js";
 import {
   validateSystemConfiguration,
   requireCurrentSystemRecord,

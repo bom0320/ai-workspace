@@ -3,7 +3,7 @@ import {
   executionBoundsSchema,
   executionScopes,
   isExecutionScopeContained,
-} from "../policy/execution/execution-system-policy.js";
+} from "../policy/repository/execution/repository-execution-policy.js";
 
 type TaskExecutionFields = Pick<
   TaskContract,

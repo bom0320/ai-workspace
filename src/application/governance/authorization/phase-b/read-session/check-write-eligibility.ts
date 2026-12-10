@@ -1,6 +1,6 @@
 import type { PathScope } from "@/contracts/repository/context-access-policy.js";
 import { isContextScopeContained } from "@/services/repository-inspection/index.js";
-import { executionScopes } from "../../../policy/execution/execution-system-policy.js";
+import { executionScopes } from "../../../policy/repository/execution/repository-execution-policy.js";
 import { AssignmentExecutionError } from "../model/assignment-execution.js";
 import type { resolveLiveReadClaim } from "./resolve-live-read-claim.js";
 

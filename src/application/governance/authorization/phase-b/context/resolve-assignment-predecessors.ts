@@ -12,7 +12,7 @@ import {
 } from "./derive-assignment-base.js";
 import type { AssignmentWriteRecord } from "../model/assignment-execution.js";
 import { resolvePreparedAssignmentPlan } from "../../../records/assignment-plans/assignment-plan-records.js";
-import { isExecutionScopeContained } from "../../../policy/execution/execution-system-policy.js";
+import { isExecutionScopeContained } from "../../../policy/repository/execution/repository-execution-policy.js";
 import {
   AssignmentExecutionError,
   type AssignmentExecutionRequest,

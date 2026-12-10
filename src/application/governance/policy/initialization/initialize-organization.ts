@@ -1,8 +1,6 @@
-import { defaultOrganizationSpecialists } from "@/application/management/allocation/analysis-assignment/index.js";
 import { z } from "zod";
 import type { PathScope } from "@/contracts/repository/context-access-policy.js";
 import { goalSpecSchema } from "@/contracts/goal.js";
-import { staffingSystemPolicySchema } from "@/contracts/governance/staffing-system-policy.js";
 import {
   assertGovernedGitConfiguration,
   getRepositoryHead,
@@ -16,23 +14,19 @@ import {
   isInspectablePath,
 } from "@/services/repository-inspection/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
-import { consumeCurrentHumanConfirmation } from "../approval/shared/approval-input.js";
-import {
-  readCurrentStaffingDelegation,
-  validateDelegationConfiguration,
-} from "../approval/staffing/delegation/validate-delegation-configuration.js";
-import { requireCurrentSystemRecord } from "./staffing/validate-staffing-policy.js";
+import { consumeCurrentHumanConfirmation } from "../../approval/shared/approval-input.js";
+import { resolveExistingPolicies } from "./resolve-existing-policies.js";
+import { prepareMissingPolicies } from "./prepare-missing-policies.js";
 import {
   resolveGovernanceRepository,
   withGovernanceLedger,
-} from "../records/ledger/governance-transaction.js";
+} from "../../records/ledger/governance-transaction.js";
 import {
   executionScopes,
-  executionSystemPolicySchema,
   isExecutionScopeContained,
   scopedExecutionBoundsSchema,
-} from "./execution/execution-system-policy.js";
-import { executionPolicyBinding } from "./execution/validate-execution-policy.js";
+} from "../repository/execution/repository-execution-policy.js";
+import { executionPolicyBinding } from "../repository/execution/validate-execution-policy.js";
 
 const submissionSchema = z.strictObject({
   goal: goalSpecSchema,
@@ -88,86 +82,17 @@ export function initializeOrganization(
     return withGovernanceLedger((ledger, save) => {
       const key = governanceDigest(root);
       const previous = ledger.repositories[key];
-      const system = previous?.systems.at(-1);
-      const currentExecution = previous?.executionPolicies?.at(-1);
       const now = Date.now();
-      const existingStaffing =
-        system && requireCurrentSystemRecord(system, root, now);
-      const initialScopes =
-        explicitScopes ??
-        existingStaffing?.contextAccessPolicy.allowedScopes ??
-        [
-          ...new Map(
-            [...trackedFiles].sort().map((file) => {
-              const [path, ...descendants] = file.split("/");
-              const scope: PathScope = {
-                kind: descendants.length ? "directory" : "file",
-                path,
-              };
-              return [path, scope] as const;
-            })
-          ).values(),
-        ].filter(
-          (scope) =>
-            scopedExecutionBoundsSchema.shape.readScopes.element.safeParse(
-              scope
-            ).success
+      const existing = resolveExistingPolicies(previous, root, now);
+      const { system, active, currentExecution } = existing;
+      const { initialScopes, staffing, executionPolicy, analysis } =
+        prepareMissingPolicies(
+          existing,
+          root,
+          trackedFiles,
+          explicitScopes,
+          now
         );
-      if (!initialScopes.length)
-        throw new Error("Organization requires a nonempty initial read scope.");
-
-      const staffing =
-        existingStaffing ??
-        staffingSystemPolicySchema.parse({
-          repositoryRoot: root,
-          phase: "phase-a",
-          availableSpecialists: defaultOrganizationSpecialists,
-          contextAccessPolicy: { allowedScopes: initialScopes },
-          limits: {
-            maxFilesPerRequest: 16,
-            maxTotalFiles: 16,
-            maxFileBytes: 65536,
-            maxContextBytes: 262144,
-            maxFileTreeEntries: 128,
-          },
-          maxAgentInvocations: 2,
-          analysis: {
-            maxTotalAnalysisInvocations: 3,
-            maxRefinementRounds: 1,
-          },
-        });
-      const active = previous && readCurrentStaffingDelegation(previous, now);
-      if (currentExecution && !currentExecution.policy)
-        throw new Error(
-          "Execution policy was revoked. Use Governance administration to replace it."
-        );
-
-      // Write proposals are limited to exact, validated tracked files in
-      // the confirmed Snapshot, even when the read ceiling uses directories.
-      const writeScopes = currentExecution
-        ? []
-        : [...trackedFiles]
-            .sort()
-            .map((path) => ({ kind: "file" as const, path }))
-            .filter(
-              (scope) =>
-                isContextScopeContained(scope, {
-                  allowedScopes: initialScopes,
-                }) &&
-                scopedExecutionBoundsSchema.shape.writeScopes.element.safeParse(
-                  scope
-                ).success
-            );
-      const executionPolicy =
-        currentExecution?.policy ??
-        executionSystemPolicySchema.parse({
-          readScopes: initialScopes,
-          writeScopes,
-          ...(writeScopes.length && { workerMode: "codex-worktree" }),
-          shellCommands: writeScopes.length ? ["git diff --check"] : [],
-          budget: { maxExecutions: 8, maxTimeoutMs: 120000 },
-          maxDelegationDurationMs: 60 * 60_000,
-        });
       const executionBounds = executionScopes(executionPolicy);
       const permittedScopes = (scopes: PathScope[]) =>
         scopes.every((scope) =>
@@ -176,7 +101,7 @@ export function initializeOrganization(
       if (
         explicitScopes &&
         (!permittedScopes(staffing.contextAccessPolicy.allowedScopes) ||
-          (active && !permittedScopes(active.delegatedContextScopes)) ||
+          !permittedScopes(analysis.delegatedContextScopes) ||
           !isExecutionScopeContained(executionBounds, {
             readScopes: explicitScopes,
             writeScopes: explicitScopes,
@@ -245,14 +170,7 @@ export function initializeOrganization(
         ...approval,
         id: governanceDigest({ receipt: approval.id, purpose }),
       });
-      const analysis = active ?? {
-        allowedSpecialistIds: staffing.availableSpecialists.map(({ id }) => id),
-        delegatedContextScopes: staffing.contextAccessPolicy.allowedScopes,
-        maxAgentInvocations: Math.min(2, staffing.maxAgentInvocations),
-        expiresAt: new Date(now + 24 * 60 * 60_000).toISOString(),
-      };
       if (!active) {
-        validateDelegationConfiguration(analysis, staffing, now);
         entry.delegations.push({
           ...analysis,
           id: `delegation-${evidence("analysis").id}`,

@@ -6,7 +6,7 @@ import {
   executionBoundsSchema,
   isExecutionScopeContained,
   scopedExecutionBoundsSchema,
-} from "../../policy/execution/execution-system-policy.js";
+} from "../../policy/repository/execution/repository-execution-policy.js";
 import type { getAssignmentPlanContext } from "./prepare-assignment-context.js";
 
 type Decisions = ReturnType<

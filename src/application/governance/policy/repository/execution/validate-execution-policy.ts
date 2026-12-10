@@ -1,6 +1,6 @@
 import { governanceDigest } from "@/services/governance-records/index.js";
-import type { RepositoryGovernance } from "../../records/ledger/ledger.js";
-import type { ExecutionSystemPolicy } from "./execution-system-policy.js";
+import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
+import type { ExecutionSystemPolicy } from "./repository-execution-policy.js";
 
 export function executionPolicyBinding(
   repositoryRoot: string,

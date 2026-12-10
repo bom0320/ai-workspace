@@ -10,7 +10,7 @@ import {
   resolveGovernanceRepository,
   withGovernanceLedger,
 } from "../../../records/ledger/governance-transaction.js";
-import { executionScopes } from "../../../policy/execution/execution-system-policy.js";
+import { executionScopes } from "../../../policy/repository/execution/repository-execution-policy.js";
 import { executionDelegationRequestSchema } from "../model/execution-delegation.js";
 import {
   executionDelegationDraftSchema,

@@ -8,7 +8,7 @@ import {
   isInternalInspectionComponent,
   isUnambiguousRepositoryPath,
 } from "@/services/repository-inspection/index.js";
-import { humanConfirmationEvidenceSchema } from "../../approval/shared/confirmation.js";
+import { humanConfirmationEvidenceSchema } from "../../../approval/shared/confirmation.js";
 
 const text = z.string().min(1);
 const positive = z.number().int().positive();

@@ -14,7 +14,7 @@ import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 import { resolveIntegratedAssignmentSources } from "../work-items/work-item-integration-records.js";
 
 import { currentPolicyForExecutionGrant } from "../../approval/execution-delegation/flow/validate-execution-delegation-records.js";
-import { executionScopes } from "../../policy/execution/execution-system-policy.js";
+import { executionScopes } from "../../policy/repository/execution/repository-execution-policy.js";
 import {
   finalResultEvidence,
   ResultReviewArtifactError,

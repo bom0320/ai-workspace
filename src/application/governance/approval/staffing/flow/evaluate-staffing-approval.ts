@@ -1,4 +1,4 @@
-import { requireCurrentSystemRecord } from "../../../policy/staffing/validate-staffing-policy.js";
+import { requireCurrentSystemRecord } from "../../../policy/repository/staffing/validate-staffing-policy.js";
 import type { InspectedFile } from "@/contracts/repository/inspected-file.js";
 import { readCurrentStaffingDelegation } from "../delegation/validate-delegation-configuration.js";
 import { realpathSync } from "node:fs";

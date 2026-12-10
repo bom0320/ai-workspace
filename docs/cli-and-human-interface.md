@@ -54,6 +54,10 @@ pnpm dev governance setup-execution /path/to/repository /path/to/execution-polic
 pnpm dev governance revoke /path/to/repository
 ```
 
+공통 Organization 기본값은 정책 초기화에서 누락된 Repository Policy에만 적용된다. 현재 유효한 정책과
+위임을 재사용할 때도 Goal Confirmation을 수행한다. Repository의 `AGENTS.md`와 `package.json`은 기존
+Discovery가 승인된 범위에서 읽는 개발 Context다. 해당 파일은 권한 설정을 구성하는 입력에 포함되지 않는다.
+
 기존 기록은 Ledger에 유지된다. Staffing Proposal의 등록은 Phase A 자동 승인 경계를 통해 진행한다.
 독립 Staffing 승인 명령과 개별 Worker 결과용 Review·Delivery·Cleanup CLI 도구는 제거했다. 통합 산출물에 대한
 `runFinalResultDelivery()`는 별도의 Human 판단이 필요한 후속 Git 반영 경로다.

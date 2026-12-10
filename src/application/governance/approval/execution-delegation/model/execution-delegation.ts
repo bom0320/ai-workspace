@@ -4,7 +4,7 @@ import {
   executionBoundsSchema,
   executionScopes,
   scopedExecutionBoundsSchema,
-} from "../../../policy/execution/execution-system-policy.js";
+} from "../../../policy/repository/execution/repository-execution-policy.js";
 
 const text = z.string().min(1);
 const positive = z.number().int().positive();

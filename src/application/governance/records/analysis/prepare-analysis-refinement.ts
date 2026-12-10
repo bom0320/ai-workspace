@@ -9,7 +9,7 @@ import type {
   AssessmentInput,
   AssessmentResult,
 } from "@/application/management/decision-support/analysis-review/index.js";
-import { requireCurrentSystemRecord } from "../../policy/staffing/validate-staffing-policy.js";
+import { requireCurrentSystemRecord } from "../../policy/repository/staffing/validate-staffing-policy.js";
 import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 import { requireAnalysisRoot } from "./analysis-budget.js";
 import {

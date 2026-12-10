@@ -30,7 +30,7 @@ import { hasValidAnalysisRefinements } from "../analysis/refinement-records.js";
 import { z } from "zod";
 import { staffingProposalSchema } from "@/application/management/allocation/analysis-assignment/index.js";
 import { approvedOperatingScopeSchema } from "../../authorization/phase-a/model/authority.js";
-import { recordedSystemPolicySchema } from "../../policy/staffing/staffing-system-policy.js";
+import { recordedSystemPolicySchema } from "../../policy/repository/staffing/repository-staffing-policy.js";
 import { recordedHumanDelegationPolicySchema } from "../../approval/staffing/delegation/human-delegation-policy.js";
 import { approvalRecordSchema } from "../../approval/staffing/approval-record.js";
 import { humanConfirmationEvidenceSchema as confirmation } from "../../approval/shared/confirmation.js";
@@ -40,8 +40,8 @@ import {
   executionScopes,
   isExecutionScopeContained,
   recordedExecutionPolicySchema,
-} from "../../policy/execution/execution-system-policy.js";
-import { hasValidExecutionPolicyRecords } from "../../policy/execution/validate-execution-policy.js";
+} from "../../policy/repository/execution/repository-execution-policy.js";
+import { hasValidExecutionPolicyRecords } from "../../policy/repository/execution/validate-execution-policy.js";
 import {
   workItemExecutionSourceSchema,
   executionReservationSchema,

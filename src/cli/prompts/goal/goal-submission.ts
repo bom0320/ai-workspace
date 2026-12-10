@@ -1,7 +1,7 @@
 import { isCancel, text } from "@clack/prompts";
 import { initializeOrganization } from "@/application/governance/index.js";
 import { chooseHumanAction } from "@/infrastructure/terminal/index.js";
-import { codexWorktreeModeNotice } from "@/application/governance/policy/execution/execution-system-policy.js";
+import { codexWorktreeModeNotice } from "@/application/governance/policy/repository/execution/repository-execution-policy.js";
 import type { OrganizationInput } from "../../commands/organization/organization-input.js";
 
 export async function collectGoalSubmission(

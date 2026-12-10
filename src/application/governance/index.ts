@@ -22,15 +22,15 @@ export {
   type InvocationEvaluationContext,
   type InvocationEligibility,
 } from "./authorization/phase-a/model/authority.js";
-export { requireCurrentSystemPolicy } from "./policy/staffing/staffing-system-policy.js";
-export { configureStaffingSystemPolicy } from "./policy/staffing/configure-staffing-system-policy.js";
-export { getStaffingSystemPolicy } from "./policy/staffing/get-staffing-system-policy.js";
-export { type StaffingSystemPolicyResult } from "./policy/staffing/data-flow/output.js";
-export { configureExecutionSystemPolicy } from "./policy/execution/configure-execution-system-policy.js";
+export { requireCurrentSystemPolicy } from "./policy/repository/staffing/repository-staffing-policy.js";
+export { configureStaffingSystemPolicy } from "./policy/repository/staffing/configure-staffing-policy.js";
+export { getStaffingSystemPolicy } from "./policy/repository/staffing/get-staffing-policy.js";
+export { type StaffingSystemPolicyResult } from "./policy/repository/staffing/data-flow/output.js";
+export { configureExecutionSystemPolicy } from "./policy/repository/execution/configure-execution-policy.js";
 export {
   executionSystemPolicySchema,
   type ExecutionSystemPolicy,
-} from "./policy/execution/execution-system-policy.js";
+} from "./policy/repository/execution/repository-execution-policy.js";
 export {
   verifyExecutionHandoff,
   verifyPhaseBHandoff,
@@ -96,4 +96,4 @@ export {
   prepareExecutiveReportContext,
   CeoEvaluationContextError,
 } from "./records/ceo-evaluation/prepare-ceo-evaluation-context.js";
-export { initializeOrganization } from "./policy/initialize-organization.js";
+export { initializeOrganization } from "./policy/initialization/initialize-organization.js";

@@ -2,7 +2,7 @@ import { resolvePreparedAssignmentPlan } from "../../../records/assignment-plans
 import {
   executionScopes,
   isExecutionScopeContained,
-} from "../../../policy/execution/execution-system-policy.js";
+} from "../../../policy/repository/execution/repository-execution-policy.js";
 import {
   AssignmentExecutionError,
   type AssignmentExecutionRequest,

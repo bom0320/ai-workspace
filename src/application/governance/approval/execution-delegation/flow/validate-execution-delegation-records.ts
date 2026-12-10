@@ -4,7 +4,7 @@ import {
   executionScopes,
   isExecutionScopeContained,
   type ExecutionSystemPolicy,
-} from "../../../policy/execution/execution-system-policy.js";
+} from "../../../policy/repository/execution/repository-execution-policy.js";
 import type { RepositorySnapshot } from "@/contracts/repository/snapshot.js";
 import type { ApprovedDecision } from "../../direction-review/model/approved-decision-record.js";
 import type { ExecutionDelegationRequest } from "../model/execution-delegation.js";

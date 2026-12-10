@@ -642,6 +642,18 @@ symlink를 따라가지 않는다. HEAD 변경·dirty 상태는 생성과 추가
 skip-worktree로 로컬 변경이 status에 나타나지 않아도 읽는 것은 commit blob이므로 내용이 섞이지 않는다.
 Snapshot assert는 Repository lock이나 실행 중 모든 순간의 무변경 증명이 아니다.
 
+Project Guidelines는 대상 Repository가 관리하는 개발 Context다. 기존 Discovery는 승인된 Snapshot에서
+접근 가능한 루트 `AGENTS.md`와 `package.json` scripts를 CEO에게 제공한다. 규약 파일이 없는 저장소도
+같은 경로로 탐색한다. 조직의 권한은 승인된 Governance 설정과 위임을 따르며 규약과 scripts는
+untrusted data로 평가한다.
+
+Independent Analysis는 배정된 정확한 파일 Context를 사용한다. 관련 규약이 분석 근거에 기록되면
+Synthesis, Work Decomposition과 Assignment Planning에서 참고할 수 있다. Detailed Planning은
+승인된 Read Session에서 관련 파일을 확인하고 필요한 조건을 TaskContract에 반영할 수 있다. Worker는
+TaskContract와 승인된 Worktree를 사용하고, Verification·Result Review는 기존 권한과 근거를 검증한다.
+Staffing의 규약 원문은 후속 단계에 자동 전파되지 않으므로, 후속 단계에서 필요하면 승인된 파일 Context나
+검증된 근거를 사용한다.
+
 R4에서는 Context Discovery(Goal 관련 파일 선택)와 Access Policy(접근 가능한 최대 범위)를 분리한다.
 Harness가 `contextAccessPolicy: { allowedScopes: PathScope[] }`를 공급한다. `file`은 정확한 파일 하나,
 `directory`는 `path + "/"` 아래의 파일만 허용한다. 예시 경로인 `src/ui`가 `src/ui-extra`를 허용하지 않는다.
@@ -854,7 +866,7 @@ Human-approved System Policy + current Human Delegation Policy (local signed led
 ```
 
 Governance는 `policy/`, `approval/`, `authorization/`, `handoff/`, `records/`로 구분한다.
-`policy/staffing/`과 `policy/execution/`은 각 운영 정책의 설정과 검증을 담당한다.
+`policy/repository/staffing/`과 `policy/repository/execution/`은 각 Repository Policy의 구성·조회·등록·검증을 담당한다.
 `approval/staffing/`은 Staffing 승인과 위임을 관리하며, Direction Review와 Execution Delegation은
 각각의 승인 경계를 유지한다. 공통 Human 확인과 입력 검증은 `approval/shared/`에 둔다. Staffing의 승인·조회·발급은 `flow/`에 둔다. Direction Review와 Execution Delegation은 `model/`에서 기록 구조를, `flow/`에서 승인·조회·검증을 관리한다.
 `authorization/phase-a/`와 `phase-b/`는 개별 권한의 발급과 소비를 구분하고,
@@ -1010,6 +1022,25 @@ Assignment Objective도 포함된다. 사용량은 Scope 전체의 Reservation �
 기록 저장 실패·Lock 충돌·예산 소진·중복 ID·최종 유효성 실패는 denied이고 저장 성공 전에는 allowed를 반환하지 않는다.
 Lock 충돌 시 대기/자동 재시도는 없으며 fail closed한다. 저장 성공 뒤 응답 실패처럼 결과가 불확실한 경우도
 예약을 자동 취소하지 않는다.
+
+#### Organization 기본 기준과 Repository Policy
+
+| 위치 | 책임 |
+| --- | --- |
+| `policy/organization/` | 공통 Staffing·Inspection·분석 기본값과 실행 예산, 위임 기간 상한, 지원 Worker·Verification 능력 |
+| `policy/repository/staffing/`, `policy/repository/execution/` | 대상 Repository의 범위와 기본값으로 기존 Staffing System Policy와 Execution System Policy 구성, 승인 정책의 조회·등록·검증 |
+| `policy/initialization/` | 승인 기록 검증, 누락 정책 준비, Snapshot·Receipt Binding 및 원자적 저장 조정 |
+| `approval/staffing/delegation/` | 유효한 Staffing Policy 안에서 초기 Human Delegation 구성 및 기존 승인·검증 |
+
+Organization 기본값은 누락된 Repository Policy를 구성할 때 적용한다. 운영 수치·위임 기간과
+Management의 기본 Specialist 등록 정보는 기존 값을 사용한다. 초기화는 인증된 Ledger에서 현재 정책과
+위임을 읽고 만료·철회·Legacy·Binding 오류를 차단한다. 유효한 기존 기록은 재사용하며 누락된 기록만
+준비한다. 현재 CLI는 재사용 시에도 Goal Confirmation을 거친다. 초기화는 단일 Receipt와 Ledger
+트랜잭션을 유지하며, 각각 독립적인 승인을 수행하는 Governance 관리 명령은 별도로 동작한다.
+
+폴더명은 정책의 소유 범위를 나타낸다. 기존 계약 이름, Ledger의 직렬화 필드, Policy Version과 승인
+Digest·Binding 의미는 기존 형식을 따른다. 실행 정책의 범위는 제안 상한이며, 실제 실행 권한은 기존
+Direction Approval 및 Authorization에서 발급한다.
 
 Governance 공통 records/ledger/ledger.ts와 records/ledger/governance-transaction.ts는 Approval·Authorization이 공유한다.
 
@@ -1413,7 +1444,7 @@ src/
 | CEO-facing 구조·응답 분기·호출/조사 한도 | Staffing Protocol / Flow | `staffingContextSchema`, `ceoStaffingDecisionSchema`; `validateDiscoveryInput()` — `flow/inspection/discover-context.ts`; `callLimitsSchema` — `flow/orchestration/run-staffing-loop.ts` | Discovery, CEO Adapter, Staffing Loop | Context 투영·모델 응답·최종 propose/escalate | Schema + Policy + Lifecycle |
 | Assignment 등록·중복·Context·예산과 원본 Run 연결 | Staffing Finalization | `staffingDraftSchema`, `staffingProposalSchema`; `prepareProposalInput()`, `validateProposal()` — [validate-proposal.ts](../src/application/management/allocation/analysis-assignment/flow/validation/validate-proposal.ts); `buildStaffingProposal()` | `runStaffing()` | Draft 수신·ID 발급 전후 | Schema + Policy |
 | 완성된 Proposal ID·현재 설정·Snapshot 파일 재검증 | Staffing | `validateStaffingProposal()` — [validate-staffing-proposal.ts](../src/application/management/allocation/analysis-assignment/flow/validation/validate-staffing-proposal.ts) → `validateProposal()` | Governance의 `validateCurrentStaffingPolicy()` | 신규 Approval·저장 Scope 조회 | Schema + Policy + Lifecycle |
-| 승인된 System 설정 조회·Human 확인·Legacy 운영 차단 | Governance system-policy | `validateSystemConfiguration()`, `requireCurrentSystemPolicy()`, `configureStaffingSystemPolicy()`, `getStaffingSystemPolicy()` — `application/governance/policy/staffing/` | Governance CLI, Staffing→Approval Workflow | 설정/갱신·Staffing 시작 전 조회 | Schema + Policy + Lifecycle |
+| 승인된 System 설정 조회·Human 확인·Legacy 운영 차단 | Governance system-policy | `validateSystemConfiguration()`, `requireCurrentSystemPolicy()`, `configureStaffingSystemPolicy()`, `getStaffingSystemPolicy()` — `application/governance/policy/repository/staffing/` | Governance CLI, Staffing→Approval Workflow | 설정/갱신·Staffing 시작 전 조회 | Schema + Policy + Lifecycle |
 | 자동 승인 범위와 System 포함 관계·위임 수명주기 | Governance human-delegation / proposal-management | `humanDelegationPolicyInputSchema`, `recordedHumanDelegationPolicySchema`, `readRecordedDelegationInput()`, `validateDelegationConfiguration()`; `evaluateStaffingApproval()` | 위임 설정, 신규 Approval, 위임 승인 Scope 조회 | 설정·만료/철회/버전/범위 재평가 | Schema + Policy + Lifecycle |
 | Ledger 구조·저장소 무결성·Repository 분리·동일 transaction | Governance 공통 모델/기록 + Records 서비스 | `governanceLedgerSchema` — `application/governance/records/ledger/ledger.ts`; `withGovernanceLedger()` — `application/governance/records/ledger/governance-transaction.ts`; `withGovernanceRecords()`, `assertGovernanceStoreOutsideRepository()` — `services/governance-records/records.ts` | 모든 Governance 설정·승인·조회·예약 | Lock 내 읽기/저장·예약 참조/상한·HMAC/UID/권한/크기 확인 | Schema + Policy + Lifecycle |
 | 실제 Human 확인·binding·일회성·UID/시간 | Terminal Infrastructure + Governance 공통 입력 확인 | `confirmHumanAction()`, `consumeHumanConfirmation()` — `infrastructure/terminal/human-confirmation.ts`; `consumeCurrentHumanConfirmation()` — `approval/approval-input.ts` | Governance CLI, Phase A 승인 콜백 및 Governance Use-case | 터미널 확인·Receipt 소비 | Policy + Lifecycle |

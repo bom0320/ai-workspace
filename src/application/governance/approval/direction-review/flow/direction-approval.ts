@@ -1,4 +1,4 @@
-import { codexWorktreeModeNotice } from "../../../policy/execution/execution-system-policy.js";
+import { codexWorktreeModeNotice } from "../../../policy/repository/execution/repository-execution-policy.js";
 import { RepositorySnapshotMismatchError } from "@/services/repository-snapshot/index.js";
 import { StaffingIssuanceValidationError } from "../../staffing/flow/validate-staffing-issuance.js";
 import { DirectionReviewValidationError } from "./validate-review-record.js";

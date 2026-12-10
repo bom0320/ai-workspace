@@ -5,7 +5,7 @@ import {
 import { governanceDigest } from "@/services/governance-records/index.js";
 import type { GovernanceLedger } from "../../../records/ledger/ledger.js";
 import type { Handoff } from "../../../records/assignment-plans/prepare-assignment-context.js";
-import { executionBoundsSchema } from "../../../policy/execution/execution-system-policy.js";
+import { executionBoundsSchema } from "../../../policy/repository/execution/repository-execution-policy.js";
 import {
   AssignmentExecutionError,
   authorizedAssignmentReadExecutionSchema,

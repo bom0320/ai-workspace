@@ -1,6 +1,6 @@
-import type { RepositoryGovernance } from "../../records/ledger/ledger.js";
-import { requireCurrentSystemPolicy } from "./staffing-system-policy.js";
-import { resolveGovernanceRepository } from "../../records/ledger/governance-transaction.js";
+import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
+import { requireCurrentSystemPolicy } from "./repository-staffing-policy.js";
+import { resolveGovernanceRepository } from "../../../records/ledger/governance-transaction.js";
 import { validateContextAccessPolicy } from "@/services/repository-inspection/index.js";
 import {
   staffingSystemPolicySchema,

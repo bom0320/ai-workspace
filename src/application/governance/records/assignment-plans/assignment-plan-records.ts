@@ -1,4 +1,4 @@
-import { isExecutionScopeContained } from "../../policy/execution/execution-system-policy.js";
+import { isExecutionScopeContained } from "../../policy/repository/execution/repository-execution-policy.js";
 import {
   deriveAssignmentContextRequest,
   validateAssignmentContextRequest,

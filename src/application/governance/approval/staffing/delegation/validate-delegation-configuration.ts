@@ -7,7 +7,7 @@ import {
   type HumanDelegationPolicyInput,
   type RecordedHumanDelegationPolicy,
 } from "./human-delegation-policy.js";
-import { requireCurrentSystemPolicy } from "../../../policy/staffing/staffing-system-policy.js";
+import { requireCurrentSystemPolicy } from "../../../policy/repository/staffing/repository-staffing-policy.js";
 import { type StaffingSystemPolicy } from "@/contracts/governance/staffing-system-policy.js";
 import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
 

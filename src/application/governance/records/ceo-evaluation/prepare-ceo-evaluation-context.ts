@@ -15,7 +15,7 @@ import { governanceDigest } from "@/services/governance-records/index.js";
 import { isContextPathAllowed } from "@/services/repository-inspection/index.js";
 import { currentPolicyForExecutionGrant } from "../../approval/execution-delegation/flow/validate-execution-delegation-records.js";
 import { isAssignmentReadRecord } from "../../authorization/phase-b/model/assignment-execution.js";
-import { executionScopes } from "../../policy/execution/execution-system-policy.js";
+import { executionScopes } from "../../policy/repository/execution/repository-execution-policy.js";
 import { resolveRecordedAssignmentPlan } from "../assignment-plans/assignment-plan-records.js";
 import {
   readFinalResultArtifact,

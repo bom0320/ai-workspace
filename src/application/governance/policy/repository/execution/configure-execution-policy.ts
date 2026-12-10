@@ -3,13 +3,13 @@ import { governanceDigest } from "@/services/governance-records/index.js";
 import {
   resolveGovernanceRepository,
   withGovernanceLedger,
-} from "../../records/ledger/governance-transaction.js";
-import { consumeCurrentHumanConfirmation } from "../../approval/shared/approval-input.js";
+} from "../../../records/ledger/governance-transaction.js";
+import { consumeCurrentHumanConfirmation } from "../../../approval/shared/approval-input.js";
 import {
   codexWorktreeModeNotice,
   executionSystemPolicySchema,
   type ExecutionSystemPolicy,
-} from "./execution-system-policy.js";
+} from "./repository-execution-policy.js";
 import { executionPolicyBinding } from "./validate-execution-policy.js";
 
 type ConfigurationResult =

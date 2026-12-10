@@ -1,7 +1,7 @@
 import type { GovernanceLedger } from "../../records/ledger/ledger.js";
 import type { InvokeSpecialistRequest } from "./data-flow/input.js";
 import { validateStoredIssuance } from "../../approval/index.js";
-import { requireCurrentSystemPolicy } from "../../policy/staffing/staffing-system-policy.js";
+import { requireCurrentSystemPolicy } from "../../policy/repository/staffing/repository-staffing-policy.js";
 import { resolveGovernanceRepository } from "../../records/ledger/governance-transaction.js";
 import type { InvocationAttempt } from "./permit/invocation-attempt.js";
 import { evaluateInvocationRequest } from "./evaluate-invocation.js";

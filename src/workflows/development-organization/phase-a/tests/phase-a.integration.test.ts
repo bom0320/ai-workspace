@@ -2047,6 +2047,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
   }
 
   const delegationDraft = {
+    budget: executionPolicy.budget,
+    durationMs: executionPolicy.maxDelegationDurationMs,
     readScopes: [{ kind: "file", path: "README.md" }],
     writeScopes: [{ kind: "file", path: "README.md" }],
     shellCommands: ["git diff --check"],
@@ -2295,7 +2297,14 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "narrower",
     "direction-only",
     "over-policy",
-    "agent-budget",
+    "over-execution-count",
+    "over-timeout",
+    "over-duration",
+    "missing-budget",
+    "missing-duration",
+    "invalid-budget",
+    "invalid-duration",
+    "policy-changed-during-proposal",
     "failure",
     "invalid-confirmation",
   ] as const)(
@@ -2308,21 +2317,57 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       };
       configureExecutionPolicy();
       const version = configureExecutionPolicy(policy);
+      const proposed = {
+        ...delegationDraft,
+        budget:
+          mode === "exact"
+            ? policy.budget
+            : { maxExecutions: 2, maxTimeoutMs: 30_000 },
+        durationMs:
+          mode === "exact" ? policy.maxDelegationDurationMs : 15 * 60_000,
+      };
+      const {
+        budget: _budget,
+        durationMs: _duration,
+        ...capabilities
+      } = proposed;
+      const rejectedDrafts: Partial<Record<typeof mode, unknown>> = {
+        "over-policy": {
+          ...proposed,
+          writeScopes: [{ kind: "file", path: "outside.md" }],
+        },
+        "over-execution-count": {
+          ...proposed,
+          budget: {
+            ...proposed.budget,
+            maxExecutions: policy.budget.maxExecutions + 1,
+          },
+        },
+        "over-timeout": {
+          ...proposed,
+          budget: {
+            ...proposed.budget,
+            maxTimeoutMs: policy.budget.maxTimeoutMs + 1,
+          },
+        },
+        "over-duration": {
+          ...proposed,
+          durationMs: policy.maxDelegationDurationMs + 1,
+        },
+        "missing-budget": { ...capabilities, durationMs: proposed.durationMs },
+        "missing-duration": { ...capabilities, budget: proposed.budget },
+        "invalid-budget": {
+          ...proposed,
+          budget: { ...proposed.budget, maxExecutions: 0 },
+        },
+        "invalid-duration": { ...proposed, durationMs: "900000" },
+      };
       const agent = vi.fn<governance.ExecutionDelegationProposalAgent>(
         async () => {
           if (mode === "failure") throw new Error("Test failure");
-          if (mode === "agent-budget")
-            return {
-              ...delegationDraft,
-              budget: policy.budget,
-              durationMs: policy.maxDelegationDurationMs,
-            };
-          if (mode === "over-policy")
-            return {
-              ...delegationDraft,
-              writeScopes: [{ kind: "file", path: "outside.md" }],
-            };
-          return delegationDraft;
+          if (mode === "policy-changed-during-proposal")
+            configureExecutionPolicy(policy);
+          return rejectedDrafts[mode] ?? proposed;
         }
       );
       const confirm = vi.fn(
@@ -2352,21 +2397,21 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             writeScopes: delegationDraft.writeScopes,
             shellCommands: executionPolicy.shellCommands,
             workerMode: undefined,
+            budget: policy.budget,
+            maxDelegationDurationMs: policy.maxDelegationDurationMs,
           },
         })
       );
       const advisory = review.executionDelegationProposal;
       if (
+        mode in rejectedDrafts ||
         mode === "failure" ||
-        mode === "over-policy" ||
-        mode === "agent-budget"
+        mode === "policy-changed-during-proposal"
       )
         expect(advisory).toBeUndefined();
       else
         expect(advisory).toMatchObject({
-          ...delegationDraft,
-          budget: policy.budget,
-          durationMs: policy.maxDelegationDurationMs,
+          ...proposed,
           policyVersion: version,
           synthesisDigest: governanceDigest(review.proposal),
         });
@@ -2388,10 +2433,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               budget:
                 mode === "narrower"
                   ? { maxExecutions: 1, maxTimeoutMs: 10_000 }
-                  : policy.budget,
+                  : proposed.budget,
               policyVersion: version,
               expiresAt: new Date(
-                Date.now() + policy.maxDelegationDurationMs
+                Date.now() + proposed.durationMs
               ).toISOString(),
             }
           : undefined;
@@ -3150,7 +3195,21 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             );
             expect(recorded.executionDelegations?.[0].grant).toMatchObject({
               writeScopes: freshWrite ? delegationDraft.writeScopes : [],
+              budget: delegationDraft.budget,
             });
+            const directionAction =
+              chooseDirection.mock.results[0]?.value?.action;
+            if (directionAction?.action !== "approve")
+              throw new Error("Missing Direction Approval action.");
+            expect(recorded.executionDelegations?.[0].grant).toEqual(
+              directionAction.executionDelegation
+            );
+            expect(prompts[1]).toContain(
+              `Proposed delegation budget ceiling: ${delegationDraft.budget.maxExecutions} execution reservations, up to ${delegationDraft.budget.maxTimeoutMs} ms per execution`
+            );
+            expect(prompts[1]).toContain(
+              `Proposed delegation duration: ${delegationDraft.durationMs} ms from selection`
+            );
             expect(prompts[0]).toContain(
               "Execution policy write ceiling: README.md"
             );

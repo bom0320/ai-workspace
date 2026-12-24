@@ -33,7 +33,7 @@ Staffing Policy의 분석 상한을 사용하며, Human 승인 후 발급 시점
 | 시점 | Human이 보는 내용 | 검증 경계 |
 | --- | --- | --- |
 | Goal Submission | 저장소, Goal, 제약, 초기 접근·공유 상한, 실행 정책의 읽기·쓰기 제안 상한 | 현재 HEAD·정책·제출 입력을 Binding에 결합한다. 일회용 Receipt 검증 후 누락된 초기 설정을 기록한다. |
-| Direction Approval | 해결 방향, 근거, Trade-off, 위험, 접근 범위, 실행 예산, 유효 기간 | 한 선택으로 Action과 Receipt를 결합한다. Governance가 현재 방향·정책·위임을 검증한다. |
+| Direction Approval | 해결 방향, 근거, Trade-off, 위험, 접근 범위와 CEO가 제안한 실행 예약 상한·실행당 제한 시간·위임 기간 | 한 선택으로 Action과 Receipt를 결합한다. Governance가 현재 방향·정책·위임을 검증한다. |
 | Final Review | Executive Report 요약, 충족 여부, 통합·검증, 변경 파일, 위험과 한계 | 한 선택으로 수용·거부·보류를 기록한다. 전체 보고서·Evidence·Patch 열람은 선택적으로 제공한다. |
 
 CLI는 Clack 0.11의 `text`, `intro`, `outro`, `log`, `spinner`, `isCancel`을 비승인 UI에 사용한다.

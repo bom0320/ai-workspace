@@ -42,8 +42,8 @@ export function collectDirectionReviewAction(presentation: DirectionReview) {
           `Requested read scope: ${bounds?.read.join(", ") || "none"}`,
           `Requested write scope: ${bounds?.write.join(", ") || "none"}`,
           `Verification commands: ${proposal.shellCommands.join(", ") || "none"}`,
-          `Maximum permitted execution budget: ${proposal.budget.maxExecutions} runs (not planned usage), at most ${proposal.budget.maxTimeoutMs} ms each`,
-          `Delegation duration: ${proposal.durationMs} ms from selection`,
+          `Proposed delegation budget ceiling: ${proposal.budget.maxExecutions} execution reservations, up to ${proposal.budget.maxTimeoutMs} ms per execution`,
+          `Proposed delegation duration: ${proposal.durationMs} ms from selection`,
           `Rationale: ${proposal.rationale}`,
           ...(proposal.workerMode
             ? [

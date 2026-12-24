@@ -474,6 +474,20 @@ it("submits a Goal without analysis files and lets Staffing choose exact files w
   const args = ["--repo", root, "--goal", "Explain repeated requests"];
   const input = readOrganizationInput(parseOrganizationOptions(args));
   const submission = { goal: input.goal };
+  expect(governance.initializeOrganization(submission)).toMatchObject({
+    status: "confirmation-required",
+    executionBounds: {
+      writeScopes: [
+        { kind: "file", path: "a.ts" },
+        { kind: "directory", path: "src" },
+      ],
+    },
+  });
+  expect(
+    withGovernanceLedger(
+      (ledger) => ledger.repositories[governanceDigest(root)]
+    )
+  ).toBeUndefined();
   const withShare = readOrganizationInput(
     parseOrganizationOptions([...args, "--share-path", "src/client.ts"])
   );
@@ -490,6 +504,7 @@ it("submits a Goal without analysis files and lets Staffing choose exact files w
     terminal.decide = undefined;
   }
   expect(screens).toHaveLength(1);
+  expect(screens[0]).toContain("Execution policy write ceiling: a.ts, src/");
   expect(screens[0]).toContain(
     "Analysis delegation initial invocation limit: 2"
   );
@@ -515,10 +530,7 @@ it("submits a Goal without analysis files and lets Staffing choose exact files w
   });
   expect(repository().executionPolicies?.[0].policy).toMatchObject({
     readScopes: scopes,
-    writeScopes: ["a.ts", "src/cache.ts", "src/client.ts"].map((path) => ({
-      kind: "file",
-      path,
-    })),
+    writeScopes: scopes,
     shellCommands: ["git diff --check"],
   });
   expect(repository().executionDelegations).toBeUndefined();
@@ -5364,6 +5376,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "outside-step",
     "uninspected",
     "new-file",
+    "new-file-outside",
+    "sensitive-file",
+    "internal-file",
     "new-file-collision",
     "symlink",
     "mixed-plan",
@@ -5372,6 +5387,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "legacy",
     "deadline",
     "write-completed",
+    "write-new-file",
+    "write-new-symlink",
+    "write-unlisted",
     "write-scope",
     "write-verification",
     "write-resume",
@@ -5391,6 +5409,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           "invalid-scope": "docs-extra/other.md",
           uninspected: "docs/extra-1.md",
           "new-file": "docs/new.md",
+          "write-new-file": "docs/new.md",
+          "write-new-symlink": "docs/new.md",
+          "new-file-outside": "docs-extra/new.md",
+          "sensitive-file": "docs/.env.local",
+          "internal-file": "docs/.ai-workspace/new.md",
           "new-file-collision": "docs/README.md/child.md",
           symlink: "docs/link.ts",
         }[mode as string] ?? path;
@@ -5401,7 +5424,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         steps: [
           {
             title:
-              mode === "new-file"
+              targetPath === "docs/new.md"
                 ? "Create the companion file"
                 : "Update the documentation",
             targetPaths: [
@@ -5503,9 +5526,16 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                   join(options.cwd, "docs-extra/other.md"),
                   "Out of scope\n"
                 );
+              else if (mode === "write-unlisted")
+                writeFileSync(
+                  join(options.cwd, "docs/unlisted.md"),
+                  "Unlisted\n"
+                );
+              else if (mode === "write-new-symlink")
+                symlinkSync("README.md", join(options.cwd, targetPath));
               else
                 writeFileSync(
-                  join(options.cwd, path),
+                  join(options.cwd, targetPath),
                   mode === "write-verification"
                     ? "Bad whitespace  \n"
                     : "Verified correction\n"
@@ -5674,6 +5704,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         symlink: "validation",
         "mixed-plan": "validation",
         "new-file": undefined,
+        "new-file-outside": "validation",
+        "sensitive-file": "validation",
+        "internal-file": "validation",
         "new-file-collision": "validation",
         "historical-result": undefined,
         "round-limit": "planning",
@@ -5681,6 +5714,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         prepared: undefined,
         inspection: undefined,
         "write-completed": undefined,
+        "write-new-file": undefined,
+        "write-new-symlink": undefined,
+        "write-unlisted": undefined,
         "write-scope": undefined,
         "write-verification": undefined,
         "write-resume": undefined,
@@ -5726,7 +5762,10 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           mode === "write-resume"
             ? await runAgain()
             : assignmentExecutionResult;
-        const passed = mode === "write-completed" || mode === "write-resume";
+        const passed =
+          mode === "write-completed" ||
+          mode === "write-new-file" ||
+          mode === "write-resume";
         if (mode === "write-artifact")
           vi.mocked(filesystem.writeFileSync).mockRestore();
         expect(final).toMatchObject({
@@ -5815,6 +5854,23 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           "Original content\n"
         );
         if (records[0]?.status === "write-completed") {
+          if (mode === "write-new-file") {
+            expect(filesystem.existsSync(join(root, targetPath))).toBe(false);
+            expect(
+              JSON.parse(
+                readFileSync(
+                  join(records[0].artifacts.directory, "result.json"),
+                  "utf8"
+                )
+              )
+            ).toMatchObject({ evidence: { changedPaths: [targetPath] } });
+            expect(
+              readFileSync(
+                join(records[0].artifacts.directory, "changes.patch"),
+                "utf8"
+              )
+            ).toContain("new file mode 100644");
+          }
           expect(
             readFileSync(
               join(records[0].artifacts.directory, "changes.patch"),

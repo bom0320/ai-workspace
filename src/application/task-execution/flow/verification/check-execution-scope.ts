@@ -1,3 +1,6 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+
 import type { TaskContract } from "@/contracts/specialist/task-contract.js";
 import { collectChangedPaths } from "@/services/evidence/index.js";
 import { checkScope } from "@/services/scope/index.js";
@@ -40,7 +43,27 @@ export function checkExecutionScope(
   state.scope = scope;
 
   if (scope.passed) {
-    return true;
+    try {
+      for (const path of state.evidence.changedPaths ?? []) {
+        const parts = path.split("/");
+        let target = workspaceRoot;
+        for (const [index, part] of parts.entries()) {
+          target = join(target, part);
+          const entry = lstatSync(target, { throwIfNoEntry: false });
+          if (!entry) break; // A recorded deletion has no working file.
+          if (
+            index === parts.length - 1 ? !entry.isFile() : !entry.isDirectory()
+          )
+            throw new Error(
+              `Changed path is not a regular workspace file: ${path}`
+            );
+        }
+      }
+      return true;
+    } catch (error) {
+      addExecutionFailure(state, "scope", error);
+      return false;
+    }
   }
 
   const alreadyRecorded = state.failures.some(

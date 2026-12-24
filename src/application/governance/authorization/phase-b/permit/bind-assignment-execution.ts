@@ -1,4 +1,5 @@
 import { governanceDigest } from "@/services/governance-records/index.js";
+import { isInspectablePath } from "@/services/repository-inspection/index.js";
 import { validateTaskExecutionContract } from "../../validate-task-execution-contract.js";
 import {
   AssignmentExecutionError,
@@ -95,6 +96,8 @@ export function bindAssignmentWriteExecution(
   )
     throw new AssignmentExecutionError("unsupported");
   const task = prepared.task;
+  if (task.allowedPaths.some((path) => !isInspectablePath(path)))
+    throw new AssignmentExecutionError("validation");
   try {
     validateTaskExecutionContract(task, delegation.grant);
     validateTaskExecutionContract(task, policy);

@@ -167,8 +167,11 @@ Governance가 기존 Lifecycle 조회·출처·공유 검증을 재사용하고,
 
 `pnpm dev`는 대화형 Goal 제출을 시작한다. Governance는 제출한 Goal, 저장소 HEAD, 승인 파일, 향후 제안 가능 범위 및
 현재 정책을 Binding으로 결합한다. 일회용 제출 Receipt 검증 뒤, 누락된 초기 정책을 한 Ledger 트랜잭션에서 생성한다.
-Staffing·Delegation·Execution Policy의 기존 검증 모델은 유지한다. 생성된 Phase B 정책은 운영 상한이며 실제 실행
-위임은 Direction Approval에서 확정한다. 활성 위임이 유효하지 않거나 기존 정책이 제출 범위를 초과하면 실행을 중단한다.
+신규 Execution Policy는 초기 접근 범위 안에서 현재 Snapshot으로 확인한 안전한 디렉터리와 파일을 쓰기 상한으로
+제시한다. 디렉터리 상한은 그 아래의 신규 파일 제안도 허용한다. 실제 실행 위임은 Direction Approval에서 확정하며
+TaskContract에는 수정하거나 생성할 정확한 파일 경로를 지정한다. Governance는 경로 권한과 Snapshot 충돌을 검증하고,
+Harness는 실제 변경 목록과 작업 파일 유형을 확인한다. 등록된 정책은 재사용하며, 활성 위임이 유효하지 않거나 기존
+정책이 제출 범위를 초과하면 실행을 중단한다.
 
 Clack은 터미널 표시와 비승인 입력을 맡는다. 권한을 수반하는 선택은 `/dev/tty`에서 직접 수집해 정확한 Binding의
 불투명하고 일회용인 Receipt를 생성한다. CLI는 Resume에 Action을 전달하고, 확인 콜백은 검증된 Binding과 일치하는

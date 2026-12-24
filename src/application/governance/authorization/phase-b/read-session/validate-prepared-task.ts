@@ -2,6 +2,7 @@ import { implementationPlanMatchesPaths } from "@/contracts/specialist/implement
 import { taskContractSchema } from "@/contracts/specialist/task-contract.js";
 import type { RepositorySnapshot } from "@/contracts/repository/snapshot.js";
 import { listRepositoryFilesAtCommit } from "@/infrastructure/git/index.js";
+import { isInspectablePath } from "@/services/repository-inspection/index.js";
 import type { CollaborativeSpecialistContext } from "@/application/specialist/analysis/index.js";
 import { validateTaskExecutionContract } from "../../validate-task-execution-contract.js";
 import { AssignmentExecutionError } from "../model/assignment-execution.js";
@@ -26,6 +27,7 @@ export function validatePreparedTask(
     );
     if (
       conflicts ||
+      task.allowedPaths.some((path) => !isInspectablePath(path)) ||
       !task.implementationPlan ||
       task.implementationSteps !== undefined ||
       !implementationPlanMatchesPaths(

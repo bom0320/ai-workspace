@@ -48,6 +48,11 @@ const draft: StaffingDraft = {
   rationale: "One analysis Specialist",
 };
 const propose: CEOStaffingDecision = { type: "propose", draft };
+const discover: CEOStaffingDecision = {
+  type: "discover",
+  directory: "src",
+  reason: "Locate relevant files",
+};
 const escalate: CEOStaffingDecision = {
   type: "escalate",
   reason: "Need Human choice",
@@ -281,6 +286,32 @@ describe("runStaffingLoop — draft / escalation only", () => {
     expect(agent).toHaveBeenCalledTimes(1);
   });
 
+  it("counts discovery against CEO rounds without consuming file reads", async () => {
+    const read = vi.spyOn(gitInfrastructure, "readRepositoryFileAtCommit");
+    const agent = agentSequence(discover, discover, propose);
+    expect(
+      await runStaffingLoop({ ...options, maxRounds: 2, agent })
+    ).toMatchObject({ status: "failed", failure: "round-limit", rounds: 2 });
+    expect(read).not.toHaveBeenCalled();
+    expect(agent).toHaveBeenCalledTimes(2);
+  });
+
+  it("blocks discovery results if the delegation is no longer current", async () => {
+    const agent = agentSequence(discover, propose);
+    const checkDelegation = vi
+      .fn(() => false)
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(true);
+    expect(
+      await runStaffingLoop({ ...options, agent, checkDelegation })
+    ).toMatchObject({
+      status: "failed",
+      failure: "delegation-unavailable",
+      rounds: 1,
+    });
+    expect(agent).toHaveBeenCalledTimes(1);
+  });
+
   it.each([propose, escalate])(
     "accepts $type on the last round",
     async (last) => {
@@ -293,7 +324,7 @@ describe("runStaffingLoop — draft / escalation only", () => {
     }
   );
 
-  it.each([propose, escalate, inspect("src/login.ts")])(
+  it.each([propose, escalate, discover, inspect("src/login.ts")])(
     "detects final Snapshot drift after $type",
     async (decision) => {
       for (const change of ["dirty", "head"]) {

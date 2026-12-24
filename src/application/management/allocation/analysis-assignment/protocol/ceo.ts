@@ -24,6 +24,13 @@ export const staffingDraftSchema = staffingProposalSchema
 // Inspection is a request, not permission to access Repository files.
 export const ceoStaffingDecisionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("propose"), draft: staffingDraftSchema }).strict(),
+  z.strictObject({
+    type: z.literal("discover"),
+    directory: z.string().min(1).optional(),
+    query: z.string().trim().min(1).optional(),
+    offset: z.number().int().nonnegative().optional(),
+    reason: z.string().min(1),
+  }),
   z
     .object({
       type: z.literal("inspect"),

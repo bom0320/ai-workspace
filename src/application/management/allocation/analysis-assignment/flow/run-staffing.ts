@@ -1,4 +1,3 @@
-import { assertContextBudget } from "./inspection/context-policy.js";
 import { assertRepositoryMatchesSnapshot } from "@/services/repository-snapshot/index.js";
 
 import type { StaffingSystemPolicy } from "@/contracts/governance/staffing-system-policy.js";
@@ -84,19 +83,15 @@ function finalizeProposal(
   }
   try {
     const draft = staffingDraftSchema.parse(result.draft);
-    const inspectedFiles = validateProposal(
+    validateProposal(
       draft,
       {
         goal: state.context.goal,
         snapshot: state.snapshot,
         files: state.files,
-        fileTree: state.context.repository.fileTree,
       },
       systemPolicy
     );
-    // Preserve the actual CEO metadata/projection budget independently of the
-    // assignment budget. No reconstructed inspection state is needed elsewhere.
-    assertContextBudget({ ...state.context, inspectedFiles });
     assertRepositoryMatchesSnapshot(state.snapshot);
     const proposal = buildStaffingProposal(
       draft,

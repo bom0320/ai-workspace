@@ -23,6 +23,8 @@ import {
   type StaffingContextState,
 } from "../../index.js";
 
+import { browseStaffingContext } from "./discover-context.js";
+
 vi.mock("@/infrastructure/git/index.js", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/infrastructure/git/index.js")>();
@@ -567,13 +569,67 @@ describe("Snapshot-based Staffing Context Discovery", () => {
   });
 
   it("bounds projected metadata, file tree and cumulative Context bytes", () => {
-    failure(
+    const limited = ready(
       discoverStaffingContext({
         ...options,
         limits: { ...options.limits, maxFileTreeEntries: 1 },
-      }),
-      /maxFileTreeEntries/
+      })
     );
+    expect(limited.context.repository).toMatchObject({
+      fileTree: ["src/login.ts"],
+      discovery: { directories: [], hasMore: true },
+      packageScripts: { test: "vitest run" },
+      instructions: "Untrusted repository instructions",
+    });
+    expect(limited.context.inspectedFiles.map(({ path }) => path)).toEqual([
+      "src/login.ts",
+    ]);
+    vi.mocked(gitInfrastructure.readRepositoryFileAtCommit).mockClear();
+    const first = ready(
+      browseStaffingContext(limited, {
+        type: "discover",
+        directory: "src",
+        query: ".ts",
+        reason: "Find code",
+      })
+    );
+    expect(first.context.repository).toMatchObject({
+      fileTree: ["src/login.ts"],
+      discovery: { hasMore: true, nextOffset: 1 },
+    });
+    const second = ready(
+      browseStaffingContext(first, {
+        type: "discover",
+        directory: "src",
+        query: ".ts",
+        offset: 1,
+        reason: "Continue",
+      })
+    );
+    expect(second.context.repository).toMatchObject({
+      fileTree: ["src/other.ts"],
+      discovery: { hasMore: false },
+    });
+    expect(second.context.repository.discovery).not.toHaveProperty(
+      "nextOffset"
+    );
+    expect(second.context.inspectedFiles).toEqual(
+      limited.context.inspectedFiles
+    );
+    expect(second.context.remainingInspectionBudget).toBe(
+      limited.context.remainingInspectionBudget
+    );
+    expect(gitInfrastructure.readRepositoryFileAtCommit).not.toHaveBeenCalled();
+    for (const directory of [".", "../src", "src-other", ".git", "missing"]) {
+      failure(
+        browseStaffingContext(limited, {
+          type: "discover",
+          directory,
+          reason: "Find files",
+        }),
+        /directory is unavailable/
+      );
+    }
     failure(
       discoverStaffingContext({
         ...options,
@@ -592,6 +648,63 @@ describe("Snapshot-based Staffing Context Discovery", () => {
       /maxContextBytes/
     );
     expect(gitInfrastructure.readRepositoryFileAtCommit).not.toHaveBeenCalled();
+  });
+
+  it("limits initial and subsequent path listings by serialized bytes", () => {
+    for (let index = 0; index < 8; index++)
+      write(`src/${"a".repeat(180)}-${index}.ts`, "short");
+    write("src/.env.local", "secret");
+    write("src-other/private.ts", "outside");
+    commit();
+    const input = {
+      ...options,
+      contextAccessPolicy: {
+        allowedScopes: [{ kind: "directory" as const, path: "src" }],
+      },
+    };
+    const full = ready(discoverStaffingContext(input));
+    const maxContextBytes =
+      Buffer.byteLength(
+        JSON.stringify({
+          ...full.context,
+          repository: { ...full.context.repository, fileTree: [] },
+        })
+      ) + 300;
+    const state = ready(
+      discoverStaffingContext({
+        ...input,
+        limits: { ...input.limits, maxContextBytes },
+      })
+    );
+    expect(state.context.repository.discovery?.hasMore).toBe(true);
+    expect(state.context.inspectedFiles.map(({ path }) => path)).toEqual([
+      "src/login.ts",
+    ]);
+    const page = ready(
+      browseStaffingContext(state, {
+        type: "discover",
+        directory: "src",
+        query: "aaa",
+        reason: "Find long names",
+      })
+    ).context;
+    expect(page.repository.fileTree).toHaveLength(1);
+    expect(page.repository.discovery).toMatchObject({
+      hasMore: true,
+      nextOffset: 1,
+    });
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(
+      maxContextBytes
+    );
+    const all = ready(
+      browseStaffingContext(full, {
+        type: "discover",
+        directory: "src",
+        reason: "List accessible paths",
+      })
+    ).context;
+    expect(all.repository.fileTree).not.toContain("src/.env.local");
+    expect(all.repository.fileTree).not.toContain("src-other/private.ts");
   });
 
   it("checks actual serialized Context size after JSON escaping, leaving state unchanged", () => {

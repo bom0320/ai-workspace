@@ -14,8 +14,8 @@ pnpm dev organization --repo /path/to/repository --goal "반복되는 데이터 
 `--analysis-path <file-or-directory>`로 초기 읽기 상한을 좁힐 수 있다. `--analysis-path`, `--constraint`,
 `--share-path <file>`는 반복할 수 있다. 공유 경로는 승인된 초기 읽기 상한에 포함되는 정확한 추적 파일이어야
 하며 실제 공유에는 기존 실행 정책과 위임 검증이 적용된다. `--share-path`를 생략하면 기본 공유 목록을 만들지
-않는다. 이 경우 파일 근거 공유가 제한되며 Result Review가 `undetermined`로 남을 수 있다. File Tree가 기본
-한도인 128개를 초과하면 기존 Discovery에서 중단한다.
+않는다. 이 경우 파일 근거 공유가 제한되며 Result Review가 `undetermined`로 남을 수 있다. File Tree의 기본 128개 한도는 CEO에게 표시하는 파일·디렉터리 목록에 적용한다. 전체 목록이 한도를 넘으면
+초기 개요와 추가 탐색 페이지를 사용한다. Git Snapshot 파일 목록의 8 MiB 출력 제한은 계속 적용된다.
 
 Phase A 분석은 읽기 전용이다. Human은 Goal Submission에서 실행 방식을 고르는 대신 제안 가능한 권한
 상한을 확인한다. 신규 Execution System Policy의 쓰기 제안 상한은 확인된 Commit에서 읽기 상한 안에 있고

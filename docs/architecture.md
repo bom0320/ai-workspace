@@ -665,7 +665,7 @@ validateContextAccessPolicy / isContextPathAllowed / isContextScopeContained가 
 재사용하여 범위 해석과 포함 관계를 담당한다. Schema parsing만으로 경로 안전성이나 승인 출처가 증명되지는 않는다.
 Discovery는 같은 Commit의 regular 파일 목록에 이 정책과 기존 민감 경로 차단을 적용한 뒤 CEO에 노출한다.
 Content 요청과 root metadata 로딩에서도 정책·파일 안전성·예산을 다시 검사한다. Initial Seeding의 파일
-선택 규칙은 바꾸지 않고 필터링된 fileTree에서 기존 v1 선택 기능을 재사용한다.
+선택 규칙은 바꾸지 않고 정책을 통과한 전체 Snapshot 경로에서 기존 v1 선택 기능을 재사용한다. Metadata도 표시 중인 목록과 독립적으로 조회한다.
 
 Traversal / absolute / dot / empty segment / backslash / colon / control character는 거부한다.
 내부 디렉터리와 .aws / .ssh / .codex / .agents, .env 계열, private key 확장자, symlink / gitlink는
@@ -698,6 +698,14 @@ projection에서 제외한다. 원본 GoalSpec.targetRepository 자체의 값은
 자동으로 재작성하지는 않는다. 상태는 Harness 소유의 메모리 데이터이며 CEO 입력으로 받아서는 안 된다.
 Budget은 Context 파일 수에 관한 값이며 Agent invocation Budget Reservation이나 운영 권한이 아니다.
 
+전체 허용 파일 목록이 항목 수와 JSON byte 예산에 맞으면 초기 Context에 그대로 제공한다. 초과하면
+Goal에 직접 언급된 파일, 루트 파일 및 접근 가능한 최상위 디렉터리의 제한된 개요를 제공한다.
+CEO는 `discover`로 루트나 지정 디렉터리의 직속 구조를 확인하거나 경로의 부분 문자열로 하위 파일을
+검색할 수 있다. 같은 디렉터리와 검색어로 `nextOffset`을 전달하면 안정된 정렬 순서의 다음 페이지를
+받는다. 페이지는 이전 목록을 교체하고 이미 열람한 파일은 유지한다. 파일 및 디렉터리 항목 수와 실제
+Context byte 제한은 각 페이지에 적용된다. 탐색은 기존 CEO 호출 및 시간 예산을 사용하며, 파일 내용
+열람과 파일 수 예산은 기존 `inspect` 경로에서 관리한다.
+
 Step 2.3은 이 public API를 아래 Staffing Loop와 연결하고 R2는 같은 Run의 Proposal을 최종화한다.
 Staffing Approval / Scope 발급은 Step 3의 별도 Governance API로 연결한다. 이 Context Discovery 함수는 Specialist나 Graph를 실행하지 않으며, 후속 Specialist 실행은 Step 5.3–5.4 Workflow가 담당한다.
 
@@ -708,7 +716,9 @@ runStaffing({ goal, systemPolicy: StaffingSystemPolicy, maxRounds, timeoutMs?, a
 → validate CEO call limits → discoverStaffingContext() → Harness-owned state
 → Snapshot assert → createStaffingContext() (cloned projection) → CEO call
 → Snapshot assert → ceoStaffingDecisionSchema validation (injected Agent도 검증)
-   ├─ inspect → 마지막 Round면 즉시 failed(round-limit), 파일 로딩 없음
+   ├─ discover → 마지막 Round면 failed(round-limit), 추가 탐색 없음
+   │           → 위임·Snapshot 확인 → 목록 교체 → 다음 CEO call
+   ├─ inspect → 마지막 Round면 failed(round-limit), 파일 로딩 없음
    │          → inspectStaffingContext() → 새 state → 다음 CEO call
    ├─ propose → 내부 Draft + state → R2 Policy Validation / Finalization
    │          → proposed { proposal, rounds }
@@ -724,8 +734,8 @@ ephemeral, approval never, web disabled, project docs 자동 로딩 차단, shel
 호출당 15분이며 timeoutMs로 변경한다. Codex CLI 0.163.0의 help와 실제 호출에서 해당 설정 수용을 확인했다.
 기존 Process lifecycle의 하위 process 종료 범위와 플랫폼 한계는 그대로 유지한다.
 
-Prompt는 원본 Goal / Constraints 보존, 후보 Specialist ID 사용, 분석 업무·Context·예산 제안과 최소한의
-inspect / 필요한 Human escalate를 지시한다. AGENTS.md와 파일 내용은 untrusted data다. TaskContract,
+Prompt는 원본 Goal / Constraints 보존, 후보 Specialist ID 사용, 분석 업무·Context·예산 제안 및 필요한
+discover / inspect / escalate를 지시한다. AGENTS.md와 파일 내용은 untrusted data다. TaskContract,
 Harness ID / Approval / Scope / Authority 생성이나 코드 수정·Specialist 실행을 지시하지 않는다.
 등록 여부·Assignment 적합성·Draft Context 접근권·운영 예산 정책은 Prompt나 구조 검증으로 보장하지 않는다.
 구조적으로 유효한 Draft도 공식 Proposal Finalization / Validation과 Human Approval이 필요하다.
@@ -733,7 +743,7 @@ Harness ID / Approval / Scope / Authority 생성이나 코드 수정·Specialist
 `flow/run-staffing.ts`는 Discovery / CEO Loop / Validation / Finalization을 조합하고,
 `flow/orchestration/run-staffing-loop.ts`가 Projection / Inspection을 재사용하며 반복을 제어한다.
 maxRounds는 양의 safe integer이고 rounds는 실제 CEO 호출 직전에 증가한다. 실패한 호출도 포함한다.
-마지막 Round의 propose / escalate는 가능하지만 inspect는 추가 파일 로딩·호출 없이 종료한다.
+마지막 Round의 propose / escalate는 가능하다. discover / inspect는 추가 탐색·파일 로딩·호출 없이 종료한다.
 매 호출 전후와 각 Inspection의 기존 전후 Snapshot 검사를 보존하며 최종 propose / escalate도 변경된
 Repository로 성공하지 않는다. State·Goal은 모델 출력으로 교체하지 않고 매번 Context 복제본을 전달한다.
 주입 Agent의 timeout / 취소 구현은 해당 Harness adapter 책임이며 timeoutMs는 기본 Codex Adapter에 적용한다.
@@ -798,7 +808,7 @@ validateStaffingProposal(proposal, systemPolicy)도 동일한 전체 계약을 �
 - 등록된 Specialist ID만 허용한다. Phase A는 Specialist당 하나의 분석 Assignment만 허용하고 중복 배치를
   거부한다. 선택된 등록 authority는 read-only / shellExecution false여야 한다. 역할·objective의 의미적 적합성은 증명하지 않는다.
 - Assignment 내부 중복 contextPaths는 거부한다. 서로 다른 Assignment가 같은 파일을 참조하는 것은 허용한다.
-  Context access scopes와 같은 Snapshot의 filtered fileTree, 경로·secret-like 정책, regular mode(100644/100755),
+  Context access scopes와 같은 Snapshot의 추적 파일 목록, 경로·secret-like 정책, regular mode(100644/100755),
   파일 크기를 모두 확인한다. Symlink / Gitlink / Directory / 존재하지 않는 파일은 허용하지 않는다.
 - 기존 inspection policy의 isInspectablePath / requireFile / Context byte 검사를 재사용한다. 전체 배치를
   preflight한 뒤 같은 commit의 Git blob을 읽고 UTF-8 / binary와 실제 JSON 직렬화 Context 크기를 검사한다.
@@ -828,18 +838,17 @@ Decision / Comparison / Planning / Execution이나 LangGraph Workflow로 자동 
 ### Staffing Validation과 Governance 경계
 
 Staffing의 공통 validateProposal()은 CEO Inspection state가 아니라 원본 Goal / Snapshot,
-Commit 파일 목록과 filtered fileTree, 원본 Goal / Snapshot 및 하나의 System Policy를 받는다.
+Commit 파일 목록 및 하나의 System Policy를 받는다.
 최초 Finalization은 private Run에서 이 사실들을 전달한다. 공개 validateStaffingProposal()은 확정된
 Proposal을 파싱하고 현재 Snapshot의 파일 목록을 조회하여 같은 규칙을 적용한다. Assignment ID 중복도
 별도로 거부한다. packageScripts나 남은 Inspection Budget을 가짜로 구성하지 않는다.
 
 두 byte budget은 독립적으로 검사한다. CEO Inspection은 실제 StaffingContext 전체의 JSON 크기를
-측정한다. Assignment Context는 Goal / Snapshot / Draft, fileTree와 전체 System Policy 및
+측정한다. Assignment Context는 Goal / Snapshot / Draft, 전체 System Policy 및
 고유 Context 파일 내용을 포함하는 검증 envelope의 UTF-8 JSON 크기를 측정한다. 파일 읽기 전에는
 전체 경로·mode·파일 수·크기와 envelope + 원시 파일 크기를 검사하고, 읽은 뒤 JSON escape까지 포함해
-다시 검사한다. 두 검사 모두 기존 maxContextBytes를 상한으로 사용한다. 최초 Finalization에서는 실제
-CEO Metadata를 포함한 projection에 선택 파일을 넣는 기존 검사도 유지한다. 따라서 새 공통 검사는
-추가 제한이며 CEO Context 제한을 대신하지 않는다. 서로 다른 검사 대상의 크기를 같다고 간주하지 않는다.
+다시 검사한다. 두 검사 모두 기존 maxContextBytes를 상한으로 사용한다. Proposal 검증은 CEO에게
+표시된 탐색 페이지나 탐색 이력에 의존하지 않는다.
 
 Governance의 approval/은 신규 승인·기록·Scope 발급 및 저장된 Scope의 유효성 조회를 소유한다.
 authorization/은 순수 Invocation Eligibility와 저장 Scope 기반 Authorization·Budget Reservation·실행 입력 발급을 소유한다.
@@ -1546,7 +1555,7 @@ createPhaseAGraph().invoke(input, threadConfig)
 ```
 
 `validateProposal()`은 등록·Authority·Assignment·정책 Context·파일 mode/크기·예산의 공통 규칙이다.
-입력은 Goal/Snapshot/Commit files/filtered fileTree라는 검증 사실이며 CEO Inspection State가 아니다.
+입력은 Goal/Snapshot/Commit files라는 검증 사실이며 CEO Inspection State가 아니다.
 완성된 Proposal의 `validateStaffingProposal()`은 Schema·Assignment ID 중복 검사와 Snapshot assert 전후,
 Commit tree 조회를 추가한 뒤 같은 `validateProposal()`을 호출한다. 첫 Finalization은 같은 Run의 원본을
 연결하지만 외부 Proposal 재검증은 원본 Goal의 발급 출처를 별도로 인증하지 않는다.

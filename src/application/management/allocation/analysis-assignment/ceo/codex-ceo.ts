@@ -54,20 +54,23 @@ export async function runCodexCEO(
     ...(input.assignmentConstraints
       ? [
           "For automatic Staffing, use only the Specialists, delegatedContextScopes, and maxAgentInvocations in assignmentConstraints.",
-          "Each assignment Context path must be an exact file in fileTree and within delegatedContextScopes. A file scope allows only that file. A directory scope allows descendant files.",
+          "Each assignment Context path must be an exact Snapshot file within delegatedContextScopes. A file scope allows only that file. A directory scope allows descendant files.",
           "The Repository fileTree and inspection limits are for CEO discovery and may be broader than assignment scope. Escalate if the delegated assignment limits cannot cover the analysis.",
         ]
       : []),
     "Assignment objective is this Goal's analysis delegation, distinct from the Specialist's default role objective.",
     "Do not generate Proposal or Assignment IDs, approvalRecordId, policyVersion, scope, authority, repositoryAccess or shellExecution.",
-    "Choose exactly one action: inspect, propose, or escalate.",
+    "Choose exactly one action: discover, inspect, propose, or escalate.",
     "If current Context is sufficient, propose immediately; do not inspect merely for completeness or repeat already inspected files.",
-    "If additional allowed Repository Context is necessary and useful, inspect the minimum exact repository-relative file paths from repository.fileTree.",
+    "If additional allowed Repository Context is necessary and useful, inspect the minimum exact repository-relative file paths known from discovery or previously inspected Context.",
     "Respect limits.maxFilesPerRequest, remainingInspectionBudget and Context byte limits. Inspection requests are not file access permission; the Harness validates them.",
+    "Use discover only when you need relevant paths. Omit directory for the repository root. Without query, discover returns immediate children. With query, it searches descendant file paths for a case-insensitive substring.",
+    "Discovery replaces the path listing and preserves inspected files. It uses a CEO round, but no file inspection budget. repository.discovery.hasMore signals omitted entries. Use nextOffset with the same directory and query to continue a search or list.",
+    'Discover format: {"type":"discover","directory":"src","query":"button","reason":"Locate related code"}',
     "When Goal or Constraints require Human clarification, escalate with a reason and at least one concrete question.",
     "For propose, return a StaffingDraft only: intent, assignments, budget and rationale. It is not an approved StaffingProposal.",
     "intent: problem, desiredOutcome, considerations[], uncertainties[] (the arrays may be empty).",
-    "Each assignment: specialistId, objective, contextPaths (at least one file), rationale. Use only justified Context paths from the supplied fileTree.",
+    "Each assignment: specialistId, objective, contextPaths (at least one file), rationale. Use justified exact file paths from discovery or previously inspected Context.",
     "budget: maxAgentInvocations must be a positive integer proposing future Specialist activity; this is separate from inspection budget and CEO call limits.",
     ...(input.maxTotalAnalysisInvocations === undefined
       ? []

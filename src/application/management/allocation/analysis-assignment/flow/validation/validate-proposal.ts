@@ -25,7 +25,6 @@ export type ProposalValidationContext = {
   goal: GoalSpec;
   snapshot: RepositorySnapshot;
   files: CommitFile[];
-  fileTree: string[];
 };
 
 // Public finalization still accepts only the private Loop result.
@@ -95,8 +94,7 @@ export function validateProposal(
     for (const path of assignment.contextPaths) {
       if (
         !isInspectablePath(path) ||
-        !isContextPathAllowed(path, contextAccessPolicy) ||
-        !context.fileTree.includes(path)
+        !isContextPathAllowed(path, contextAccessPolicy)
       )
         throw new ProposalPolicyError(
           "Assignment Context is outside the permitted Snapshot file scope."
@@ -112,8 +110,8 @@ export function validateProposal(
   // content or a CEO-supplied file. Assignment Context limits don't consume CEO
   // inspection rounds or mutate the run's inspection state.
   // Assignment budget measures a deterministic validation envelope, not a
-  // reconstructed CEO Context. Include the full Harness configuration and file
-  // tree as well as proposal data; JSON escaping counts toward the same cap.
+  // reconstructed CEO Context. Include the policy and proposal data; JSON
+  // escaping counts toward the same cap.
   const { files: _commitFiles, ...facts } = context;
   const projection = {
     ...facts,

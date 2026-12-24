@@ -80,12 +80,11 @@ export function prepareInspection(
   };
 }
 
-export function createAllowedFileTree(
+export function listAllowedFilePaths(
   files: CommitFile[],
-  accessPolicy: ContextAccessPolicy,
-  limits: StaffingInspectionLimits
+  accessPolicy: ContextAccessPolicy
 ): string[] {
-  const fileTree = files
+  return files
     .filter(
       (file) =>
         ["100644", "100755"].includes(file.mode) &&
@@ -94,9 +93,6 @@ export function createAllowedFileTree(
     )
     .map(({ path }) => path)
     .sort();
-  if (fileTree.length > limits.maxFileTreeEntries)
-    throw new Error("Snapshot file tree exceeds maxFileTreeEntries.");
-  return fileTree;
 }
 
 // Root metadata follows the same regular-file and byte limits as inspection,
@@ -106,18 +102,15 @@ export function prepareMetadataInspection(
   context: StaffingContext,
   accessPolicy: ContextAccessPolicy
 ): string[] {
-  const { fileTree } = context.repository;
   const { limits } = context;
-  const metadata = ["package.json", "AGENTS.md"].filter((path) =>
-    fileTree.includes(path)
+  const metadata = ["package.json", "AGENTS.md"].filter(
+    (path) =>
+      files.some(
+        (file) => file.path === path && ["100644", "100755"].includes(file.mode)
+      ) &&
+      isInspectablePath(path) &&
+      isContextPathAllowed(path, accessPolicy)
   );
-  if (
-    metadata.some(
-      (path) =>
-        !isInspectablePath(path) || !isContextPathAllowed(path, accessPolicy)
-    )
-  )
-    throw new Error("Metadata access is outside Context policy.");
   const metadataBytes = metadata.reduce(
     (sum, path) => sum + requireFile(files, path, limits).size!,
     0

@@ -36,6 +36,13 @@ export const staffingContextSchema = z
         name: z.string().min(1),
         commitSha: z.string().min(1),
         fileTree: z.array(z.string().min(1)),
+        discovery: z
+          .strictObject({
+            directories: z.array(z.string().min(1)),
+            hasMore: z.boolean(),
+            nextOffset: nonnegativeInteger.optional(),
+          })
+          .optional(),
         packageScripts: z.record(z.string(), z.string()),
         instructions: z.string().optional(),
       })

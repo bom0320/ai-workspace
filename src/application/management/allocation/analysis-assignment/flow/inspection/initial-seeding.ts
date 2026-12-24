@@ -1,16 +1,13 @@
-import { selectGoalMentionedPaths } from "@/services/repository-inspection/index.js";
-
 import type { StaffingContextState } from "../../model/state.js";
 import { addInspectedFiles } from "./inspect-files.js";
 import { byteLength } from "./context-policy.js";
 
 export function seedInitialFiles(
-  state: StaffingContextState
+  state: StaffingContextState,
+  selected: string[]
 ): StaffingContextState {
   const { context, files } = state;
-  const { goal, limits } = context;
-  const { fileTree } = context.repository;
-  const selected = selectGoalMentionedPaths(fileTree, goal.objective);
+  const { limits } = context;
   // Preserve v1 optional seeding policy: skip over-budget selection rather than
   // trim it; skip large files and cap seed bytes at 64 KiB/file and 128 KiB total.
   if (

@@ -1,5 +1,9 @@
 import type { ContextAccessPolicy } from "@/contracts/repository/context-access-policy.js";
-import { validateContextAccessPolicy } from "@/services/repository-inspection/index.js";
+import {
+  isInspectablePath,
+  selectGoalMentionedPaths,
+  validateContextAccessPolicy,
+} from "@/services/repository-inspection/index.js";
 import { basename } from "node:path";
 
 import {
@@ -29,8 +33,10 @@ import { addInspectedFiles, loadRepositoryMetadata } from "./inspect-files.js";
 import { seedInitialFiles } from "./initial-seeding.js";
 import {
   assertContextBudget,
-  createAllowedFileTree,
+  byteLength,
+  listAllowedFilePaths,
 } from "./context-policy.js";
+import { directoryEntries, projectFileTree } from "./project-file-tree.js";
 
 // Keep Context types available through this module and the public API.
 export type { StaffingContextState } from "../../model/state.js";
@@ -91,13 +97,13 @@ export function discoverStaffingContext(
       snapshot.repositoryRoot,
       snapshot.commitSha
     );
-    const fileTree = createAllowedFileTree(files, contextAccessPolicy, limits);
+    const fileTree = listAllowedFilePaths(files, contextAccessPolicy);
     let context: StaffingContext = {
       goal,
       repository: {
         name: basename(snapshot.repositoryRoot),
         commitSha: snapshot.commitSha,
-        fileTree,
+        fileTree: [],
         packageScripts: {},
       },
       inspectedFiles: [],
@@ -128,13 +134,31 @@ export function discoverStaffingContext(
       context,
       contextAccessPolicy
     );
-    const initialState: StaffingContextState = {
-      snapshot,
-      context,
-      files,
-      contextAccessPolicy,
+    const selected = selectGoalMentionedPaths(fileTree, goal.objective);
+    const fullContext = {
+      ...context,
+      repository: { ...context.repository, fileTree },
     };
-    const state = seedInitialFiles(initialState);
+    if (
+      fileTree.length <= limits.maxFileTreeEntries &&
+      byteLength(fullContext) <= limits.maxContextBytes
+    ) {
+      context = fullContext;
+    } else {
+      const entries = directoryEntries(fileTree);
+      const related = new Set(selected);
+      context = projectFileTree(context, [
+        ...selected.map((path) => ({ path, directory: false })),
+        ...entries.filter(
+          ({ path, directory }) => !directory && !related.has(path)
+        ),
+        ...entries.filter(({ directory }) => directory),
+      ]);
+    }
+    const state = seedInitialFiles(
+      { snapshot, context, files, contextAccessPolicy },
+      selected
+    );
     assertRepositoryMatchesSnapshot(snapshot);
     return { status: "ready", state };
   } catch (error) {
@@ -161,6 +185,43 @@ export function inspectStaffingContext(
     const next = addInspectedFiles(state, decision.paths);
     assertRepositoryMatchesSnapshot(state.snapshot);
     return { status: "ready", state: next };
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+export function browseStaffingContext(
+  state: StaffingContextState,
+  request: unknown
+): StaffingContextResult {
+  try {
+    const decision = ceoStaffingDecisionSchema.parse(request);
+    if (decision.type !== "discover")
+      throw new Error("Expected a CEO discover request.");
+    assertRepositoryMatchesSnapshot(state.snapshot);
+    const { directory, query, offset = 0 } = decision;
+    if (directory !== undefined && !isInspectablePath(directory))
+      throw new Error("Discovery directory is unavailable.");
+    const prefix = directory === undefined ? "" : `${directory}/`;
+    const paths = listAllowedFilePaths(
+      state.files,
+      state.contextAccessPolicy
+    ).filter((path) => path.startsWith(prefix));
+    if (directory !== undefined && paths.length === 0)
+      throw new Error("Discovery directory is unavailable.");
+    const search = query?.toLowerCase();
+    const entries = search
+      ? paths
+          .filter((path) => path.toLowerCase().includes(search))
+          .map((path) => ({ path, directory: false }))
+      : directoryEntries(paths, prefix);
+    if (offset > entries.length)
+      throw new Error("Discovery offset is outside the result set.");
+    const context = projectFileTree(state.context, entries.slice(offset), {
+      offset,
+    });
+    assertRepositoryMatchesSnapshot(state.snapshot);
+    return { status: "ready", state: { ...state, context } };
   } catch (error) {
     return failed(error);
   }

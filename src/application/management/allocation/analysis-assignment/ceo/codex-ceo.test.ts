@@ -99,7 +99,7 @@ describe("runCodexCEO", () => {
       "Do not assume file contents",
       "only specialistId values from availableSpecialists",
       "Do not generate Proposal or Assignment IDs",
-      "inspect, propose, or escalate",
+      "discover, inspect, propose, or escalate",
       "propose immediately",
       "repeat already inspected files",
       "escalate with a reason",

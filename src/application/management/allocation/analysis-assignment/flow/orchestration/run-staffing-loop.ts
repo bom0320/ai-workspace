@@ -12,6 +12,7 @@ import {
 } from "../../protocol/ceo.js";
 import {
   discoverStaffingContext,
+  browseStaffingContext,
   createStaffingContext,
   inspectStaffingContext,
   type DiscoverStaffingContextOptions,
@@ -204,8 +205,40 @@ export async function runStaffingLoop(
     if (rounds === limits.data.maxRounds)
       return fail(
         "round-limit",
-        "CEO staffing round limit reached before further inspection."
+        "CEO staffing round limit reached before further discovery or inspection."
       );
+
+    if (decision.type === "discover") {
+      if (options.checkDelegation && !options.checkDelegation())
+        return fail(
+          "delegation-unavailable",
+          "The Staffing delegation is no longer current."
+        );
+      if (deadline !== undefined && deadline <= Date.now())
+        return fail("timeout", "CEO Staffing exhausted its time limit.");
+      const page = browseStaffingContext(state, decision);
+      if (options.checkDelegation && !options.checkDelegation())
+        return fail(
+          "delegation-unavailable",
+          "The Staffing delegation is no longer current."
+        );
+      if (page.status === "failed") {
+        try {
+          assertRepositoryMatchesSnapshot(state.snapshot);
+        } catch {
+          return fail(
+            "snapshot-drift",
+            "Repository changed during staffing discovery."
+          );
+        }
+        return fail(
+          "discovery",
+          "Staffing discovery request failed its path or budget checks."
+        );
+      }
+      state = page.state;
+      continue;
+    }
 
     const inspection = inspectStaffingContext(state, decision);
     if (inspection.status === "failed") {

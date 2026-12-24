@@ -970,6 +970,83 @@ it("keeps signed Staffing history readable when current Organization limits tigh
   }
 });
 
+it("approves Staffing after paging a Snapshot larger than the CEO path limit", async () => {
+  mkdirSync(join(root, "src"));
+  mkdirSync(join(root, "other"));
+  for (let index = 0; index < 30; index++)
+    writeFileSync(join(root, `src/source-${index}.ts`), "export {};\n");
+  writeFileSync(join(root, "src/button.ts"), "export const button = true;\n");
+  writeFileSync(join(root, "other/guide.md"), "Project notes\n");
+  git("add", ".");
+  git("commit", "-m", "Add large discovery fixture");
+  system.contextAccessPolicy.allowedScopes = [
+    { kind: "directory", path: "src" },
+    { kind: "directory", path: "other" },
+  ];
+  system.limits.maxFileTreeEntries = 2;
+  configure();
+  delegate(2, ["frontend"], system.contextAccessPolicy.allowedScopes);
+  const agent = vi
+    .fn<CEOStaffingAgent>()
+    .mockImplementationOnce(async (context) => {
+      expect(context.repository.discovery).toMatchObject({
+        directories: ["other", "src"],
+        hasMore: true,
+      });
+      return {
+        type: "discover",
+        directory: "src",
+        query: "button",
+        reason: "Locate the component",
+      };
+    })
+    .mockImplementationOnce(async (context) => {
+      expect(context.repository.fileTree).toEqual(["src/button.ts"]);
+      expect(context.remainingInspectionBudget).toBe(
+        system.limits.maxTotalFiles
+      );
+      return {
+        type: "inspect",
+        paths: ["src/button.ts"],
+        reason: "Read the component",
+      };
+    })
+    .mockResolvedValueOnce({
+      type: "discover",
+      directory: "other",
+      reason: "Locate supporting material",
+    })
+    .mockImplementationOnce(async (context) => {
+      expect(context.repository.fileTree).toEqual(["other/guide.md"]);
+      expect(context.inspectedFiles.map(({ path }) => path)).toEqual([
+        "src/button.ts",
+      ]);
+      expect(context.remainingInspectionBudget).toBe(
+        system.limits.maxTotalFiles - 1
+      );
+      return {
+        type: "propose",
+        draft: {
+          ...draft,
+          assignments: [
+            { ...draft.assignments[0], contextPaths: ["src/button.ts"] },
+          ],
+        },
+      };
+    });
+  const result = await inspectStaffingCheckpoint({
+    ...options,
+    agent,
+    maxRounds: 4,
+  });
+  expect(result).toMatchObject({
+    status: "approved",
+    scope: { assignments: [{ contextPaths: ["src/button.ts"] }] },
+  });
+  expect(agent).toHaveBeenCalledTimes(4);
+  expect(issuanceCount()).toBe(1);
+});
+
 describe("Real Staffing and Governance composition", () => {
   it("blocks an absent policy before any CEO invocation", async () => {
     expect(await inspectStaffingCheckpoint(options)).toMatchObject({

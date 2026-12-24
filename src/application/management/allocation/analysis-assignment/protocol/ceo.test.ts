@@ -104,6 +104,13 @@ describe("CEOStaffingDecision", () => {
         reason: "Need implementation context",
       },
       {
+        type: "discover",
+        directory: "src",
+        query: "login",
+        offset: 1,
+        reason: "Locate code",
+      },
+      {
         type: "escalate",
         reason: "Goal is ambiguous",
         questions: ["Which login flow?"],
@@ -121,6 +128,8 @@ describe("CEOStaffingDecision", () => {
       } else if (parsed.type === "inspect") {
         expectTypeOf(parsed.paths).toEqualTypeOf<string[]>();
         expectTypeOf(parsed.reason).toEqualTypeOf<string>();
+      } else if (parsed.type === "discover") {
+        expectTypeOf(parsed.offset).toEqualTypeOf<number | undefined>();
       } else {
         expectTypeOf(parsed.type).toEqualTypeOf<"escalate">();
         expectTypeOf(parsed.questions).toEqualTypeOf<string[]>();

@@ -296,6 +296,44 @@ describe("runStaffingLoop — draft / escalation only", () => {
     expect(agent).toHaveBeenCalledTimes(2);
   });
 
+  it("passes pagination conditions to the next CEO call and replaces them for a new search", async () => {
+    const agent = vi
+      .fn<CEOStaffingAgent>()
+      .mockResolvedValueOnce({ ...discover, query: " .ts " })
+      .mockImplementationOnce(async ({ repository }) => {
+        expect(repository.discovery).toEqual({
+          directories: [],
+          directory: "src",
+          query: ".ts",
+          hasMore: true,
+          nextOffset: 1,
+        });
+        const { directory, query, nextOffset } = repository.discovery!;
+        return { ...discover, directory, query, offset: nextOffset };
+      })
+      .mockImplementationOnce(async ({ repository }) => {
+        expect(repository.fileTree).toEqual(["src/other.ts"]);
+        expect(repository.discovery?.hasMore).toBe(false);
+        return { type: "discover", reason: "List the repository root" };
+      })
+      .mockImplementationOnce(async ({ repository }) => {
+        expect(repository.discovery).toEqual({
+          directories: ["src"],
+          hasMore: false,
+        });
+        expect(repository.fileTree).toEqual([]);
+        return propose;
+      });
+    expect(
+      await runStaffingLoop({
+        ...options,
+        limits: { ...options.limits, maxFileTreeEntries: 1 },
+        maxRounds: 4,
+        agent,
+      })
+    ).toMatchObject({ status: "proposed", rounds: 4 });
+  });
+
   it("blocks discovery results if the delegation is no longer current", async () => {
     const agent = agentSequence(discover, propose);
     const checkDelegation = vi

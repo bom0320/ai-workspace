@@ -219,6 +219,8 @@ export function browseStaffingContext(
       throw new Error("Discovery offset is outside the result set.");
     const context = projectFileTree(state.context, entries.slice(offset), {
       offset,
+      directory,
+      query,
     });
     assertRepositoryMatchesSnapshot(state.snapshot);
     return { status: "ready", state: { ...state, context } };

@@ -65,7 +65,7 @@ export async function runCodexCEO(
     "If additional allowed Repository Context is necessary and useful, inspect the minimum exact repository-relative file paths known from discovery or previously inspected Context.",
     "Respect limits.maxFilesPerRequest, remainingInspectionBudget and Context byte limits. Inspection requests are not file access permission; the Harness validates them.",
     "Use discover only when you need relevant paths. Omit directory for the repository root. Without query, discover returns immediate children. With query, it searches descendant file paths for a case-insensitive substring.",
-    "Discovery replaces the path listing and preserves inspected files. It uses a CEO round, but no file inspection budget. repository.discovery.hasMore signals omitted entries. Use nextOffset with the same directory and query to continue a search or list.",
+    "Discovery replaces the path listing and preserves inspected files. It uses a CEO round, but no file inspection budget. repository.discovery.hasMore signals omitted entries. To continue a page with nextOffset, send it as offset and reuse the directory and query stored in repository.discovery, keeping omitted fields omitted. An initial overview has no continuation offset; start a new discover request.",
     'Discover format: {"type":"discover","directory":"src","query":"button","reason":"Locate related code"}',
     "When Goal or Constraints require Human clarification, escalate with a reason and at least one concrete question.",
     "For propose, return a StaffingDraft only: intent, assignments, budget and rationale. It is not an approved StaffingProposal.",

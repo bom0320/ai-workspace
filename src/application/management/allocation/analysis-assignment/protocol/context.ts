@@ -39,6 +39,8 @@ export const staffingContextSchema = z
         discovery: z
           .strictObject({
             directories: z.array(z.string().min(1)),
+            directory: z.string().min(1).optional(),
+            query: z.string().min(1).optional(),
             hasMore: z.boolean(),
             nextOffset: nonnegativeInteger.optional(),
           })

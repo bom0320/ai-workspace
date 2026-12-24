@@ -19,7 +19,7 @@ export function directoryEntries(files: string[], prefix = ""): TreeEntry[] {
 export function projectFileTree(
   context: StaffingContext,
   entries: TreeEntry[],
-  page?: { offset: number }
+  page?: { offset: number; directory?: string; query?: string }
 ): StaffingContext {
   const { maxFileTreeEntries, maxContextBytes } = context.limits;
   const upperBound = Math.min(maxFileTreeEntries, entries.length);
@@ -38,6 +38,8 @@ export function projectFileTree(
             .filter((entry) => entry.directory)
             .map(({ path }) => path),
           hasMore,
+          ...(page?.directory !== undefined && { directory: page.directory }),
+          ...(page?.query !== undefined && { query: page.query }),
           ...(page && hasMore && { nextOffset: page.offset + count }),
         },
       },

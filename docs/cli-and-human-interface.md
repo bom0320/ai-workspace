@@ -24,6 +24,10 @@ Phase A 분석은 읽기 전용이다. Human은 Goal Submission에서 실행 방
 유효한 기존 실행 정책은 원본 그대로 사용한다. 조직이 분석 후 필요한 범위를 제안하고, 실제 실행 위임은
 Direction Approval에서 Human이 승인한 뒤 발급된다.
 
+Goal Submission은 자동 분석 위임의 초기·전체 호출 상한과 유효기간을 표시한다. 신규 위임은 Repository
+Staffing Policy의 분석 상한을 사용하며, Human 승인 후 발급 시점부터 24시간 유효하다. 기존 위임은
+승인된 예산과 만료 시각을 유지한다.
+
 ## 정상 실행의 판단 시점
 
 | 시점 | Human이 보는 내용 | 검증 경계 |

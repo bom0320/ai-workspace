@@ -41,6 +41,7 @@ export async function collectGoalSubmission(
   };
   const prepared = initializeOrganization(submission);
   if (prepared.status !== "confirmation-required") return null;
+  const delegation = prepared.analysisDelegation;
   const confirm = chooseHumanAction(
     [
       "Goal Submission",
@@ -49,6 +50,11 @@ export async function collectGoalSubmission(
       `Goal: ${submission.goal.objective}`,
       `Constraints: ${submission.goal.constraints?.join(", ") || "none"}`,
       `Staffing read access: ${prepared.readScopes.map(({ kind, path }) => (kind === "directory" ? `${path}/` : path)).join(", ")}`,
+      `Analysis delegation initial invocation limit: ${delegation.maxAgentInvocations}`,
+      `Analysis delegation total invocation limit: ${delegation.maxTotalAnalysisInvocations ?? delegation.maxAgentInvocations}`,
+      "durationMs" in delegation
+        ? `New analysis delegation validity: ${delegation.durationMs / (60 * 60_000)} hours from issuance`
+        : `Existing analysis delegation expires at: ${delegation.expiresAt}`,
       `Review sharing: ${submission.sharePaths?.join(", ") || "none"} (subject to policy)`,
       "Initial analysis does not authorize file changes or shell commands.",
       `Execution policy read ceiling: ${prepared.executionBounds.readScopes.map(({ kind, path }) => (kind === "directory" ? `${path}/` : path)).join(", ") || "none"}`,
@@ -58,7 +64,7 @@ export async function collectGoalSubmission(
       ...(prepared.executionPolicy.workerMode ? [codexWorktreeModeNotice] : []),
       prepared.reuse
         ? "Existing compatible policies will be reused."
-        : "Missing policies will be initialized within this scope. A new analysis delegation lasts 24 hours.",
+        : "Missing policies or delegation will be initialized within the confirmed terms.",
     ].join("\n"),
     [
       {

@@ -1059,6 +1059,12 @@ Governance 관리 기능에서 해당 정책을 철회하거나 적합한 새 �
 유효한 기존 기록을 재사용하고 누락된 기록만 준비한다. CLI는 재사용 시에도 Goal Confirmation을 유지하며
 단일 Receipt와 Ledger 트랜잭션을 사용한다.
 
+누락된 Human Delegation을 초기화할 때 초기 분석 상한은 승인할 Repository Staffing Policy의 초기 호출
+상한을, 전체 분석 상한은 정책의 전체 분석 상한을 사용한다. 정책에 `analysis`가 없으면 전체 상한은
+초기 상한과 같다. Refinement를 포함하는 전체 상한이 초기 상한보다 낮은 위임안은 차단한다. Goal
+Confirmation의 Binding은 Specialist, Context, 두 예산 상한과 발급 후 24시간이라는 기간을 결합한다.
+신규 위임의 절대 만료 시각은 승인 후 발급할 때 계산한다. 기존 위임은 저장된 상한과 만료 시각을 사용한다.
+
 폴더명은 정책의 소유 범위를 나타낸다. 기존 계약 이름, Ledger의 직렬화 필드, Policy Version과 승인
 Digest·Binding 의미는 기존 형식을 따른다. 실행 정책의 범위는 제안 상한이며, 실제 실행 권한은 기존
 Direction Approval 및 Authorization에서 발급한다.

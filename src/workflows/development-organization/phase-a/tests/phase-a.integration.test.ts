@@ -385,7 +385,22 @@ it("binds one Human Goal submission to atomic policy initialization and reuses c
   ).toThrow();
   expect(() => governance.initializeOrganization(submission, stale)).toThrow();
   const receipt = confirmHumanAction(pending.binding, "Submit Goal")!;
-  const result = governance.initializeOrganization(submission, receipt);
+  expect(pending.analysisDelegation).toMatchObject({
+    maxAgentInvocations: 2,
+    maxTotalAnalysisInvocations: 3,
+    durationMs: 24 * 60 * 60_000,
+  });
+  if (!("durationMs" in pending.analysisDelegation))
+    throw new Error("Expected an initial delegation.");
+  const { durationMs, ...approvedConditions } = pending.analysisDelegation;
+  const issuedAt = Date.now() + 60_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(issuedAt);
+  let result;
+  try {
+    result = governance.initializeOrganization(submission, receipt);
+  } finally {
+    clock.mockRestore();
+  }
   expect(result.status).toBe("ready");
   if (result.status !== "ready") throw new Error("Organization not ready.");
   expect(result.policyDigest).toBe(
@@ -402,6 +417,11 @@ it("binds one Human Goal submission to atomic policy initialization and reuses c
   );
   expect(recorded.systems).toHaveLength(1);
   expect(recorded.delegations).toHaveLength(1);
+  expect(recorded.delegations[0]).toMatchObject({
+    ...approvedConditions,
+    expiresAt: new Date(issuedAt + durationMs).toISOString(),
+  });
+  expect(recorded.delegations[0]).not.toHaveProperty("durationMs");
   expect(recorded.executionPolicies?.[0].policy).toMatchObject({
     readScopes: [{ kind: "file", path: "a.ts" }],
     writeScopes: [{ kind: "file", path: "a.ts" }],
@@ -458,7 +478,25 @@ it("submits a Goal without analysis files and lets Staffing choose exact files w
     parseOrganizationOptions([...args, "--share-path", "src/client.ts"])
   );
   expect(withShare.analysisPaths).toBeUndefined();
-  const submitted = await collectGoalSubmission(input);
+  const screens: string[] = [];
+  terminal.decide = (screen) => {
+    screens.push(screen);
+    return true;
+  };
+  let submitted;
+  try {
+    submitted = await collectGoalSubmission(input);
+  } finally {
+    terminal.decide = undefined;
+  }
+  expect(screens).toHaveLength(1);
+  expect(screens[0]).toContain(
+    "Analysis delegation initial invocation limit: 2"
+  );
+  expect(screens[0]).toContain("Analysis delegation total invocation limit: 3");
+  expect(screens[0]).toContain(
+    "New analysis delegation validity: 24 hours from issuance"
+  );
   expect(submitted?.sharePaths).toBeUndefined();
   if (!submitted) throw new Error("Goal Submission failed.");
   const repository = () =>
@@ -507,6 +545,7 @@ it("submits a Goal without analysis files and lets Staffing choose exact files w
         type: "propose",
         draft: {
           ...draft,
+          budget: { maxAgentInvocations: 2, maxTotalAnalysisInvocations: 3 },
           assignments: draft.assignments.map((assignment) => ({
             ...assignment,
             specialistId: "generalist",
@@ -526,7 +565,10 @@ it("submits a Goal without analysis files and lets Staffing choose exact files w
   );
   expect(state.approvalResult).toMatchObject({
     status: "approved",
-    scope: { assignments: [{ contextPaths: ["src/client.ts"] }] },
+    scope: {
+      assignments: [{ contextPaths: ["src/client.ts"] }],
+      budget: { maxAgentInvocations: 2, maxTotalAnalysisInvocations: 3 },
+    },
   });
   expect(agent).toHaveBeenCalledTimes(2);
 
@@ -629,8 +671,10 @@ it("reuses an existing read-only execution policy without enabling write proposa
 });
 
 it("initializes only the missing execution policy for approved Staffing and Delegation", () => {
+  system.maxAgentInvocations = 5;
+  system.analysis = { maxTotalAnalysisInvocations: 10, maxRefinementRounds: 2 };
   configure();
-  delegate(1);
+  delegate(2, ["frontend"], system.contextAccessPolicy.allowedScopes, 3);
   const read = () =>
     withGovernanceLedger(
       (ledger) => ledger.repositories[governanceDigest(root)]
@@ -642,6 +686,11 @@ it("initializes only the missing execution policy for approved Staffing and Dele
     throw new Error("Missing Goal confirmation.");
   expect(read()).toEqual(before);
   expect(pending.reuse).toBe(false);
+  expect(pending.analysisDelegation).toMatchObject({
+    maxAgentInvocations: 2,
+    maxTotalAnalysisInvocations: 3,
+    expiresAt: before.delegations[0].expiresAt,
+  });
   expect(
     governance.initializeOrganization(
       submission,
@@ -664,6 +713,47 @@ it("initializes only the missing execution policy for approved Staffing and Dele
   );
   expect(read()).toEqual(initialized);
 });
+
+it.each([10, undefined, 3])(
+  "uses an approved Staffing Policy with total analysis budget %s for initial delegation",
+  (total) => {
+    system.maxAgentInvocations = 5;
+    system.analysis =
+      total === undefined
+        ? undefined
+        : { maxTotalAnalysisInvocations: total, maxRefinementRounds: 2 };
+    configure();
+    const submission = { goal: { ...options.goal, targetRepository: root } };
+    if (total === 3) {
+      expect(() => governance.initializeOrganization(submission)).toThrow(
+        /total analysis budget cannot be below/
+      );
+      const entry = withGovernanceLedger(
+        (ledger) => ledger.repositories[governanceDigest(root)]
+      );
+      expect(entry.delegations).toEqual([]);
+      expect(entry.executionPolicies).toBeUndefined();
+      return;
+    }
+    const pending = governance.initializeOrganization(submission);
+    if (pending.status !== "confirmation-required")
+      throw new Error("Missing Goal confirmation.");
+    const conditions = {
+      maxAgentInvocations: 5,
+      maxTotalAnalysisInvocations: total ?? 5,
+    };
+    expect(pending.analysisDelegation).toMatchObject(conditions);
+    expect(
+      governance.initializeOrganization(
+        submission,
+        confirmHumanAction(pending.binding, "Submit Goal")!
+      )
+    ).toMatchObject({ status: "ready" });
+    expect(governance.getStaffingSystemPolicy(root, true)).toMatchObject({
+      assignmentConstraints: conditions,
+    });
+  }
+);
 
 it.each(["expired", "superseded", "revoked execution"] as const)(
   "does not replace %s Governance records during initialization",

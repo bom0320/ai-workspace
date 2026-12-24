@@ -14,6 +14,7 @@ import {
   isInspectablePath,
 } from "@/services/repository-inspection/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
+import { initialHumanDelegationDurationMs } from "../../approval/staffing/delegation/build-initial-human-delegation.js";
 import { consumeCurrentHumanConfirmation } from "../../approval/shared/approval-input.js";
 import { resolveExistingPolicies } from "./resolve-existing-policies.js";
 import { prepareMissingPolicies } from "./prepare-missing-policies.js";
@@ -129,6 +130,12 @@ export function initializeOrganization(
           "Review sharing must stay inside the submitted file scope."
         );
 
+      // The receipt binds the duration, which is stable across the review.
+      // The absolute expiry of a new delegation is assigned when it is issued.
+      const { expiresAt, ...conditions } = analysis;
+      const initialDelegation = active
+        ? undefined
+        : { ...conditions, durationMs: initialHumanDelegationDurationMs };
       const binding = governanceDigest({
         action: "submit-organization-goal",
         root,
@@ -140,6 +147,7 @@ export function initializeOrganization(
         system,
         delegation: previous?.delegations.at(-1),
         currentExecution,
+        initialDelegation,
       });
       if (!receipt)
         return {
@@ -150,6 +158,7 @@ export function initializeOrganization(
           readScopes: staffing.contextAccessPolicy.allowedScopes,
           executionBounds,
           executionPolicy,
+          analysisDelegation: initialDelegation ?? { ...conditions, expiresAt },
           reuse: !!(system && active && currentExecution),
         } as const;
 
@@ -170,9 +179,12 @@ export function initializeOrganization(
         ...approval,
         id: governanceDigest({ receipt: approval.id, purpose }),
       });
-      if (!active) {
+      if (initialDelegation) {
         entry.delegations.push({
-          ...analysis,
+          ...conditions,
+          expiresAt: new Date(
+            Date.now() + initialDelegation.durationMs
+          ).toISOString(),
           id: `delegation-${evidence("analysis").id}`,
           version: 1,
           repositoryRoot: root,

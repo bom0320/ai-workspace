@@ -41,6 +41,7 @@ export function collectDirectionReviewAction(presentation: DirectionReview) {
       ? [
           `Requested read scope: ${bounds?.read.join(", ") || "none"}`,
           `Requested write scope: ${bounds?.write.join(", ") || "none"}`,
+          `Requested review sharing scope: ${proposal.shareScopes?.map(({ kind, path }) => `${kind}: ${path}`).join(", ") || "none"}`,
           `Verification commands: ${proposal.shellCommands.join(", ") || "none"}`,
           `Proposed delegation budget ceiling: ${proposal.budget.maxExecutions} execution reservations, up to ${proposal.budget.maxTimeoutMs} ms per execution`,
           `Proposed delegation duration: ${proposal.durationMs} ms from selection`,
@@ -68,7 +69,7 @@ export function collectDirectionReviewAction(presentation: DirectionReview) {
       ...(proposal
         ? [
             {
-              label: "Approve direction and requested execution scope",
+              label: "Approve direction, execution and review sharing",
               resolve: () => {
                 const {
                   durationMs,

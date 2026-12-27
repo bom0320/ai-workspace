@@ -246,12 +246,14 @@ Artifact에 결합해 Ledger에 저장한다. 실제 Patch 경로를 보고서�
 이 기록에서 최종 Patch와 Verification을 복원한다. 예전 Ledger에는 FinalResult 기록이 없어도 읽을
 수 있으며, 당시 결과를 새 기록으로 소급 등록하지 않는다.
 
-`sharePaths`는 검토에 공유해도 되는 정확한 저장소 상대 파일 경로다. 승인된 실행 범위와 원본 기록을
-먼저 검증하며, 기존 위임으로부터 공유 목록을 자동으로 채우지 않는다. 기록 조회는 현재 Snapshot이나
-활성 위임을 요구하지 않는다. Agent 공유는 현재 정책과 미만료 위임, 원본 실행 범위 및 명시한
-파일 목록을 모두 확인한다. 만료 또는 철회된 경우 로컬 출처만 확인하고 `sharing-authority`로 종료한다. 분석·계획 자유 텍스트는 원본
-읽기 범위 전체가 명시적으로 공유 가능한 경우만 제공한다. 디렉터리 단위 Read에서 생성된 자유
-텍스트는 정확한 파일 목록만으로 공유 범위를 확정할 수 없어 보류한다. Worker 출력, 전체 Ledger,
+`shareScopes`는 CEO가 제안하고 Human이 Direction Approval에서 Execution Delegation과 함께 승인한
+검토 공유 범위다. 정책 및 위임의 읽기 범위에 포함되어야 하며, 파일 또는 디렉터리로 표현한다.
+검토는 검증된 실행 기록의 파일만 공유한다. 검증된 신규 파일도 승인된 공유 디렉터리 안에 있으면
+Patch 근거로 사용할 수 있다. 명시적인 `sharePaths`는 정확한 파일 단위의 추가 제한으로 적용한다.
+기존 위임에서 `shareScopes`가 생략된 경우에는 기존 명시적 파일 목록만 사용한다.
+Result Review와 Evaluation은 현재 정책·유효 위임 및 같은 공유 범위 Digest를 확인한다. 기록 조회는
+현재 Snapshot이나 활성 위임을 요구하지 않는다. 만료 또는 철회된 경우 Agent 공유를 중단한다.
+분석·계획 자유 텍스트는 원본 읽기 범위 전체가 공유 가능한 경우만 제공한다. Worker 출력, 전체 Ledger,
 Artifact 절대 경로는 전달하지 않는다. Context는 128 KiB, 개별 Patch는 64 KiB, Agent는 120초로 제한한다.
 
 검토 기준은 Goal과 Constraints, 승인 방향, 업무·배정의 목표와 Deliverable 및 공유 가능한 기존

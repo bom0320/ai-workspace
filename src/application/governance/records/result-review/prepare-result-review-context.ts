@@ -3,17 +3,13 @@ import type { ResultReviewInput } from "@/application/management/evaluation/resu
 import type { ResultReviewContext } from "@/application/management/evaluation/result-review/index.js";
 import { readBoundExecutionPatch } from "@/services/artifacts/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
-import {
-  isContextPathAllowed,
-  isInspectablePath,
-} from "@/services/repository-inspection/index.js";
 import { readWriteArtifact } from "../../authorization/phase-b/context/derive-assignment-base.js";
 import { isAssignmentReadRecord } from "../../authorization/phase-b/model/assignment-execution.js";
 import { resolveRecordedAssignmentPlan } from "../assignment-plans/assignment-plan-records.js";
 import { withGovernanceLedger } from "../ledger/governance-transaction.js";
 import { resolveIntegratedAssignmentSources } from "../work-items/work-item-integration-records.js";
 
-import { currentPolicyForExecutionGrant } from "../../approval/execution-delegation/flow/validate-execution-delegation-records.js";
+import { resolveReviewSharing } from "./resolve-review-sharing.js";
 import { executionScopes } from "../../policy/repository/execution/repository-execution-policy.js";
 import {
   finalResultEvidence,
@@ -42,31 +38,10 @@ export function prepareResultReviewContext(input: ResultReviewInput) {
       synthesisProposal,
       delegation,
     } = historicalPlan;
-    const currentPolicy = currentPolicyForExecutionGrant(
-      entry,
-      delegation.grant,
-      Date.now()
-    )?.policy;
-    const sharingAuthorized =
-      delegation.status === "active" &&
-      Date.parse(delegation.grant.expiresAt) > Date.now() &&
-      !!currentPolicy;
-    const sharedPaths = new Set(input.sharePaths);
-    if ([...sharedPaths].some((path) => !isInspectablePath(path)))
-      throw new Error("Review sharing requires safe exact file paths.");
+    const { sharingAuthorized, shareScopeDigest, canSharePath, canShareScope } =
+      resolveReviewSharing(entry, delegation, input.sharePaths);
     const canShare = (paths: readonly string[]) =>
-      sharingAuthorized &&
-      !!currentPolicy &&
-      paths.length > 0 &&
-      paths.every(
-        (path) =>
-          sharedPaths.has(path) &&
-          [delegation.grant, currentPolicy].every((bounds) =>
-            isContextPathAllowed(path, {
-              allowedScopes: executionScopes(bounds).readScopes,
-            })
-          )
-      );
+      paths.length > 0 && paths.every(canSharePath);
 
     const context: ResultReviewContext = {
       requirements: [
@@ -228,11 +203,7 @@ export function prepareResultReviewContext(input: ResultReviewInput) {
       const read =
         prepared && isAssignmentReadRecord(prepared) ? prepared : undefined;
       // A free-text analysis or plan can reveal any file within its supplied read scope.
-      const shareRead =
-        !!read &&
-        read.request.readScopes.every(
-          ({ kind, path }) => kind === "file" && canShare([path])
-        );
+      const shareRead = !!read && read.request.readScopes.every(canShareScope);
       const decision =
         read?.result && "decision" in read.result
           ? read.result.decision
@@ -371,6 +342,7 @@ export function prepareResultReviewContext(input: ResultReviewInput) {
     return {
       context,
       sharingAuthorized,
+      shareScopeDigest,
       inputDigest: governanceDigest({
         plan,
         approval: handoff.decision.id,

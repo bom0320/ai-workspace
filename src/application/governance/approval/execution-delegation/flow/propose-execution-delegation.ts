@@ -123,7 +123,8 @@ async function proposeWithCodex(context: ProposalContext): Promise<unknown> {
       "Do not assume Work Items, exact future edits, or verification commands. Request Harness Verification only when justified and use exact supported policy command IDs. Include optional workerMode only if the policy explicitly allows that same mode and the task needs the Codex worker.",
       "Use the analysis and proposed direction to estimate the execution budget and delegation duration. Consider the size and complexity of the anticipated implementation and verification. Request work-specific ceilings within the supplied policy and explain the budget and duration in rationale.",
       "Count maxExecutions in Phase B authorization reservations. A read assignment uses one reservation, and a write assignment uses two for read preparation and write execution. Estimate these ceilings before Work Items and Assignments are finalized.",
-      "Return JSON with readScopes and writeScopes (arrays of {kind:file|directory,path}), shellCommands, optional workerMode, budget {maxExecutions,maxTimeoutMs}, durationMs, rationale, and sources.",
+      "Propose shareScopes separately for the evidence needed by Result Review and later Evaluation. Use the narrowest file or directory scopes within the requested readScopes and policy readScopes. A directory can cover relevant new files under it. Return an empty shareScopes array when sharing cannot be justified. Explain the selection in rationale.",
+      "Return JSON with readScopes, writeScopes and shareScopes (arrays of {kind:file|directory,path}), shellCommands, optional workerMode, budget {maxExecutions,maxTimeoutMs}, durationMs, rationale, and sources.",
       "Reference existing analysis sources only: {kind:recommendation,specialistId}, {kind:evidence|risk|uncertainty,specialistId,index}, or {kind:finding|gap,index}. Use zero-based indexes.",
       "If you cannot justify the bounds, return null. Do not include a policy version, synthesis digest, expiry timestamp, or approval.",
       "ExecutionDelegationProposalContext:",
@@ -133,5 +134,8 @@ async function proposeWithCodex(context: ProposalContext): Promise<unknown> {
   );
   if (response.error || response.timedOut || response.exitCode !== 0)
     throw new Error("Execution Delegation proposal agent failed.");
-  return JSON.parse(response.stdout) as unknown;
+  const draft = executionDelegationDraftSchema.parse(
+    JSON.parse(response.stdout)
+  );
+  return { ...draft, shareScopes: draft.shareScopes ?? [] };
 }

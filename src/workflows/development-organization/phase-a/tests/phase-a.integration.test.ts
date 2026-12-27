@@ -2386,6 +2386,8 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
     "narrower",
     "direction-only",
     "over-policy",
+    "share-outside-read",
+    "share-sensitive",
     "over-execution-count",
     "over-timeout",
     "over-duration",
@@ -2421,6 +2423,15 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         ...capabilities
       } = proposed;
       const rejectedDrafts: Partial<Record<typeof mode, unknown>> = {
+        "share-outside-read": {
+          ...proposed,
+          readScopes: [],
+          shareScopes: [{ kind: "file", path: "README.md" }],
+        },
+        "share-sensitive": {
+          ...proposed,
+          shareScopes: [{ kind: "file", path: ".env" }],
+        },
         "over-policy": {
           ...proposed,
           writeScopes: [{ kind: "file", path: "outside.md" }],
@@ -2632,6 +2643,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       secondDependsOnFirst = false,
       policyMaxExecutions,
       organization,
+      shareScopes,
     }: {
       fastPath?: boolean;
       directoryScope?: boolean;
@@ -2658,6 +2670,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
         | "tampered";
       onlySelectedWorkItems?: boolean;
       organization?: "satisfied" | "undetermined";
+      shareScopes?: NonNullable<
+        governance.ExecutionDelegationProposal["shareScopes"]
+      >;
     } = {}
   ) {
     mkdirSync(join(root, "docs"), { recursive: true });
@@ -2706,6 +2721,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                 ...workerMode,
                 readScopes: scopedPolicy.readScopes,
                 writeScopes: scopedPolicy.writeScopes,
+                ...(shareScopes && { shareScopes }),
               }
             : { ...delegationDraft, ...workerMode }
       : undefined;
@@ -2727,6 +2743,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                   }
                 : delegatedAction(review, policyVersion).executionDelegation),
               ...workerMode,
+              ...(shareScopes && { shareScopes }),
               budget: { maxExecutions, maxTimeoutMs: 15_000 },
             },
           };
@@ -3170,6 +3187,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               ...delegationDraft,
               ...(fresh
                 ? {
+                    shareScopes: delegationDraft.readScopes,
                     writeScopes: freshWrite ? delegationDraft.writeScopes : [],
                     shellCommands: freshWrite
                       ? delegationDraft.shellCommands
@@ -3230,6 +3248,15 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             },
             phaseB: {
               ...graphOptions.phaseB,
+              resultReview: {
+                ...(typeof graphOptions.phaseB?.resultReview === "object"
+                  ? graphOptions.phaseB.resultReview
+                  : {}),
+                sharePaths:
+                  typeof cliOptions?.phaseB?.resultReview === "object"
+                    ? cliOptions.phaseB.resultReview.sharePaths
+                    : undefined,
+              },
               finalReview: cliOptions?.phaseB?.finalReview,
             },
           })
@@ -3273,8 +3300,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
               ...(!fresh ? ["--analysis-path", "a.ts"] : []),
               "--analysis-path",
               "README.md",
-              "--share-path",
-              "README.md",
+              ...(!fresh ? ["--share-path", "README.md"] : []),
               "--deliver",
             ])
           ).toBe(0);
@@ -3284,6 +3310,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             );
             expect(recorded.executionDelegations?.[0].grant).toMatchObject({
               writeScopes: freshWrite ? delegationDraft.writeScopes : [],
+              shareScopes: delegationDraft.readScopes,
               budget: delegationDraft.budget,
             });
             const directionAction =
@@ -3298,6 +3325,9 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             );
             expect(prompts[1]).toContain(
               `Proposed delegation duration: ${delegationDraft.durationMs} ms from selection`
+            );
+            expect(prompts[1]).toContain(
+              "Requested review sharing scope: file: README.md"
             );
             expect(prompts[0]).toContain(
               "Execution policy write ceiling: README.md"
@@ -5452,7 +5482,11 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
       } = await planExecutionItems(true, executions, [], path, {
         ...(mode === "inspection" && { policyMaxExecutions: 4 }),
         codexMode: true,
-        assignmentIntegration: mode === "write-completed",
+        assignmentIntegration:
+          mode === "write-completed" || mode === "write-new-file",
+        ...(mode === "write-new-file" && {
+          shareScopes: settings.readScopes,
+        }),
         directoryScope: true,
         detailingContext: true,
         assignmentAgent: async ({ specialists, repositoryAccessGuidance }) => {
@@ -5777,7 +5811,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
             },
           ],
         });
-        if (mode === "write-completed") {
+        if (mode === "write-completed" || mode === "write-new-file") {
           const integrated = workItemResults?.[0];
           expect(integrated).toMatchObject({
             status: "write-integrated",
@@ -5790,6 +5824,68 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           if (finalResult?.status !== "write-integrated")
             throw new Error(JSON.stringify(finalResult));
           try {
+            if (mode === "write-new-file") {
+              expect(handoff.executionDelegation.grant.shareScopes).toEqual(
+                settings.readScopes
+              );
+              expect(() =>
+                governance.verifyPhaseBHandoff({
+                  ...handoff,
+                  executionDelegation: {
+                    ...handoff.executionDelegation,
+                    grant: {
+                      ...handoff.executionDelegation.grant,
+                      shareScopes: [],
+                    },
+                  },
+                })
+              ).toThrow();
+              const reviewInput = { handoff, planId: plan.id, finalResult };
+              const reviewer = vi.fn<ResultReviewAgent>(async (context) => {
+                expect(
+                  context.evidence.find(
+                    ({ kind, level }) => kind === "change" && level === "final"
+                  )
+                ).toMatchObject({
+                  content: {
+                    patch: expect.stringContaining("+++ b/docs/new.md"),
+                  },
+                });
+                return satisfyWithSuppliedEvidence(context);
+              });
+              const resultReview = await runResultReview(reviewInput, reviewer);
+              expect(resultReview.status, JSON.stringify(resultReview)).toBe(
+                "satisfied"
+              );
+              expect(reviewer).toHaveBeenCalledOnce();
+              const evaluator = vi.fn<CeoEvaluationAgent>(evaluateLifecycle);
+              await runCeoEvaluation(
+                { handoff, planId: plan.id, resultReview },
+                evaluator
+              );
+              expect(evaluator).toHaveBeenCalledOnce();
+              const withheld = vi.fn<ResultReviewAgent>();
+              await expect(
+                runResultReview(
+                  { ...reviewInput, sharePaths: ["docs-extra/other.md"] },
+                  withheld
+                )
+              ).resolves.toMatchObject({ failure: "insufficient-evidence" });
+              expect(withheld).not.toHaveBeenCalled();
+              evaluator.mockClear();
+              await expect(
+                runCeoEvaluation(
+                  {
+                    handoff,
+                    planId: plan.id,
+                    resultReview,
+                    sharePaths: [targetPath],
+                  },
+                  evaluator
+                )
+              ).resolves.toMatchObject({ failure: "sharing-authority" });
+              expect(evaluator).not.toHaveBeenCalled();
+            }
             const [ref] = finalResult.workItemResults;
             const source = governance.getIntegratedAssignmentSources(
               handoff,
@@ -5828,7 +5924,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
                   join(integrated.artifacts.directory, "changes.patch"),
                   "utf8"
                 )
-              ).toContain("README.md");
+              ).toContain(targetPath);
             } finally {
               rmSync(integrated.artifacts.directory, {
                 recursive: true,

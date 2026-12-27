@@ -12,8 +12,7 @@ import type {
 } from "@/application/management/evaluation/ceo-evaluation/index.js";
 import { fingerprintExecutionArtifacts } from "@/services/artifacts/index.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
-import { isContextPathAllowed } from "@/services/repository-inspection/index.js";
-import { currentPolicyForExecutionGrant } from "../../approval/execution-delegation/flow/validate-execution-delegation-records.js";
+import { resolveReviewSharing } from "../result-review/resolve-review-sharing.js";
 import { isAssignmentReadRecord } from "../../authorization/phase-b/model/assignment-execution.js";
 import { executionScopes } from "../../policy/repository/execution/repository-execution-policy.js";
 import { resolveRecordedAssignmentPlan } from "../assignment-plans/assignment-plan-records.js";
@@ -82,26 +81,20 @@ function resolveLifecycle(
       context,
       synthesisProposal,
     } = recorded;
-    const paths = [...new Set(input.sharePaths ?? [])].sort();
-    const policy = currentPolicyForExecutionGrant(
-      entry,
-      delegation.grant,
-      Date.now()
-    )?.policy;
+    const {
+      policy,
+      sharingAuthorized,
+      shareScopeDigest,
+      canSharePath,
+      canShareScope,
+    } = resolveReviewSharing(entry, delegation, input.sharePaths);
     if (
-      delegation.status !== "active" ||
-      Date.parse(delegation.grant.expiresAt) <= Date.now() ||
+      !sharingAuthorized ||
       !policy ||
-      input.resultReview.shareScopeDigest !== governanceDigest(paths)
+      input.resultReview.shareScopeDigest !== shareScopeDigest
     )
       throw new CeoEvaluationContextError("sharing-authority");
     const grantScopes = executionScopes(delegation.grant);
-    const policyScopes = executionScopes(policy);
-    const canSharePath = (path: string) =>
-      paths.includes(path) &&
-      [grantScopes.readScopes, policyScopes.readScopes].every((allowedScopes) =>
-        isContextPathAllowed(path, { allowedScopes })
-      );
     const checkShare = (paths: readonly string[]) => {
       if (!paths.every(canSharePath))
         throw new CeoEvaluationContextError("sharing-authority");
@@ -261,7 +254,11 @@ function resolveLifecycle(
         const read = records
           .filter(isAssignmentReadRecord)
           .find(({ request }) => request.assignmentId === assignmentId);
-        if (read?.result && "task" in read.result)
+        if (
+          read?.result &&
+          "task" in read.result &&
+          read.request.readScopes.every(canShareScope)
+        )
           read.result.task.acceptanceCriteria.forEach((text, criterion) =>
             requirements.push({
               ...scope,
@@ -323,9 +320,8 @@ function resolveLifecycle(
           ((kind === "analysis" && "decision" in record.result) ||
             (kind === "task-contract" && "task" in record.result))
         ) {
-          if (record.request.readScopes.some(({ kind }) => kind !== "file"))
+          if (!record.request.readScopes.every(canShareScope))
             throw new CeoEvaluationContextError("sharing-authority");
-          checkShare(record.request.readScopes.map(({ path }) => path));
           if ("decision" in record.result)
             checkShare(record.result.decision.evidence.map(({ path }) => path));
           continue;

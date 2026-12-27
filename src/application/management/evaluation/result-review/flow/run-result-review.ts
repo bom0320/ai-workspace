@@ -1,4 +1,3 @@
-import { governanceDigest } from "@/services/governance-records/index.js";
 import {
   prepareResultReviewContext,
   ResultReviewArtifactError,
@@ -62,12 +61,11 @@ export async function runResultReview(
           "The review subject could not be established from Governance records."
         );
   }
-  const { context, inputDigest, sharingAuthorized } = prepared;
+  const { context, inputDigest, sharingAuthorized, shareScopeDigest } =
+    prepared;
   const binding = {
     inputDigest,
-    shareScopeDigest: governanceDigest(
-      [...new Set(parsed.data.sharePaths ?? [])].sort()
-    ),
+    shareScopeDigest,
     observations: context.observations,
     sources: context.evidence.map(({ content, ...reference }) => reference),
   };

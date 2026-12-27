@@ -28,13 +28,20 @@ class ExecutionDelegationPolicyError extends DirectionReviewValidationError {}
 
 function assertExecutionDelegationAllowed(
   entry: RepositoryGovernance,
+  review: DirectionReview,
   action: DirectionAction,
   now: number
 ): void {
   if (action.action !== "approve" || !action.executionDelegation) return;
-  if (!currentPolicyForExecutionGrant(entry, action.executionDelegation, now))
+  const proposedShare = review.executionDelegationProposal?.shareScopes;
+  if (
+    !currentPolicyForExecutionGrant(entry, action.executionDelegation, now) ||
+    (proposedShare !== undefined &&
+      governanceDigest(proposedShare) !==
+        governanceDigest(action.executionDelegation.shareScopes ?? null))
+  )
     throw new ExecutionDelegationPolicyError(
-      "Execution Delegation exceeds the current approved policy."
+      "Execution Delegation exceeds the current approved policy or differs from the proposed review sharing scope."
     );
 }
 
@@ -68,7 +75,7 @@ export function prepareDirectionConfirmation(
       action.reviewId
     );
     assertPendingAction(review, action);
-    assertExecutionDelegationAllowed(entry, action, Date.now());
+    assertExecutionDelegationAllowed(entry, review, action, Date.now());
     return structuredClone({
       action,
       review,
@@ -101,7 +108,7 @@ export function finalizeDirectionReview(
         action.reviewId
       );
       assertPendingAction(review, action);
-      assertExecutionDelegationAllowed(entry, action, Date.now());
+      assertExecutionDelegationAllowed(entry, review, action, Date.now());
       const binding = confirmationBinding(review, action);
 
       // 3. Consume the One-use Human Confirmation
@@ -117,7 +124,12 @@ export function finalizeDirectionReview(
 
       // 4. Record the Resolution and Construct the Action Result
       const resolvedAt = new Date();
-      assertExecutionDelegationAllowed(entry, action, resolvedAt.getTime());
+      assertExecutionDelegationAllowed(
+        entry,
+        review,
+        action,
+        resolvedAt.getTime()
+      );
       review.resolution = {
         id: randomUUID(),
         action,

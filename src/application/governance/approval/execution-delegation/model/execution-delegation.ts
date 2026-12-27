@@ -9,7 +9,16 @@ import {
 const text = z.string().min(1);
 const positive = z.number().int().positive();
 
-const grantFields = { policyVersion: positive, expiresAt: z.iso.datetime() };
+export const executionReviewShareScopesSchema =
+  scopedExecutionBoundsSchema.shape.readScopes
+    .refine((scopes) => scopes.length <= 128)
+    .optional();
+
+const grantFields = {
+  policyVersion: positive,
+  expiresAt: z.iso.datetime(),
+  shareScopes: executionReviewShareScopesSchema,
+};
 export const executionDelegationRequestSchema = z
   .union([
     executionBoundsSchema.extend(grantFields),

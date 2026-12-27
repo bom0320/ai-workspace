@@ -90,10 +90,14 @@ const assessment = {
   uncertainties: [],
 };
 const inputDigest = "b".repeat(64);
+const shareScopeDigest = "c".repeat(64);
 beforeEach(() => {
-  vi.mocked(prepareResultReviewContext)
-    .mockReset()
-    .mockReturnValue({ context, inputDigest, sharingAuthorized: true });
+  vi.mocked(prepareResultReviewContext).mockReset().mockReturnValue({
+    context,
+    inputDigest,
+    shareScopeDigest,
+    sharingAuthorized: true,
+  });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -171,6 +175,7 @@ it.each([
         ],
       },
       inputDigest,
+      shareScopeDigest,
       sharingAuthorized: true,
     });
     const result = await runResultReview(input, async () => ({
@@ -231,6 +236,7 @@ it("requires substantive evidence for satisfaction and prevents satisfaction for
   vi.mocked(prepareResultReviewContext).mockReturnValue({
     context: { ...context, limitations: ["Required integration failed."] },
     inputDigest,
+    shareScopeDigest,
     sharingAuthorized: true,
   });
   await expect(
@@ -250,6 +256,7 @@ it("skips the agent when evidence is unavailable or an artifact is tampered", as
       limitations: ["Code is outside the sharing scope."],
     },
     inputDigest,
+    shareScopeDigest,
     sharingAuthorized: true,
   });
   await expect(runResultReview(input, agent)).resolves.toMatchObject({
@@ -318,6 +325,7 @@ it("uses recorded authority for a matching constraint and analysis for a read de
   vi.mocked(prepareResultReviewContext).mockReturnValue({
     context: readContext,
     inputDigest,
+    shareScopeDigest,
     sharingAuthorized: true,
   });
   const findings = [
@@ -419,6 +427,7 @@ it("supplies the same scope boundary that derive and verify enforce", async () =
   vi.mocked(prepareResultReviewContext).mockReturnValue({
     context: eligibleContext,
     inputDigest,
+    shareScopeDigest,
     sharingAuthorized: true,
   });
   const result = await runResultReview(

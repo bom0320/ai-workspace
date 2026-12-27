@@ -11,11 +11,15 @@ CEO Staffing은 해당 범위 안에서 실제 분석 파일을 선택한다. �
 pnpm dev organization --repo /path/to/repository --goal "반복되는 데이터 요청의 원인 분석"
 ```
 
-`--analysis-path <file-or-directory>`로 초기 읽기 상한을 좁힐 수 있다. `--analysis-path`, `--constraint`,
-`--share-path <file>`는 반복할 수 있다. 공유 경로는 승인된 초기 읽기 상한에 포함되는 정확한 추적 파일이어야
-하며 실제 공유에는 기존 실행 정책과 위임 검증이 적용된다. `--share-path`를 생략하면 기본 공유 목록을 만들지
-않는다. 이 경우 파일 근거 공유가 제한되며 Result Review가 `undetermined`로 남을 수 있다. File Tree의 기본 128개 한도는 CEO에게 표시하는 파일·디렉터리 목록에 적용한다. 전체 목록이 한도를 넘으면
-초기 개요와 추가 탐색 페이지를 사용한다. Git Snapshot 파일 목록의 8 MiB 출력 제한은 계속 적용된다.
+`--analysis-path <file-or-directory>`로 초기 읽기 상한을 좁힐 수 있다. `--analysis-path`와 `--constraint`는
+반복할 수 있다. CEO는 분석 후 Review에 필요한 파일·디렉터리 공유 범위를 제안하며, Human은 기존
+Direction Approval에서 실행 위임과 함께 확인한다. `--share-path <file>`은 선택적 추가 제한으로 반복할 수 있다.
+지정하면 승인된 공유 범위와의 교집합만 전달한다. 기존 위임에 공유 범위가 없으면 기존 방식대로 명시한
+정확한 추적 파일 목록만 읽기 권한 안에서 사용할 수 있다. 승인 범위와 별도 파일 지정이 모두 없으면
+파일 근거는 공유되지 않는다.
+
+File Tree의 기본 128개 한도는 CEO에게 표시하는 파일·디렉터리 목록에 적용한다. 전체 목록이 한도를
+넘으면 초기 개요와 추가 탐색 페이지를 사용한다. Git Snapshot 파일 목록의 8 MiB 출력 제한은 계속 적용된다.
 
 Phase A 분석은 읽기 전용이다. Human은 Goal Submission에서 실행 방식을 고르는 대신 제안 가능한 권한
 상한을 확인한다. 신규 Execution System Policy의 쓰기 제안 상한은 확인된 Commit에서 읽기 상한 안에 있고

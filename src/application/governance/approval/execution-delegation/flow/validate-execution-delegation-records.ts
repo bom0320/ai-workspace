@@ -1,5 +1,9 @@
 import { executionPolicyRuleViolation } from "../../../policy/repository/execution/validate-execution-policy.js";
 import { governanceDigest } from "@/services/governance-records/index.js";
+import {
+  isContextScopeContained,
+  isInspectablePath,
+} from "@/services/repository-inspection/index.js";
 import type { RepositoryGovernance } from "../../../records/ledger/ledger.js";
 import {
   executionScopes,
@@ -20,14 +24,23 @@ export function isExecutionGrantWithinPolicy(
   issuedAt: number
 ): boolean {
   const duration = Date.parse(grant.expiresAt) - issuedAt;
+  const grantScopes = executionScopes(grant);
+  const policyScopes = executionScopes(policy);
   return (
     (grant.workerMode === undefined ||
       grant.workerMode === policy.workerMode) &&
     duration > 0 &&
     duration <= policy.maxDelegationDurationMs &&
-    isExecutionScopeContained(
-      executionScopes(grant),
-      executionScopes(policy)
+    isExecutionScopeContained(grantScopes, policyScopes) &&
+    (grant.shareScopes ?? []).every(
+      (scope) =>
+        isInspectablePath(scope.path) &&
+        isContextScopeContained(scope, {
+          allowedScopes: grantScopes.readScopes,
+        }) &&
+        isContextScopeContained(scope, {
+          allowedScopes: policyScopes.readScopes,
+        })
     ) &&
     grant.shellCommands.every((command) =>
       policy.shellCommands.includes(command)

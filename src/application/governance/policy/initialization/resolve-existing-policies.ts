@@ -4,7 +4,7 @@ import { executionPolicyRuleViolation } from "../repository/execution/validate-e
 import { requireCurrentSystemRecord } from "../repository/staffing/validate-staffing-policy.js";
 
 // Read authenticated records inside the caller's transaction. Invalid records
-// fail closed; only absent records are eligible for initial configuration.
+// fail closed. An expired current delegation may only be renewed on its existing terms.
 export function resolveExistingPolicies(
   entry: RepositoryGovernance | undefined,
   root: string,
@@ -12,7 +12,18 @@ export function resolveExistingPolicies(
 ) {
   const system = entry?.systems.at(-1);
   const staffing = system && requireCurrentSystemRecord(system, root, now);
-  const active = entry && readCurrentStaffingDelegation(entry, now);
+  const previousDelegation = entry?.delegations.at(-1);
+  const expiry = previousDelegation && Date.parse(previousDelegation.expiresAt);
+  const renewal =
+    entry &&
+    previousDelegation &&
+    "delegatedContextScopes" in previousDelegation &&
+    expiry !== undefined &&
+    expiry <= now
+      ? readCurrentStaffingDelegation(entry, expiry - 1)
+      : undefined;
+  const active =
+    !renewal && entry ? readCurrentStaffingDelegation(entry, now) : undefined;
   const currentExecution = entry?.executionPolicies?.at(-1);
   if (currentExecution && !currentExecution.policy)
     throw new Error(
@@ -22,5 +33,5 @@ export function resolveExistingPolicies(
     currentExecution?.policy &&
     executionPolicyRuleViolation(currentExecution.policy);
   if (violation) throw new Error(violation);
-  return { system, staffing, active, currentExecution };
+  return { system, staffing, active, renewal, currentExecution };
 }

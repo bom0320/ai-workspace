@@ -384,7 +384,15 @@ it("binds one Human Goal submission to atomic policy initialization and reuses c
     )
   ).toThrow();
   expect(() => governance.initializeOrganization(submission, stale)).toThrow();
-  const receipt = confirmHumanAction(pending.binding, "Submit Goal")!;
+  const staleSnapshot = confirmHumanAction(pending.binding, "Submit Goal")!;
+  git("commit", "--allow-empty", "-m", "Change HEAD before approval");
+  expect(() =>
+    governance.initializeOrganization(submission, staleSnapshot)
+  ).toThrow(/repository state changed/);
+  const refreshed = governance.initializeOrganization(submission);
+  if (refreshed.status !== "confirmation-required")
+    throw new Error("Missing approval for the new HEAD.");
+  const receipt = confirmHumanAction(refreshed.binding, "Submit Goal")!;
   expect(pending.analysisDelegation).toMatchObject({
     maxAgentInvocations: 2,
     maxTotalAnalysisInvocations: 3,
@@ -410,7 +418,7 @@ it("binds one Human Goal submission to atomic policy initialization and reuses c
     governance.initializeOrganization(submission, receipt)
   ).toThrow();
   expect(governance.initializeOrganization(submission)).toMatchObject({
-    reuse: true,
+    status: "ready",
   });
   const recorded = withGovernanceLedger(
     (ledger) => ledger.repositories[governanceDigest(root)]
@@ -614,17 +622,10 @@ it("submits a Goal without analysis files and lets Staffing choose exact files w
     ).toThrow();
   }
 
-  const pending = governance.initializeOrganization(submission);
-  if (pending.status !== "confirmation-required")
-    throw new Error("Missing confirmation.");
-  const stale = confirmHumanAction(pending.binding, "Submit Goal")!;
   mkdirSync(join(root, "new-area"));
   writeFileSync(join(root, "new-area/later.ts"), "export {};\n");
   git("add", "new-area");
   git("commit", "-m", "Add an unapproved top-level area");
-  expect(() => governance.initializeOrganization(submission, stale)).toThrow(
-    /repository state changed/
-  );
   expect(await collectGoalSubmission(input)).not.toBeNull();
   expect(repository().systems).toHaveLength(1);
   expect(repository().delegations).toHaveLength(1);
@@ -697,7 +698,6 @@ it("initializes only the missing execution policy for approved Staffing and Dele
   if (pending.status !== "confirmation-required")
     throw new Error("Missing Goal confirmation.");
   expect(read()).toEqual(before);
-  expect(pending.reuse).toBe(false);
   expect(pending.analysisDelegation).toMatchObject({
     maxAgentInvocations: 2,
     maxTotalAnalysisInvocations: 3,
@@ -714,15 +714,12 @@ it("initializes only the missing execution policy for approved Staffing and Dele
     delegations: before.delegations,
   });
   expect(read().executionPolicies).toHaveLength(1);
-  const reused = governance.initializeOrganization(submission);
-  if (reused.status !== "confirmation-required")
-    throw new Error("Missing Goal confirmation for reuse.");
-  expect(reused.reuse).toBe(true);
   const initialized = read();
-  governance.initializeOrganization(
-    submission,
-    confirmHumanAction(reused.binding, "Reuse policies")!
-  );
+  expect(
+    governance.initializeOrganization({
+      goal: { ...submission.goal, objective: "A different authorized goal" },
+    })
+  ).toMatchObject({ status: "ready" });
   expect(read()).toEqual(initialized);
 });
 
@@ -767,12 +764,81 @@ it.each([10, undefined, 3])(
   }
 );
 
-it.each(["expired", "superseded", "revoked execution"] as const)(
+it("requires approval to renew an expired delegation without widening it", () => {
+  system.maxAgentInvocations = 5;
+  system.analysis = { maxTotalAnalysisInvocations: 10, maxRefinementRounds: 2 };
+  configure();
+  delegate(2, ["frontend"], system.contextAccessPolicy.allowedScopes, 3);
+  const submission = { goal: { ...options.goal, targetRepository: root } };
+  const bootstrap = governance.initializeOrganization(submission);
+  if (bootstrap.status !== "confirmation-required")
+    throw new Error("Missing execution policy approval.");
+  governance.initializeOrganization(
+    submission,
+    confirmHumanAction(bootstrap.binding, "Approve execution policy")!
+  );
+  const read = () =>
+    withGovernanceLedger(
+      (ledger) => ledger.repositories[governanceDigest(root)]
+    );
+  const before = read();
+  const expired = before.delegations[0];
+  const renewedAt = Date.parse(expired.expiresAt);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(renewedAt);
+  try {
+    const pending = governance.initializeOrganization(submission);
+    if (pending.status !== "confirmation-required")
+      throw new Error("Missing renewal approval.");
+    expect(pending).toMatchObject({
+      renewal: true,
+      analysisDelegation: {
+        allowedSpecialistIds: ["frontend"],
+        delegatedContextScopes: system.contextAccessPolicy.allowedScopes,
+        maxAgentInvocations: 2,
+        maxTotalAnalysisInvocations: 3,
+        durationMs: 86400000,
+      },
+    });
+    expect(() =>
+      governance.initializeOrganization(submission, { token: "forged" })
+    ).toThrow();
+    expect(read()).toEqual(before);
+    const receipt = confirmHumanAction(pending.binding, "Renew delegation")!;
+    expect(
+      governance.initializeOrganization(submission, receipt)
+    ).toMatchObject({
+      status: "ready",
+    });
+    expect(governance.initializeOrganization(submission)).toMatchObject({
+      status: "ready",
+    });
+    const after = read();
+    expect(after.systems).toEqual(before.systems);
+    expect(after.executionPolicies).toEqual(before.executionPolicies);
+    expect(after.delegations).toMatchObject([
+      { ...expired, status: "superseded" },
+      {
+        allowedSpecialistIds: expired.allowedSpecialistIds,
+        maxAgentInvocations: 2,
+        maxTotalAnalysisInvocations: 3,
+        delegatedContextScopes: system.contextAccessPolicy.allowedScopes,
+        id: expired.id,
+        version: expired.version + 1,
+        status: "active",
+        expiresAt: new Date(renewedAt + 86400000).toISOString(),
+      },
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(["superseded", "revoked execution"] as const)(
   "does not replace %s Governance records during initialization",
   (state) => {
     configure();
     delegate();
-    const now = Date.now();
     if (state === "superseded") configure();
     if (state === "revoked execution") {
       const pending = governance.configureExecutionSystemPolicy(root, null);
@@ -791,22 +857,16 @@ it.each(["expired", "superseded", "revoked execution"] as const)(
         (ledger) => ledger.repositories[governanceDigest(root)]
       );
     const before = read();
-    if (state === "expired")
-      vi.spyOn(Date, "now").mockReturnValue(now + 2 * 86400000);
-    try {
-      expect(() =>
-        governance.initializeOrganization({
-          goal: { ...options.goal, targetRepository: root },
-        })
-      ).toThrow(
-        state === "revoked execution"
-          ? /Execution policy was revoked/
-          : /Delegation is inactive/
-      );
-      expect(read()).toEqual(before);
-    } finally {
-      if (state === "expired") vi.mocked(Date.now).mockRestore();
-    }
+    expect(() =>
+      governance.initializeOrganization({
+        goal: { ...options.goal, targetRepository: root },
+      })
+    ).toThrow(
+      state === "revoked execution"
+        ? /Execution policy was revoked/
+        : /Delegation is inactive/
+    );
+    expect(read()).toEqual(before);
   }
 );
 
@@ -3336,7 +3396,7 @@ describe("Approved dynamic Specialists → v2 Decisions → v3 Comparison", () =
           expect(chooseDirection).toHaveBeenCalledOnce();
           expect(chooseFinal).toHaveBeenCalledOnce();
           expect(prompts.map((message) => message.split("\n")[2])).toEqual([
-            "Goal Submission",
+            ...(fresh ? ["Governance Approval"] : []),
             "Direction Approval",
             "Final Review",
           ]);

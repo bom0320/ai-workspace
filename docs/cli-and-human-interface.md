@@ -28,7 +28,7 @@ Phase A 분석은 읽기 전용이다. Human은 Goal Submission에서 실행 방
 유효한 기존 실행 정책은 원본 그대로 사용한다. 조직이 분석 후 필요한 범위를 제안하고, 실제 실행 위임은
 Direction Approval에서 Human이 승인한 뒤 발급된다.
 
-Goal Submission은 자동 분석 위임의 초기·전체 호출 상한과 유효기간을 표시한다. 신규 위임은 Repository
+Governance Approval은 새 정책이나 위임 발급이 필요할 때 자동 분석 위임의 초기·전체 호출 상한과 유효기간을 표시한다. 신규 위임은 Repository
 Staffing Policy의 분석 상한을 사용하며, Human 승인 후 발급 시점부터 24시간 유효하다. 기존 위임은
 승인된 예산과 만료 시각을 유지한다.
 
@@ -36,7 +36,7 @@ Staffing Policy의 분석 상한을 사용하며, Human 승인 후 발급 시점
 
 | 시점 | Human이 보는 내용 | 검증 경계 |
 | --- | --- | --- |
-| Goal Submission | 저장소, Goal, 제약, 초기 접근·공유 상한, 실행 정책의 읽기·쓰기 제안 상한 | 현재 HEAD·정책·제출 입력을 Binding에 결합한다. 일회용 Receipt 검증 후 누락된 초기 설정을 기록한다. |
+| Governance Approval (필요 시) | 저장소, Goal, 제약, 제안된 정책 범위와 분석 위임 조건 | 현재 HEAD·정책·제출 입력을 Binding에 결합한다. Receipt 검증 후 누락된 초기 설정 또는 승인된 위임 갱신을 기록한다. |
 | Direction Approval | 해결 방향, 근거, Trade-off, 위험, 접근 범위와 CEO가 제안한 실행 예약 상한·실행당 제한 시간·위임 기간 | 한 선택으로 Action과 Receipt를 결합한다. Governance가 현재 방향·정책·위임을 검증한다. |
 | Final Review | Executive Report 요약, 충족 여부, 통합·검증, 변경 파일, 위험과 한계 | 한 선택으로 수용·거부·보류를 기록한다. 전체 보고서·Evidence·Patch 열람은 선택적으로 제공한다. |
 
@@ -64,8 +64,8 @@ pnpm dev governance revoke /path/to/repository
 
 공통 Organization 기본값은 누락된 Repository Policy에 적용한다. 정책 등록과 기존 정책의 현재 사용은
 Organization 상한을 준수해야 한다. 상한에 맞지 않는 기존 정책은 원래 기록을 유지하며 현재 사용이
-차단된다. 필요한 변경은 기존 Governance 명령을 통해 승인한다. 유효한 정책과 위임을 재사용할 때도
-Goal Confirmation을 수행한다. Repository의 `AGENTS.md`와 `package.json`은 기존
+차단된다. 필요한 정책 변경은 기존 Governance 명령을 통해 승인한다. 유효한 정책과 위임이 있으면
+Goal 제출 후 Phase A로 진입한다. 만료된 현재 위임은 기존 범위와 예산으로 갱신 승인을 요청한다. Repository의 `AGENTS.md`와 `package.json`은 기존
 Discovery가 승인된 범위에서 읽는 개발 Context다. 해당 파일은 권한 설정을 구성하는 입력에 포함되지 않는다.
 
 기존 기록은 Ledger에 유지된다. Staffing Proposal의 등록은 Phase A 자동 승인 경계를 통해 진행한다.

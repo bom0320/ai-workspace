@@ -130,6 +130,39 @@ export function initializeOrganization(
           "Review sharing must stay inside the submitted file scope."
         );
 
+      const policyDigest = governanceDigest({
+        status: "ready",
+        configuration: staffing,
+        version: system?.version ?? 1,
+        assignmentConstraints: {
+          allowedSpecialistIds: analysis.allowedSpecialistIds,
+          delegatedContextScopes: analysis.delegatedContextScopes,
+          maxAgentInvocations: analysis.maxAgentInvocations,
+          ...("maxTotalAnalysisInvocations" in analysis &&
+            analysis.maxTotalAnalysisInvocations !== undefined && {
+              maxTotalAnalysisInvocations: analysis.maxTotalAnalysisInvocations,
+            }),
+        },
+      });
+      const ready = {
+        status: "ready",
+        root,
+        sharePaths,
+        policyDigest,
+      } as const;
+      if (system && active && currentExecution) {
+        if (
+          receipt ||
+          getRepositoryHead(root) !== commit ||
+          !isRepositoryClean(root) ||
+          Date.parse(active.expiresAt) <= Date.now()
+        )
+          throw new Error(
+            "Governance approval is no longer required or repository state changed."
+          );
+        return ready;
+      }
+
       // The receipt binds the duration, which is stable across the review.
       // The absolute expiry of a new delegation is assigned when it is issued.
       const { expiresAt, ...conditions } = analysis;
@@ -159,7 +192,7 @@ export function initializeOrganization(
           executionBounds,
           executionPolicy,
           analysisDelegation: initialDelegation ?? { ...conditions, expiresAt },
-          reuse: !!(system && active && currentExecution),
+          renewal: !!existing.renewal,
         } as const;
 
       consumed = true;
@@ -180,13 +213,15 @@ export function initializeOrganization(
         id: governanceDigest({ receipt: approval.id, purpose }),
       });
       if (initialDelegation) {
+        const prior = entry.delegations.at(-1);
+        if (prior) prior.status = "superseded";
         entry.delegations.push({
           ...conditions,
           expiresAt: new Date(
             Date.now() + initialDelegation.durationMs
           ).toISOString(),
-          id: `delegation-${evidence("analysis").id}`,
-          version: 1,
+          id: prior?.id ?? `delegation-${evidence("analysis").id}`,
+          version: (prior?.version ?? 0) + 1,
           repositoryRoot: root,
           systemPolicyVersion: system?.version ?? 1,
           status: "active",
@@ -203,25 +238,9 @@ export function initializeOrganization(
           configuredAt: new Date().toISOString(),
         });
       }
-      if (!system || !active || !currentExecution) {
-        ledger.repositories[key] = entry;
-        save();
-      }
-      const policyDigest = governanceDigest({
-        status: "ready",
-        configuration: staffing,
-        version: system?.version ?? 1,
-        assignmentConstraints: {
-          allowedSpecialistIds: analysis.allowedSpecialistIds,
-          delegatedContextScopes: analysis.delegatedContextScopes,
-          maxAgentInvocations: analysis.maxAgentInvocations,
-          ...("maxTotalAnalysisInvocations" in analysis &&
-            analysis.maxTotalAnalysisInvocations !== undefined && {
-              maxTotalAnalysisInvocations: analysis.maxTotalAnalysisInvocations,
-            }),
-        },
-      });
-      return { status: "ready", root, sharePaths, policyDigest } as const;
+      ledger.repositories[key] = entry;
+      save();
+      return ready;
     });
   } finally {
     if (receipt && !consumed) consumeCurrentHumanConfirmation(receipt, "");

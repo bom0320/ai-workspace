@@ -166,12 +166,14 @@ Governance가 기존 Lifecycle 조회·출처·공유 검증을 재사용하고,
 #### Organization Lifecycle
 
 `pnpm dev`는 대화형 Goal 제출을 시작한다. Governance는 제출한 Goal, 저장소 HEAD, 승인 파일, 향후 제안 가능 범위 및
-현재 정책을 Binding으로 결합한다. 일회용 제출 Receipt 검증 뒤, 누락된 초기 정책을 한 Ledger 트랜잭션에서 생성한다.
+현재 정책을 검증한다. 모두 유효하면 기존 권한을 재사용해 Phase A로 진입한다. 신규 권한 발급 또는 만료 위임
+갱신이 필요한 경우 HEAD, 제출 입력 및 정책을 Binding으로 결합하고 일회용 Receipt를 검증한 뒤 한 Ledger
+트랜잭션에서 기록한다. 갱신은 기존 위임의 범위와 예산을 유지한다.
 신규 Execution Policy는 초기 접근 범위 안에서 현재 Snapshot으로 확인한 안전한 디렉터리와 파일을 쓰기 상한으로
 제시한다. 디렉터리 상한은 그 아래의 신규 파일 제안도 허용한다. 실제 실행 위임은 Direction Approval에서 확정하며
 TaskContract에는 수정하거나 생성할 정확한 파일 경로를 지정한다. Governance는 경로 권한과 Snapshot 충돌을 검증하고,
-Harness는 실제 변경 목록과 작업 파일 유형을 확인한다. 등록된 정책은 재사용하며, 활성 위임이 유효하지 않거나 기존
-정책이 제출 범위를 초과하면 실행을 중단한다.
+Harness는 실제 변경 목록과 작업 파일 유형을 확인한다. 등록된 정책은 재사용하며, 위임이 철회되었거나 현재 정책과 일치하지
+않으면 실행을 중단한다. 기존 정책이 제출 범위를 초과하는 경우도 차단한다.
 
 Clack은 터미널 표시와 비승인 입력을 맡는다. 권한을 수반하는 선택은 `/dev/tty`에서 직접 수집해 정확한 Binding의
 불투명하고 일회용인 Receipt를 생성한다. CLI는 Resume에 Action을 전달하고, 확인 콜백은 검증된 Binding과 일치하는
@@ -1068,13 +1070,13 @@ Repository Policy별로 적용한다.
 승인된 과거 기록은 당시 정책과 Binding으로 검증한다. 이후 Organization 상한이 낮아지면 현재 정책의
 사용이 차단되지만 과거 Ledger는 조회할 수 있고 원본 정책과 승인 이력은 보존된다. 운영자는 기존
 Governance 관리 기능에서 해당 정책을 철회하거나 적합한 새 버전을 승인할 수 있다. 초기화는
-유효한 기존 기록을 재사용하고 누락된 기록만 준비한다. CLI는 재사용 시에도 Goal Confirmation을 유지하며
-단일 Receipt와 Ledger 트랜잭션을 사용한다.
+유효한 기존 기록을 재사용하고 누락된 기록만 준비한다. 신규 기록이나 만료 위임 갱신이 필요한 경우
+CLI는 Governance Approval을 요청하며 단일 Receipt와 Ledger 트랜잭션을 사용한다.
 
 누락된 Human Delegation을 초기화할 때 초기 분석 상한은 승인할 Repository Staffing Policy의 초기 호출
 상한을, 전체 분석 상한은 정책의 전체 분석 상한을 사용한다. 정책에 `analysis`가 없으면 전체 상한은
-초기 상한과 같다. Refinement를 포함하는 전체 상한이 초기 상한보다 낮은 위임안은 차단한다. Goal
-Confirmation의 Binding은 Specialist, Context, 두 예산 상한과 발급 후 24시간이라는 기간을 결합한다.
+초기 상한과 같다. Refinement를 포함하는 전체 상한이 초기 상한보다 낮은 위임안은 차단한다. Governance
+Approval의 Binding은 Specialist, Context, 두 예산 상한과 발급 후 24시간이라는 기간을 결합한다.
 신규 위임의 절대 만료 시각은 승인 후 발급할 때 계산한다. 기존 위임은 저장된 상한과 만료 시각을 사용한다.
 
 폴더명은 정책의 소유 범위를 나타낸다. 기존 계약 이름, Ledger의 직렬화 필드, Policy Version과 승인

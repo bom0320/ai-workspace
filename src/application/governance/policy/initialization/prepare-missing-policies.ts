@@ -1,5 +1,9 @@
 import type { PathScope } from "@/contracts/repository/context-access-policy.js";
-import { buildInitialHumanDelegation } from "../../approval/staffing/delegation/build-initial-human-delegation.js";
+import {
+  buildInitialHumanDelegation,
+  initialHumanDelegationDurationMs,
+} from "../../approval/staffing/delegation/build-initial-human-delegation.js";
+import { validateDelegationConfiguration } from "../../approval/staffing/delegation/validate-delegation-configuration.js";
 import { buildRepositoryExecutionPolicy } from "../repository/execution/build-repository-execution-policy.js";
 import { scopedExecutionBoundsSchema } from "../repository/execution/repository-execution-policy.js";
 import { buildRepositoryStaffingPolicy } from "../repository/staffing/build-repository-staffing-policy.js";
@@ -36,12 +40,18 @@ export function prepareMissingPolicies(
 
   const staffing =
     existing.staffing ?? buildRepositoryStaffingPolicy(root, initialScopes);
+  const renewal = existing.renewal && {
+    ...existing.renewal,
+    expiresAt: new Date(now + initialHumanDelegationDurationMs).toISOString(),
+  };
+  if (renewal) validateDelegationConfiguration(renewal, staffing, now);
   return {
     initialScopes,
     staffing,
     executionPolicy:
       existing.currentExecution?.policy ??
       buildRepositoryExecutionPolicy(initialScopes, trackedFiles),
-    analysis: existing.active ?? buildInitialHumanDelegation(staffing, now),
+    analysis:
+      existing.active ?? renewal ?? buildInitialHumanDelegation(staffing, now),
   };
 }
